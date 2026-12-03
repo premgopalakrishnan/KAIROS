@@ -1,0 +1,114 @@
+// Kairos money engine — shared types. Every screen and the chat read numbers only through the engine.
+
+export type Frequency = "monthly" | "quarterly" | "half_yearly" | "yearly" | "one_time";
+export type PushLevel = "comfortable" | "balanced" | "stretch";
+export type Bucket = "fixed" | "living" | "lifestyle" | "goals" | "income" | "transfer";
+
+export interface Profile {
+  id: string;
+  name: string | null;
+  role: "user" | "demo" | "admin";
+  payday: number | null;
+  push_level: PushLevel;
+  cushion_months_now: number | null;
+  focus_goal_id: string | null;
+  idle_lock_minutes: number;
+  eye_default: boolean;
+  onboarded: boolean;
+  last_manual_scan_at: string | null;
+  scan_interval_minutes: number;
+}
+
+export interface IncomeSource {
+  id: string;
+  kind: string;
+  label: string | null;
+  amount_monthly: number;
+  payday: number | null;
+  varies: boolean;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  photo_url: string | null;
+  target: number;
+  already_saved: number;
+  target_date: string; // YYYY-MM-DD
+  priority: number;
+  is_focus: boolean;
+  growth_rate: number; // % per year
+}
+
+export interface Commitment {
+  id: string;
+  kind: string;
+  option_type: string | null;
+  label: string;
+  amount: number;
+  frequency: Frequency;
+  due_day: number | null;
+  start_date: string;
+  end_date: string | null;
+  goal_id: string | null;
+  growth_rate: number | null;
+  counts_as: "saving" | "fixed";
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  bucket: Bucket;
+  icon: string | null;
+  color: string | null;
+}
+
+export interface Kitty {
+  id: string;
+  category_id: string;
+  monthly_limit: number;
+}
+
+export interface Transaction {
+  id: string;
+  txn_date: string;
+  amount: number;
+  direction: "debit" | "credit";
+  merchant_id: string | null;
+  merchant_raw: string | null;
+  category_id: string | null;
+  channel: string;
+  online: boolean | null;
+  source: string;
+  commitment_id: string | null;
+  needs_sort: boolean;
+  edited: boolean;
+  is_demo: boolean;
+  note: string | null;
+}
+
+export interface Split {
+  fixed: number;
+  living: number;
+  lifestyle: number;
+  cushion: number;
+  goals: number;
+}
+
+export interface Plan {
+  id: string;
+  version: number;
+  locked_at: string | null;
+  effective_from: string;
+  split: Split;
+  goal_contrib: Record<string, number>;
+  assumptions: Record<string, unknown>;
+  is_active: boolean;
+}
+
+/** Every engine number travels with the inputs that produced it. */
+export interface Explained<T> {
+  value: T;
+  formula: string;
+  inputs: Record<string, number | string | null>;
+}
