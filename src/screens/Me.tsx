@@ -1,0 +1,205 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { Fingerprint, FileUp, LogOut, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useStore, type Mailbox } from "@/lib/store";
+import { useModel } from "@/lib/model";
+import { callFn, sb } from "@/lib/sb";
+import { loadDemo } from "@/demo/load";
+import { importRows, readFile } from "@/lib/statement";
+import { Pills, Section } from "@/ui/kit";
+import { hashPin, hasPasskey, registerPasskey } from "./Lock";
+
+
+const COOLDOWN = 120;
+
+export default function Me({ toast, onReplan }: { toast: (m: string) => void; onReplan: () => void }) {
+  const { data, refresh, eye, setEye } = useStore();
+  const m = useModel()!;
+  const p = data!.profile;
+  const isDemo = p.role === "demo";
+  const isAdmin = p.role === "admin";
+  const [busy, setBusy] = useState<string | null>(null);
+  const [pin, setPin] = useState("");
+  const [pk, setPk] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const setupMode = typeof window !== "undefined" && new URLSearchParams(location.search).has("setup");
+  const canConnect = !isDemo || setupMode;
+
+  useEffect(() => { setPk(hasPasskey(p.id)); }, [p.id]);
+
+  const connect = async (provider: "gmail" | "outlook") => {
+    const count = data!.mailboxes.filter((x) => x.provider === provider).length;
+    if (count >= 3) return toast(`Up to 3 ${provider === "gmail" ? "Gmail" : "Outlook"} mailboxes for now.`);
+    setBusy("connect");
+    try {
+      const r = await callFn<{ url: string }>("mail-connect", { action: "start", provider, return_to: location.origin, login_hint: data!.email });
+      location.href = r.url;
+    } catch (e) { toast((e as Error).message); setBusy(null); }
+  };
+
+  const upload = async (f: File) => {
+    setBusy("statement");
+    try {
+      const rows = await readFile(f);
+      const r = await importRows(rows, data!.transactions, data!.merchants, data!.categories, f.name);
+      toast(`${r.found} rows read · ${r.added} added · ${r.matched} already there${r.cleared ? ` · ${r.cleared} cleared from Sort` : ""}`);
+      refresh(["transactions"]);
+    } catch (e) { toast((e as Error).message); }
+    setBusy(null);
+  };
+
+  const savePin = async () => {
+    if (!/^\d{4,6}$/.test(pin)) return toast("PIN is 4 to 6 digits");
+    await sb().from("profiles").update({ pin_hash: await hashPin(p.id, pin) }).eq("id", p.id);
+    setPin(""); toast("PIN saved"); refresh(["profile"]);
+  };
+  const addPasskey = async () => {
+    try { await registerPasskey(p.id, data!.email); setPk(true); toast("Passkey added on this device"); } catch (e) { toast((e as Error).message); }
+  };
+  const update = async (patch: Record<string, unknown>) => { await sb().from("profiles").update(patch).eq("id", p.id); refresh(["profile"]); };
+
+  const resetDemo = async () => {
+    if (!confirm("Reset the demo data back to its starting point? Changes made in this account are wiped.")) return;
+    setBusy("reset");
+    try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Demo data reset"); } catch (e) { toast((e as Error).message); }
+    setBusy(null);
+  };
+  const removeSample = async () => {
+    if (!confirm("Remove all sample transactions from your account?")) return;
+    await sb().from("transactions").delete().eq("is_demo", true).eq("user_id", p.id);
+    toast("Sample data removed"); refresh(["transactions"]);
+  };
+
+  return (
+    <div className="space-y-4 max-w-[760px]">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-[24px] font-bold">{p.name ?? "Me"}</h1>
+          <div className="text-muted text-[13px]">{data!.email} {isDemo && <span className="chip h-6 ml-1">demo login</span>}{isAdmin && <span className="chip h-6 ml-1">admin</span>}</div>
+        </div>
+        <button className="btn btn-ghost" onClick={() => sb().auth.signOut()}><LogOut size={16} /> Sign out</button>
+      </div>
+
+      <Section title={<span className="flex items-center gap-1.5"><Mail size={14} /> Mailboxes</span>}>
+        {data!.mailboxes.length === 0 && <p className="text-[14px] text-ink2 mb-3">{isDemo ? "The demo inbox is connected by the Kairos team." : "Connect a mailbox and Kairos rebuilds your spending from bank, card and UPI alerts. Read-only, money mails only."}</p>}
+        <div className="space-y-3">
+          {data!.mailboxes.map((mb) => <MailboxRow key={mb.id} mb={mb} lastManual={p.last_manual_scan_at} interval={p.scan_interval_minutes} toast={toast} />)}
+        </div>
+        {canConnect && (
+          <div className="flex flex-wrap gap-2 mt-4">
+            <button className="btn btn-ghost" disabled={busy === "connect"} onClick={() => connect("gmail")}>+ Gmail</button>
+            <button className="btn btn-ghost" disabled={busy === "connect"} onClick={() => connect("outlook")}>+ Outlook</button>
+            {data!.email && <span className="text-[12px] text-muted self-center">Suggested: {data!.email}</span>}
+          </div>
+        )}
+        <div className="mt-4">
+          <div className="label mb-2">Scheduled scan</div>
+          <Pills size="sm" value={String(p.scan_interval_minutes)} onChange={(v) => update({ scan_interval_minutes: Number(v) })}
+            options={[{ value: "60", label: "Hourly" }, { value: "360", label: "Every 6 h" }, { value: "720", label: "Twice a day" }, { value: "1440", label: "Daily" }]} />
+        </div>
+      </Section>
+
+      <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
+        <p className="text-[14px] text-ink2 mb-3">Missing alerts? Upload a statement (PDF, CSV or Excel). Kairos adds what&apos;s missing, skips duplicates (same amount, within 2 days) and clears matching items from Sort.</p>
+        <input ref={fileRef} type="file" accept=".pdf,.csv,.xlsx,.xls" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+        <button className="btn btn-primary" disabled={busy === "statement"} onClick={() => fileRef.current?.click()}>{busy === "statement" ? "Reading…" : "Upload statement"}</button>
+      </Section>
+
+      <Section title={<span className="flex items-center gap-1.5"><SlidersHorizontal size={14} /> Plan</span>}>
+        <p className="text-[14px] text-ink2">Plan v{m.plan?.version} is locked. Editing previews each change and saves a new version from this month.</p>
+        <div className="flex flex-wrap gap-2 mt-3">
+          <button className="btn btn-ghost" onClick={onReplan}>Edit plan</button>
+        </div>
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-[14px]">Hide amounts by default</span>
+          <Toggle on={!!p.eye_default} onChange={(v) => { update({ eye_default: v }); setEye(v); }} />
+        </div>
+        <div className="mt-3 flex items-center justify-between">
+          <span className="text-[14px]">Hide amounts now</span>
+          <Toggle on={eye} onChange={setEye} />
+        </div>
+      </Section>
+
+      <Section title={<span className="flex items-center gap-1.5"><ShieldCheck size={14} /> Security</span>}>
+        <div className="label mb-2">Lock after</div>
+        <Pills size="sm" value={String(p.idle_lock_minutes)} onChange={(v) => update({ idle_lock_minutes: Number(v) })} options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} min` }))} />
+        <div className="flex gap-2 mt-4">
+          <input className="input" inputMode="numeric" maxLength={6} placeholder="New 4–6 digit PIN" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+          <button className="btn btn-ghost shrink-0" onClick={savePin}>Save PIN</button>
+        </div>
+        <button className="btn btn-ghost mt-3" onClick={addPasskey}><Fingerprint size={16} /> {pk ? "Passkey added · add again" : "Unlock with a passkey on this device"}</button>
+        <p className="text-[12px] text-muted mt-2">Idle screens lock instead of signing you out, so getting back in is one touch.</p>
+      </Section>
+
+      {(isDemo || isAdmin) && (
+        <Section title="Demo">
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><RotateCcw size={16} /> {isDemo ? "Reset demo data" : "Load sample data into my account"}</button>
+            {isAdmin && <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample data</button>}
+          </div>
+          <p className="text-[12px] text-muted mt-2">Sample data is a made-up persona. It is tagged, so it can be removed in one go.</p>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManual: string | null; interval: number; toast: (m: string) => void }) {
+  const { refresh, data } = useStore();
+  const [now, setNow] = useState(() => Date.now());
+  const [scanning, setScanning] = useState(false);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const since = lastManual ? (now - new Date(lastManual).getTime()) / 1000 : COOLDOWN;
+  const remaining = Math.max(0, Math.ceil(COOLDOWN - since));
+  const last = data!.scans.find((s) => s.mailbox_id === mb.id);
+  const next = mb.last_scan_at ? new Date(new Date(mb.last_scan_at).getTime() + interval * 60000) : null;
+
+  const scan = async () => {
+    setScanning(true);
+    try {
+      const r = await callFn<{ found: number; added: number; skipped: number; wait?: number }>("mail-scan", { mailbox_id: mb.id, trigger: "manual" });
+      if (r.wait) toast(`Next manual scan in ${r.wait}s`);
+      else toast(`Scanned · ${r.found} money mails · ${r.added} new`);
+      await refresh(["transactions", "mailboxes", "scans", "profile", "merchants"]);
+    } catch (e) { toast((e as Error).message); }
+    setScanning(false);
+  };
+  const remove = async () => {
+    if (!confirm(`Disconnect ${mb.email}? Transactions already found stay.`)) return;
+    await sb().from("mailbox_connections").delete().eq("id", mb.id); refresh(["mailboxes"]);
+  };
+
+  return (
+    <div className="card-soft p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-semibold text-[14px] truncate">{mb.email}</div>
+          <div className="text-[12px] text-muted">{mb.provider === "gmail" ? "Gmail" : "Outlook"} · {mb.status} · last {mb.scan_window_months} months{mb.last_scan_at ? ` · scanned ${new Date(mb.last_scan_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}</div>
+          {last && <div className="text-[12px] text-ink2">Last run: {last.found} found · {last.added} added{last.error ? ` · ${last.error}` : ""}</div>}
+          {next && <div className="text-[12px] text-muted">Next scheduled: {next.toLocaleString("en-IN", { timeStyle: "short", dateStyle: next.toDateString() === new Date().toDateString() ? undefined : "medium" })}</div>}
+        </div>
+        <div className="flex gap-2 shrink-0">
+          <button className="btn btn-primary h-10" disabled={scanning || remaining > 0} onClick={scan}>
+            <motion.span animate={{ rotate: scanning ? 360 : 0 }} transition={scanning ? { repeat: Infinity, duration: 0.9, ease: "linear" } : {}}><RefreshCw size={15} /></motion.span>
+            {scanning ? "Scanning" : remaining > 0 ? `${remaining}s` : "Scan now"}
+          </button>
+          {data!.profile.role !== "demo" && <button className="btn btn-ghost h-10 w-10 p-0" aria-label="Disconnect" onClick={remove}><Trash2 size={15} /></button>}
+        </div>
+      </div>
+      {/* cooldown: a thin bar that empties as the timer runs */}
+      <div className="h-1 rounded-full bg-line mt-3 overflow-hidden">
+        <div className="h-full bg-gold rounded-full" style={{ width: `${(remaining / COOLDOWN) * 100}%`, transition: "width 1s linear" }} />
+      </div>
+      {mb.status !== "active" && <p className="text-[12px] t-warn mt-2">Access has expired. Remove and connect again.</p>}
+    </div>
+  );
+}
+
+function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${on ? "bg-accent" : "bg-line"}`}>
+      <span className="block w-6 h-6 rounded-full bg-ink" style={{ transform: `translateX(${on ? 20 : 0}px)`, transition: "transform 200ms var(--ease-out)" }} />
+    </button>
+  );
+}

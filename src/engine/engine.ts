@@ -235,6 +235,17 @@ export function projectGoal(g: Goal, monthly: number, today: string, extraSaved 
   };
 }
 
+/**
+ * Where a goal stands today: setup amount grown with the plan's monthly saving since the plan began,
+ * plus (focus goal only) the cumulative surplus/overspend against the plan. Then project the arrival from today.
+ */
+export function goalNow(g: Goal, monthly: number, planStart: string, today: string, surplusToFocus = 0) {
+  const saved = savedSince(g, monthly, planStart, today, surplusToFocus);
+  const proj = projectGoal(g, monthly, today, saved - g.already_saved);
+  const planned = projectGoal(g, monthly, today, savedSince(g, monthly, planStart, today, 0) - g.already_saved);
+  return { saved, pct: Math.min(1, saved / g.target), proj, planned };
+}
+
 /** timeToGoal = months until (already saved + growth + monthly saving) reaches the target. */
 export function timeToGoal(g: Goal, monthly: number, today: string, extraSaved = 0): Explained<number | null> {
   const p = projectGoal(g, monthly, today, extraSaved);
@@ -318,18 +329,34 @@ export function variableSpendInMonth(month: string, txns: Transaction[], categor
  * Surplus for a month: the plan's day-to-day budget (living + lifestyle) minus what was really spent.
  * For the running month the budget is pro-rated to today.
  */
-export function monthSurplus(month: string, today: string, split: Split, txns: Transaction[], categories: Category[]): Explained<number> {
+export function monthSurplus(
+  month: string, today: string, split: Split, txns: Transaction[], categories: Category[],
+  isSteady: (t: Transaction) => boolean = () => false,
+): Explained<number> {
   const budgetFull = split.living + split.lifestyle;
   const first = month + "-01";
   const dim = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
   const isCurrent = monthKey(today) === month;
   const elapsed = isCurrent ? daysBetween(first, today) + 1 : dim;
-  const budget = (budgetFull * elapsed) / dim;
-  const spent = variableSpendInMonth(month, txns, categories);
+  const bucketOf = categoryBucket(categories);
+  const inMonth = txns.filter((t) => monthKey(t.txn_date) === month && isVariableSpend(t, bucketOf));
+  const spent = inMonth.reduce((s, t) => s + t.amount, 0);
+  if (!isCurrent) {
+    return {
+      value: round(budgetFull - spent),
+      formula: "living + lifestyle budget − actual day-to-day spend",
+      inputs: { budget: round(budgetFull), spent: round(spent), daysCounted: dim, daysInMonth: dim },
+    };
+  }
+  // Running month: steady bills (rent-like living costs paid early in the month) are taken as on plan,
+  // and only the rest of the budget is pro-rated to today — otherwise every month would "lose" on day 3.
+  const steady = inMonth.filter(isSteady).reduce((s, t) => s + t.amount, 0);
+  const otherBudget = ((budgetFull - steady) * elapsed) / dim;
+  const otherSpent = spent - steady;
   return {
-    value: round(budget - spent),
-    formula: "living + lifestyle budget (pro-rated) − actual day-to-day spend",
-    inputs: { budget: round(budget), spent: round(spent), daysCounted: elapsed, daysInMonth: dim },
+    value: round(otherBudget - otherSpent),
+    formula: "(budget − steady bills) pro-rated to today − other day-to-day spend",
+    inputs: { budget: round(budgetFull), steadyBills: round(steady), budgetToDate: round(otherBudget), spentToDate: round(otherSpent), daysCounted: elapsed, daysInMonth: dim },
   };
 }
 
@@ -433,8 +460,11 @@ export interface Leak {
   detail: string;
   daysPerMonth: number | null;
 }
-export function findLeaks(txns: Transaction[], merchantName: (t: Transaction) => string, today: string, focusMonthly: number): Leak[] {
-  const debits = txns.filter((t) => t.direction === "debit" && !t.commitment_id);
+export function findLeaks(
+  txns: Transaction[], merchantName: (t: Transaction) => string, today: string, focusMonthly: number,
+  isDiscretionary: (t: Transaction) => boolean = () => true,
+): Leak[] {
+  const debits = txns.filter((t) => t.direction === "debit" && !t.commitment_id && isDiscretionary(t));
   const byM = new Map<string, Transaction[]>();
   for (const t of debits) {
     const k = merchantName(t);
@@ -450,7 +480,9 @@ export function findLeaks(txns: Transaction[], merchantName: (t: Transaction) =>
     const last = amounts[amounts.length - 1];
     const med = [...amounts].sort((a, b) => a - b)[Math.floor(amounts.length / 2)];
     const similar = amounts.filter((a) => Math.abs(a - med) / med <= 0.35).length;
-    if (months.size >= 3 && list.length <= months.size + 1 && similar >= 3) {
+    const doms = list.map((t) => +t.txn_date.slice(8, 10));
+    const steadyDay = Math.max(...doms) - Math.min(...doms) <= 5;
+    if (months.size >= 3 && list.length <= months.size + 1 && similar >= 3 && steadyDay) {
       leaks.push({ kind: "subscription", merchant: m, monthly: round(last), detail: `Charged in ${months.size} months`, daysPerMonth: daysCost(last, focusMonthly).value });
       const prev = amounts[amounts.length - 2];
       if (prev && last > prev * 1.05) leaks.push({ kind: "price_rise", merchant: m, monthly: round(last - prev), detail: `Went from ₹${fmt(prev)} to ₹${fmt(last)}`, daysPerMonth: daysCost(last - prev, focusMonthly).value });
