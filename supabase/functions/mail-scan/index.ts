@@ -1,0 +1,137 @@
+// Scans a connected mailbox for bank / card / UPI alerts and records them as transactions.
+// Manual scans are limited to one every 2 minutes per user (enforced in the database).
+// A call with {scheduled:true} scans only mailboxes whose schedule is due.
+import { admin, asUser, claudeTool, cors, json, MODEL_FAST, userId } from "../_shared/util.ts";
+import { accessToken, listMoneyMails, type Mail } from "../_shared/mail.ts";
+
+const CATS = ["Salary", "Other income", "Rent", "EMI", "Insurance", "Bills & Utilities", "Groceries", "Transport", "Fuel", "Health", "Household", "Education", "Food & Dining", "Shopping", "Entertainment", "Subscriptions", "Travel", "Personal care", "Gifts", "Savings & SIP", "Transfers"];
+
+const TOOL = {
+  name: "transactions",
+  description: "One entry per mail that records a completed money movement.",
+  input_schema: {
+    type: "object",
+    properties: { items: { type: "array", items: { type: "object", properties: {
+      i: { type: "integer", description: "index of the mail" },
+      is_transaction: { type: "boolean", description: "false for offers, OTPs, statements-ready notices, failed or declined payments" },
+      merchant: { type: "string", description: "short clean payee or payer name, e.g. Swiggy, BESCOM, Ravi Shetty" },
+      amount: { type: "number" }, date: { type: "string", description: "transaction date YYYY-MM-DD as written in the alert (Indian alerts are day first). For forwarded mails use the original alert's date." },
+      direction: { type: "string", enum: ["debit", "credit"] },
+      channel: { type: "string", enum: ["upi", "card", "netbanking", "nach", "atm", "other"] },
+      category: { type: "string", enum: CATS },
+      confidence: { type: "number", description: "0-1, how sure the category is" },
+    }, required: ["i", "is_transaction"] } } },
+    required: ["items"],
+  },
+};
+
+type Item = { i: number; is_transaction: boolean; merchant?: string; amount?: number; date?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
+
+async function parse(mails: Mail[]): Promise<Item[]> {
+  const out: Item[] = [];
+  for (let s = 0; s < mails.length; s += 12) {
+    const batch = mails.slice(s, s + 12);
+    const text = batch.map((m, j) => `#${s + j} | ${m.date.slice(0, 10)} | from ${m.from} | ${m.subject}\n${m.text.slice(0, 700)}`).join("\n---\n");
+    const r = await claudeTool<{ items: Item[] }>({
+      model: MODEL_FAST, max_tokens: 1800,
+      system: "You read Indian bank, card and UPI alert emails and pull out the transaction. Be literal. Never guess an amount. Mask nothing; return only the fields asked.",
+      messages: [{ role: "user", content: text }], tool: TOOL,
+    });
+    out.push(...(r.items ?? []));
+  }
+  return out;
+}
+
+async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "initial") {
+  const db = admin();
+  const { data: mb } = await db.from("mailbox_connections").select("*").eq("id", mailboxId).single();
+  if (!mb) throw new Error("Mailbox not found");
+  const { data: tok } = await db.from("mailbox_tokens").select("*").eq("connection_id", mailboxId).single();
+  if (!tok) throw new Error("Mailbox needs to be connected again");
+  const { data: scan } = await db.from("scans").insert({ user_id: mb.user_id, mailbox_id: mb.id, trigger: mb.last_scan_at ? trigger : "initial" }).select("id").single();
+  try {
+    const { token, refreshed } = await accessToken(mb.provider, tok);
+    if (refreshed) await db.from("mailbox_tokens").update({ ...refreshed, updated_at: new Date().toISOString() }).eq("connection_id", mb.id);
+    const since = mb.last_scan_at
+      ? new Date(new Date(mb.last_scan_at).getTime() - 2 * 864e5).toISOString()
+      : new Date(Date.now() - mb.scan_window_months * 30.44 * 864e5).toISOString();
+    const mails = await listMoneyMails(mb.provider, token, since, mb.last_scan_at ? 40 : 120);
+    // skip mails already recorded
+    const refs = mails.map((m) => m.id);
+    const { data: seen } = refs.length ? await db.from("transactions").select("source_ref").eq("user_id", mb.user_id).in("source_ref", refs) : { data: [] };
+    const seenSet = new Set((seen ?? []).map((s: { source_ref: string }) => s.source_ref));
+    const fresh = mails.filter((m) => !seenSet.has(m.id));
+    const items = fresh.length ? await parse(fresh) : [];
+
+    const [{ data: cats }, { data: merchants }] = await Promise.all([
+      db.from("categories").select("id,name").or(`user_id.is.null,user_id.eq.${mb.user_id}`),
+      db.from("merchants").select("id,clean_name,aliases,default_category_id").eq("user_id", mb.user_id),
+    ]);
+    const catId = (n?: string) => cats?.find((c: { name: string }) => c.name === n)?.id ?? null;
+    const rows = [];
+    for (const it of items) {
+      const m = fresh[it.i];
+      if (!m || !it.is_transaction || !it.amount || it.amount <= 0 || !it.direction) continue;
+      const name = (it.merchant ?? "").trim();
+      // remembered merchants decide the category (the user's answer beats the model's guess)
+      const known = merchants?.find((x: { clean_name: string; aliases: string[] }) => x.clean_name.toLowerCase() === name.toLowerCase() || (x.aliases ?? []).some((a) => a && name.toLowerCase().includes(a.toLowerCase())));
+      const category = known?.default_category_id ?? catId(it.category);
+      const conf = known ? 0.98 : it.confidence ?? 0.5;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") && it.date! <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? it.date : m.date.slice(0, 10);
+      rows.push({
+        user_id: mb.user_id, txn_date: date, amount: Math.round(it.amount * 100) / 100, direction: it.direction,
+        merchant_raw: name || m.subject.slice(0, 120), merchant_id: known?.id ?? null, category_id: category,
+        channel: it.channel ?? "other", online: it.channel !== "atm", source: "mail", source_ref: m.id, mailbox_id: mb.id,
+        confidence: Math.max(0, Math.min(1, conf)), needs_sort: !category || conf < 0.7,
+      });
+    }
+    let added = 0;
+    if (rows.length) {
+      const { data: ins, error } = await db.from("transactions").upsert(rows, { onConflict: "user_id,source_ref", ignoreDuplicates: true }).select("id");
+      if (error) throw new Error(error.message);
+      added = ins?.length ?? 0;
+    }
+    await db.from("mailbox_connections").update({ last_scan_at: new Date().toISOString(), status: "active" }).eq("id", mb.id);
+    await db.from("scans").update({ status: "done", finished_at: new Date().toISOString(), found: mails.length, added, skipped: mails.length - added }).eq("id", scan!.id);
+    return { found: mails.length, added, skipped: mails.length - added };
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (/invalid_grant|expired|revoked/i.test(msg)) await db.from("mailbox_connections").update({ status: "expired" }).eq("id", mb.id);
+    await db.from("scans").update({ status: "error", finished_at: new Date().toISOString(), error: msg.slice(0, 300) }).eq("id", scan!.id);
+    throw e;
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const body = await req.json().catch(() => ({}));
+    if (body.scheduled) {
+      // only mailboxes whose schedule is due; safe to call repeatedly
+      const db = admin();
+      const { data: due } = await db.from("mailbox_connections").select("id,last_scan_at,user_id").eq("status", "active");
+      const uids = [...new Set((due ?? []).map((m: { user_id: string }) => m.user_id))];
+      const { data: profs } = uids.length ? await db.from("profiles").select("id,scan_interval_minutes").in("id", uids) : { data: [] };
+      const every = new Map((profs ?? []).map((p: { id: string; scan_interval_minutes: number }) => [p.id, p.scan_interval_minutes]));
+      const now = Date.now();
+      const list = (due ?? []).filter((m: { last_scan_at: string | null; user_id: string }) => !m.last_scan_at || now - new Date(m.last_scan_at).getTime() >= (every.get(m.user_id) ?? 360) * 60000).slice(0, 5);
+      const results = [];
+      for (const m of list) { try { results.push(await scanOne(m.id, "scheduled")); } catch (e) { results.push({ error: (e as Error).message }); } }
+      return json({ scanned: results.length, results });
+    }
+    const uid = await userId(req);
+    const { mailbox_id, trigger = "manual" } = body;
+    const { data: own } = await asUser(req).from("mailbox_connections").select("id,last_scan_at").eq("id", mailbox_id).maybeSingle();
+    if (!own) return json({ error: "Mailbox not found" }, 404);
+    const initial = !own.last_scan_at;
+    if (trigger === "manual" && !initial) {
+      const { data: wait, error } = await asUser(req).rpc("claim_manual_scan");
+      if (error) throw new Error(error.message);
+      if (wait > 0) return json({ wait, found: 0, added: 0, skipped: 0 });
+    }
+    void uid;
+    return json(await scanOne(mailbox_id, initial ? "initial" : "manual"));
+  } catch (e) {
+    return json({ error: (e as Error).message }, 400);
+  }
+});

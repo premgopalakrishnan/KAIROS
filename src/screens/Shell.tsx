@@ -4,7 +4,7 @@ import { Eye, EyeOff, Home as HomeIcon, Layers, Plus, Settings2, Shuffle } from 
 import { useStore } from "@/lib/store";
 import { useModel } from "@/lib/model";
 import { loadDemo } from "@/demo/load";
-import { sb } from "@/lib/sb";
+import { callFn, sb } from "@/lib/sb";
 import { Mark, soft, Toast, useToast } from "@/ui/kit";
 import { Splash } from "./Root";
 import Home from "./Home";
@@ -40,6 +40,23 @@ export default function Shell() {
       setSeeding("Connecting to the demo inbox");
       loadDemo(sb(), setSeeding).then(() => refresh()).catch((e) => toast.show(e.message)).finally(() => setSeeding(null));
     }
+  }, [data, refresh, toast]);
+
+  // back from Google / Microsoft consent: run the first scan straight away
+  const handledReturn = useRef(false);
+  useEffect(() => {
+    if (!data || handledReturn.current) return;
+    const q = new URLSearchParams(location.search);
+    const id = q.get("connected"), err = q.get("mail_error");
+    if (!id && !err) return;
+    handledReturn.current = true;
+    history.replaceState(null, "", location.pathname);
+    if (err) { toast.show(`Mailbox not connected: ${err}`); return; }
+    setRoute("me");
+    toast.show("Mailbox connected. Rebuilding your last months from the inbox…");
+    callFn<{ found: number; added: number }>("mail-scan", { mailbox_id: id, trigger: "manual" })
+      .then((r) => { toast.show(`Inbox rebuilt · ${r.found} money mails · ${r.added} transactions`); refresh(); })
+      .catch((e) => toast.show(e.message));
   }, [data, refresh, toast]);
 
   const go = (r: Route, t?: string) => soft(() => { setRoute(r); if (t) setTab(t); window.scrollTo({ top: 0 }); });

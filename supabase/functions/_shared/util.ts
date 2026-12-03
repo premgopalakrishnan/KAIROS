@@ -1,0 +1,82 @@
+// Shared helpers for Kairos Edge Functions.
+import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+
+export const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+export const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+export const env = (k: string) => {
+  const v = Deno.env.get(k);
+  if (!v) throw new Error(`Server is missing ${k}`);
+  return v;
+};
+
+export function admin(): SupabaseClient {
+  return createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+}
+/** Client acting as the caller (RLS applies). */
+export function asUser(req: Request): SupabaseClient {
+  return createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
+    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+    auth: { persistSession: false },
+  });
+}
+export async function userId(req: Request): Promise<string> {
+  const { data, error } = await asUser(req).auth.getUser();
+  if (error || !data.user) throw new Error("Not signed in");
+  return data.user.id;
+}
+
+// ---- AES-GCM for refresh tokens ----
+async function key() {
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env("TOKEN_KEY")));
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export async function seal(text: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(), new TextEncoder().encode(text)));
+  return b64(iv) + "." + b64(ct);
+}
+export async function open(sealed: string) {
+  const [iv, ct] = sealed.split(".");
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await key(), unb64(ct)));
+}
+export async function sign(payload: object) {
+  const body = b64(new TextEncoder().encode(JSON.stringify(payload)));
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env("TOKEN_KEY")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = b64(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(body))));
+  return encodeURIComponent(body + "." + sig);
+}
+export async function verify<T>(token: string): Promise<T> {
+  const [body, sig] = decodeURIComponent(token).split(".");
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env("TOKEN_KEY")), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify("HMAC", k, unb64(sig), new TextEncoder().encode(body));
+  if (!ok) throw new Error("Bad state");
+  const p = JSON.parse(new TextDecoder().decode(unb64(body)));
+  if (p.exp && Date.now() > p.exp) throw new Error("Link expired, try again");
+  return p as T;
+}
+
+// ---- Claude ----
+export const MODEL_FAST = "claude-haiku-5-5";
+export const MODEL_CHAT = "claude-sonnet-5-5";
+export async function claudeTool<T>(opts: { model: string; system: string; messages: unknown[]; tool: { name: string; description: string; input_schema: unknown }; max_tokens?: number }): Promise<T> {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: opts.model, max_tokens: opts.max_tokens ?? 800, system: opts.system, messages: opts.messages,
+      tools: [opts.tool], tool_choice: { type: "tool", name: opts.tool.name },
+    }),
+  });
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = await r.json();
+  const use = j.content?.find((c: { type: string }) => c.type === "tool_use");
+  if (!use) throw new Error("Claude returned no result");
+  return use.input as T;
+}
