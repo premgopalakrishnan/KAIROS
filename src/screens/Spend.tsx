@@ -1,12 +1,12 @@
 "use client";
-/* Spend, Trends and Online shopping: the Nidhi money-desk views. Every number comes from the transactions; nothing is estimated. */
-import { useMemo, useState } from "react";
+/* Expenses, Trends and Online shopping: the Nidhi money-desk views. Every number comes from the transactions; nothing is estimated. */
+import { useEffect, useMemo, useRef, useState } from "react";
 import { addMonths, inr, monthLabel, monthOf, timeLabel } from "@/engine/budget";
 import { lastMonths, recurring } from "@/engine/insights";
 import type { Transaction } from "@/engine/types";
 import { useKairos, type Kairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
-import { Money, Pills, soft } from "@/ui/kit";
+import { Field, FilterBar, Money, Pills, soft } from "@/ui/kit";
 import { MonthBars } from "@/ui/charts";
 
 type Period = "this" | "last" | "3m" | "6m";
@@ -40,40 +40,109 @@ function group<T>(xs: T[], key: (x: T) => string, val: (x: T) => number) {
   return [...m.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
 }
 
-/* ---------- pastel treemap (slice and dice, like Nidhi's "What we own, by type") ---------- */
-function Treemap({ rows, total, money }: { rows: { label: string; value: number }[]; total: number; money: (n: number) => string }) {
-  const items = rows.filter((r) => r.value > 0).slice(0, 8);
-  type Box = { label: string; value: number; x: number; y: number; w: number; h: number; c: string };
+/* ---------- treemap: every tile carries its name, amount and share; colour is the bucket, size is the share of spend ---------- */
+const BUCKET_INK: Record<string, string> = { living: "#C24F8B", planned: "#C9861A", fixed: "#6E5BC7", other: "#8F8390" };
+const BUCKET_NAME: Record<string, string> = { living: "Daily living", planned: "Planned extras", fixed: "Fixed", other: "To be clarified" };
+export type CatRow = { label: string; value: number; bucket: string; n: number };
+const tintOf = (bucket: string, rank: number) => `color-mix(in oklab, ${BUCKET_INK[bucket] ?? BUCKET_INK.other} ${Math.max(14, 46 - rank * 7)}%, #fff)`;
+/** rank of each row inside its own bucket, so shades step down from the biggest line */
+function ranks(rows: CatRow[]) { const seen: Record<string, number> = {}; return rows.map((r) => { const i = seen[r.bucket] ?? 0; seen[r.bucket] = i + 1; return i; }); }
+
+type Box = { i: number; x: number; y: number; w: number; h: number };
+/** squarified treemap (Bruls, Huizing, van Wijk): rows of tiles kept as close to square as the space allows */
+function squarify(values: number[], W: number, H: number): Box[] {
+  const total = values.reduce((a, b) => a + b, 0) || 1;
+  const areas = values.map((v, i) => ({ i, a: (v / total) * W * H }));
   const out: Box[] = [];
-  const lay = (list: typeof items, x: number, y: number, w: number, h: number, vertical: boolean, ci: number) => {
-    if (!list.length) return;
-    if (list.length === 1) { out.push({ ...list[0], x, y, w, h, c: PASTEL[ci % PASTEL.length] }); return; }
-    const sum = list.reduce((s, r) => s + r.value, 0);
-    const f = list[0].value / sum;
-    if (vertical) { out.push({ ...list[0], x, y, w: w * f, h, c: PASTEL[ci % PASTEL.length] }); lay(list.slice(1), x + w * f, y, w * (1 - f), h, !vertical, ci + 1); }
-    else { out.push({ ...list[0], x, y, w, h: h * f, c: PASTEL[ci % PASTEL.length] }); lay(list.slice(1), x, y + h * f, w, h * (1 - f), !vertical, ci + 1); }
+  let x = 0, y = 0, w = W, h = H, row: typeof areas = [];
+  const worst = (r: typeof areas, side: number) => { const s = r.reduce((q, z) => q + z.a, 0); const mx = Math.max(...r.map((z) => z.a)), mn = Math.min(...r.map((z) => z.a)); return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn)); };
+  const flush = () => {
+    const s = row.reduce((q, z) => q + z.a, 0);
+    if (w >= h) { const cw = s / h; let cy = y; for (const z of row) { const ch = z.a / cw; out.push({ i: z.i, x, y: cy, w: cw, h: ch }); cy += ch; } x += cw; w -= cw; }
+    else { const ch = s / w; let cx = x; for (const z of row) { const cw = z.a / ch; out.push({ i: z.i, x: cx, y, w: cw, h: ch }); cx += cw; } y += ch; h -= ch; }
+    row = [];
   };
-  lay(items, 0, 0, 100, 100, true, 0);
-  const [hv, setHv] = useState<string | null>(null);
-  const hb = out.find((b) => b.label === hv);
+  for (const z of areas) {
+    const side = Math.min(w, h);
+    if (!row.length || worst([...row, z], side) <= worst(row, side)) row.push(z); else { flush(); row.push(z); }
+  }
+  if (row.length) flush();
+  return out;
+}
+
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    setW(el.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+function Treemap({ rows, total, money, short, onPick, picked }: { rows: CatRow[]; total: number; money: (n: number) => string; short: (n: number) => string; onPick?: (l: string) => void; picked?: string | null }) {
+  const [ref, W] = useWidth<HTMLDivElement>();
+  const H = W && W < 520 ? 320 : 360;
+  // anything too small to carry its own name is gathered into one tile, so no tile is ever left unlabelled
+  const min = W ? (W < 520 ? 0.045 : 0.022) : 0.03;
+  const big = rows.filter((r) => r.value > 0 && r.value / (total || 1) >= min);
+  const small = rows.filter((r) => r.value > 0 && r.value / (total || 1) < min);
+  const items: CatRow[] = small.length > 1 ? [...big, { label: `${small.length} smaller lines`, value: small.reduce((s, r) => s + r.value, 0), bucket: "other", n: small.reduce((s, r) => s + r.n, 0) }] : [...big, ...small];
+  const rk = ranks(items);
+  const boxes = W ? squarify(items.map((r) => r.value), W, H) : [];
+  const [hv, setHv] = useState<number | null>(null);
+  const hb = hv !== null ? boxes.find((b) => b.i === hv) : null;
   return (
-    <div className="relative w-full h-[300px]" onMouseLeave={() => setHv(null)}>
-      {out.map((b) => (
-        <div key={b.label} className="absolute p-[3px]" onMouseEnter={() => setHv(b.label)}
-          style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, transition: "left .5s var(--ease-out), top .5s var(--ease-out), width .5s var(--ease-out), height .5s var(--ease-out)" }}>
-          <div className="w-full h-full rounded-2xl p-3 flex flex-col justify-end overflow-hidden" style={{ background: b.c, color: "#2A1530", animation: "rise .4s var(--ease-out) both", opacity: hv && hv !== b.label ? 0.55 : 1, transform: hv === b.label ? "scale(1.015)" : undefined, transition: "opacity .2s, transform .2s var(--ease-out), background-color .4s" }}>
-            {b.w > 20 && b.h > 34 && <div className="text-[13px] font-semibold truncate">{b.label}</div>}
-            {b.w > 14 && b.h > 24 && <div className="text-[16px] font-extrabold num truncate">{money(b.value)}</div>}
-            {b.w > 8 && b.h > 12 && <div className="text-[12px] font-bold opacity-80">{total ? ((b.value / total) * 100).toFixed(1) : 0}%</div>}
-          </div>
-        </div>
+    <div>
+      <div ref={ref} className="relative w-full" style={{ height: H }} onMouseLeave={() => setHv(null)}>
+        {boxes.map((b) => {
+          const r = items[b.i], pct = total ? (r.value / total) * 100 : 0;
+          const size = b.w >= 120 && b.h >= 78 ? "l" : b.w >= 84 && b.h >= 50 ? "m" : "s";
+          const dim = picked ? picked !== r.label : hv !== null && hv !== b.i;
+          return (
+            <button key={r.label} type="button" className="absolute p-[3px] text-left" onMouseEnter={() => setHv(b.i)} onFocus={() => setHv(b.i)} onClick={() => !/smaller lines$/.test(r.label) && onPick?.(r.label)}
+              aria-label={`${r.label}: ${money(r.value)}, ${pct.toFixed(1)}% of spend`}
+              style={{ left: b.x, top: b.y, width: b.w, height: b.h, transition: "left .5s var(--ease-out), top .5s var(--ease-out), width .5s var(--ease-out), height .5s var(--ease-out)" }}>
+              <div className="w-full h-full rounded-2xl flex flex-col justify-end overflow-hidden" style={{ padding: size === "s" ? "6px 8px" : "10px 12px", background: tintOf(r.bucket, rk[b.i]), color: "#2A1530", opacity: dim ? 0.5 : 1, outline: picked === r.label ? "2px solid var(--accent)" : undefined, outlineOffset: -2, transition: "opacity .2s" }}>
+                <div className={`${size === "l" ? "text-[13.5px]" : size === "m" ? "text-[12px]" : "text-[10.5px]"} font-semibold leading-tight ${size === "l" ? "truncate" : size === "s" && b.h < 60 ? "truncate" : "line-clamp-2"}`}>{r.label}</div>
+                {size === "l" && <div className="text-[18px] font-extrabold num truncate leading-tight mt-0.5">{money(r.value)}</div>}
+                {(size !== "s" || b.h >= 46) && <div className={`${size === "s" ? "text-[10.5px]" : "text-[12px]"} font-bold opacity-80 num truncate`}>{size === "l" ? `${pct.toFixed(1)}%` : size === "m" ? `${short(r.value)} · ${pct.toFixed(pct < 10 ? 1 : 0)}%` : b.w >= 70 ? `${short(r.value)} · ${pct.toFixed(0)}%` : `${pct.toFixed(0)}%`}</div>}
+              </div>
+            </button>
+          );
+        })}
+        {hb && (() => { const r = items[hb.i]; const left = Math.min(Math.max(8, hb.x + hb.w / 2 - 105), Math.max(8, W - 218)); const top = hb.y + hb.h / 2 > H / 2 ? Math.max(4, hb.y - 62) : Math.min(H - 80, hb.y + hb.h - 14);
+          return (
+            <div className="tip absolute z-30 px-3 py-2 text-[12px] pointer-events-none" style={{ left, top, width: 210 }}>
+              <div className="font-extrabold text-[13px] truncate">{r.label}</div>
+              <div className="flex justify-between mt-0.5"><span className="num font-bold">{money(r.value)}</span><span className="text-muted">{total ? ((r.value / total) * 100).toFixed(1) : 0}% of spend</span></div>
+              <div className="text-muted mt-0.5">{BUCKET_NAME[r.bucket] ?? r.bucket} · {r.n} payment{r.n === 1 ? "" : "s"}</div>
+            </div>
+          ); })()}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[12px] text-ink2">
+        <span className="text-muted">Size is the share of spend. Colour is the bucket:</span>
+        {[...new Set(items.map((r) => r.bucket))].map((b) => <span key={b} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[4px]" style={{ background: tintOf(b, 0) }} />{BUCKET_NAME[b] ?? b}</span>)}
+      </div>
+    </div>
+  );
+}
+
+/* the same lines as a list: fixed height beside the map, scrolls when it runs long */
+function CatList({ rows, total, money, onPick, picked, max }: { rows: CatRow[]; total: number; money: (n: number) => string; onPick?: (l: string) => void; picked?: string | null; max?: number }) {
+  const rk = ranks(rows);
+  return (
+    <div className="space-y-0.5 overflow-y-auto pr-1 scroll-soft" style={{ maxHeight: max }}>
+      {rows.map((r, i) => (
+        <button key={r.label} onClick={() => onPick?.(r.label)} className={`w-full grid grid-cols-[12px_1fr_auto] items-center gap-2.5 px-2 py-1.5 rounded-xl text-left text-[13px] transition-colors ${picked === r.label ? "bg-[color:var(--accent-soft)]" : "hover:bg-[color:var(--glass-2)]"}`}>
+          <span className="w-3 h-3 rounded-[4px]" style={{ background: tintOf(r.bucket, rk[i]), border: "1px solid rgba(0,0,0,.06)" }} />
+          <span className="min-w-0"><span className="block truncate font-semibold">{r.label}</span><span className="block text-[11px] text-muted num">{total ? ((r.value / total) * 100).toFixed(1) : 0}% · {r.n} payment{r.n === 1 ? "" : "s"}</span></span>
+          <b className="num">{money(r.value)}</b>
+        </button>
       ))}
-      {hb && (
-        <div className="tip absolute z-30 px-3 py-2 text-[12px]" style={{ left: `min(${hb.x + hb.w / 2}%, calc(100% - 200px))`, top: `${Math.max(0, hb.y + hb.h / 2 - 12)}%`, width: 190 }}>
-          <div className="font-extrabold text-[13px] truncate">{hb.label}</div>
-          <div className="flex justify-between mt-0.5"><span className="num font-bold">{money(hb.value)}</span><span className="text-muted">{total ? ((hb.value / total) * 100).toFixed(1) : 0}% of spend</span></div>
-        </div>
-      )}
     </div>
   );
 }
@@ -93,14 +162,9 @@ function Legend({ rows, total, money, onPick, picked }: { rows: { label: string;
   );
 }
 
-function Filters({ children }: { children: React.ReactNode }) {
-  return <section className="card p-4 grid gap-4 md:grid-cols-2">{children}</section>;
-}
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="min-w-0"><div className="label mb-2">{label}</div>{children}</div>;
-}
+const shortOf = (eye: boolean) => (n: number) => (eye ? "₹••" : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${Math.round(n)}`);
 
-/* ================= Spend ================= */
+/* ================= Expenses ================= */
 export function SpendView() {
   const k = useKairos()!;
   const { eye } = useStore();
@@ -108,161 +172,229 @@ export function SpendView() {
   const [bucket, setBucket] = useState<"all" | "living" | "planned" | "fixed">("all");
   const [cat, setCat] = useState<string | null>(null);
   const money = (n: number) => (eye ? "₹••••" : inr(n));
+  const short = shortOf(eye);
   const months = periodMonths(k.today, period);
+  const bk = (t: Transaction) => { const b = k.bucketOf(t); return b === "living" || b === "planned" || b === "fixed" ? b : "other"; };
   const txns = spendTxns(k, months).filter((t) => bucket === "all" || k.bucketOf(t) === bucket);
   const total = txns.reduce((s, t) => s + t.amount, 0);
-  const byCat = group(txns, (t) => k.categoryName(t), (t) => t.amount);
-  const inCat = cat ? txns.filter((t) => k.categoryName(t) === cat) : txns;
-  const byMerchant = group(inCat, (t) => k.merchantName(t), (t) => t.amount).slice(0, 10);
+  const catName = (t: Transaction) => (bk(t) === "other" ? "To be clarified" : k.categoryName(t));
+  const byCat: CatRow[] = useMemo(() => {
+    const m = new Map<string, CatRow>();
+    for (const t of txns) { const n = catName(t); const e = m.get(n) ?? { label: n, value: 0, bucket: bk(t), n: 0 }; e.value += t.amount; e.n += 1; m.set(n, e); }
+    return [...m.values()].sort((a, b) => b.value - a.value);
+  }, [txns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inCat = cat ? txns.filter((t) => catName(t) === cat) : txns;
+  const byMerchant = useMemo(() => {
+    const m = new Map<string, { label: string; value: number; n: number }>();
+    for (const t of inCat) { const n = k.merchantName(t); const e = m.get(n) ?? { label: n, value: 0, n: 0 }; e.value += t.amount; e.n += 1; m.set(n, e); }
+    return [...m.values()].sort((a, b) => b.value - a.value).slice(0, 10);
+  }, [inCat, k]);
+  const inCatTotal = inCat.reduce((s, t) => s + t.amount, 0);
   const online = txns.filter(isOnline).reduce((s, t) => s + t.amount, 0);
   const budget = (bucket === "all" ? k.totals.living + k.totals.planned + k.totals.fixed : k.totals[bucket]) * months.length;
-  const short = (n: number) => (eye ? "₹••" : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${Math.round(n)}`);
   const six = lastMonths(k.today, 6);
   const sixT = spendTxns(k, six).filter((t) => bucket === "all" || k.bucketOf(t) === bucket);
-  const stackRows = (["living", "planned", "fixed", "unsorted"] as const).filter((b) => bucket === "all" || bucket === b).map((b) => ({ label: b === "living" ? "Daily living" : b === "planned" ? "Planned extras" : b === "fixed" ? "Fixed" : "Not sorted yet", values: six.map((m) => sixT.filter((t) => (b === "unsorted" ? !["living", "planned", "fixed"].includes(k.bucketOf(t)) : k.bucketOf(t) === b) && monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0)) })).filter((r) => r.values.some((v) => v > 0));
+  const stackRows = (["living", "planned", "fixed", "other"] as const).filter((b) => bucket === "all" || bucket === b).map((b) => ({ label: BUCKET_NAME[b], values: six.map((m) => sixT.filter((t) => bk(t) === b && monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0)) })).filter((r) => r.values.some((v) => v > 0));
+  const stackColors = (["living", "planned", "fixed", "other"] as const).filter((b) => stackRows.some((r) => r.label === BUCKET_NAME[b])).map((b) => BUCKET_INK[b]);
   const mTot = six.map((_, i) => stackRows.reduce((s, r) => s + r.values[i], 0));
-  const fullMonths = 5, avgFull = mTot.slice(0, 5).reduce((a, b) => a + b, 0) / fullMonths;
+  const full = mTot.slice(0, 5).filter((v) => v > 0);
+  const avgFull = full.length ? full.reduce((a, b) => a + b, 0) / full.length : 0;
   const change = mTot[3] ? (mTot[4] - mTot[3]) / mTot[3] : 0;
+  const periodLabel = PERIODS.find((x) => x.value === period)?.label ?? "";
   return (
     <div className="space-y-4">
-      <Filters>
-        <Field label="Period"><Pills value={period} onChange={(v) => soft(() => { setPeriod(v); setCat(null); })} options={PERIODS} /></Field>
-        <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => { setBucket(v); setCat(null); })} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
-      </Filters>
-
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
-        <div className="tile tint-living"><div className="kicker">Spent · {PERIODS.find((x) => x.value === period)?.label}</div><div className="text-[24px] font-extrabold"><Money v={total} roll /></div><div className="text-[12px] text-muted">{txns.length} payments · {timeLabel(k.days(total))} of work</div></div>
-        <div className="tile tint-fixed"><div className="kicker">Average a month</div><div className="text-[24px] font-extrabold"><Money v={avgFull} roll /></div><div className="text-[12px] text-muted">last {fullMonths} full months</div></div>
-        <div className={`tile ${change > 0 ? "tint-bad" : "tint-ok"}`}><div className="kicker">Change</div><div className={`text-[24px] font-extrabold ${change > 0 ? "t-bad" : "t-ok"}`}>{change > 0 ? "▲" : "▼"} {Math.abs(Math.round(change * 100))}%</div><div className="text-[12px] text-muted">last month vs the month before</div></div>
+        <div className="tile tint-living"><div className="kicker">Spent · {periodLabel}</div><div className="text-[24px] font-extrabold"><Money v={total} roll /></div><div className="text-[12px] text-muted">{txns.length} payments · {timeLabel(k.days(total))} of work</div></div>
+        <div className="tile tint-fixed"><div className="kicker">Average a month</div><div className="text-[24px] font-extrabold"><Money v={avgFull} roll /></div><div className="text-[12px] text-muted">{full.length ? `last ${full.length} full month${full.length === 1 ? "" : "s"}` : "no full month yet"}</div></div>
+        <div className={`tile ${change > 0 ? "tint-bad" : "tint-ok"}`}><div className="kicker">Change</div><div className={`text-[24px] font-extrabold ${change > 0 ? "t-bad" : "t-ok"}`}>{mTot[3] ? <>{change > 0 ? "▲" : "▼"} {Math.abs(Math.round(change * 100))}%</> : "—"}</div><div className="text-[12px] text-muted">{mon(six[4])} against {mon(six[3])}</div></div>
         <div className="tile tint-gold"><div className="kicker">Budget used</div><div className="text-[24px] font-extrabold">{budget ? Math.round((total / budget) * 100) : 0}%</div><div className="text-[12px] text-muted">of <Money v={budget} short /> · online <Money v={online} short /></div></div>
       </div>
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Month over month</h2>
-        <p className="text-[12.5px] text-muted mb-4">Spend stacked by bucket · the chip shows the change from the month before · this month is not complete.</p>
-        <MonthBars months={six.map(mon)} stacks={stackRows} colors={["#C24F8B", "#C9861A", "#6E5BC7", "#BDB3BC"]} fmt={short} />
+        <p className="text-[12.5px] text-muted mb-4">Six months, stacked by bucket. Hover a month for the split. The chip is the change from the month before; this month is still running.</p>
+        <MonthBars months={six.map(mon)} stacks={stackRows} colors={stackColors} fmt={short} />
+      </section>
+
+      <FilterBar>
+        <Field label="Period"><Pills value={period} onChange={(v) => soft(() => { setPeriod(v); setCat(null); })} options={PERIODS} /></Field>
+        <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => { setBucket(v); setCat(null); })} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
+      </FilterBar>
+
+      <section className="card p-4 md:p-5">
+        <div className="flex items-baseline justify-between gap-2 flex-wrap">
+          <div><h2 className="text-[16px] font-extrabold">By category · {periodLabel.toLowerCase()}</h2><p className="text-[12.5px] text-muted">Tap a tile or a line to see where that money went, below.</p></div>
+          <div className="text-[14px]">Spent <b className="text-[22px] font-extrabold ml-1"><Money v={total} /></b></div>
+        </div>
+        {byCat.length ? (
+          <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] mt-3 items-start">
+            <Treemap rows={byCat} total={total} money={money} short={short} picked={cat} onPick={(l) => soft(() => setCat(cat === l ? null : l))} />
+            <CatList rows={byCat} total={total} money={money} picked={cat} max={360} onPick={(l) => soft(() => setCat(cat === l ? null : l))} />
+          </div>
+        ) : <p className="text-muted text-[14px] py-10 text-center">Nothing spent in this period.</p>}
       </section>
 
       <section className="card p-4 md:p-5">
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
-          <div><h2 className="text-[16px] font-extrabold">By category</h2><p className="text-[12.5px] text-muted">Tap a category to see its merchants.</p></div>
-          <div className="text-[14px]">Spent <b className="text-[22px] font-extrabold ml-1"><Money v={total} /></b></div>
+          <h2 className="text-[16px] font-extrabold">{cat ? `${cat}: where you spent` : "Where you spent, by merchant"}</h2>
+          {cat && <button className="chip h-7" onClick={() => soft(() => setCat(null))}>Show every category</button>}
         </div>
-        <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr] mt-3 items-start">
-          {byCat.length ? <Treemap rows={byCat} total={total} money={money} /> : <p className="text-muted text-[14px] py-10 text-center">Nothing spent in this period.</p>}
-          <Legend rows={byCat} total={total} money={money} picked={cat} onPick={(l) => soft(() => setCat(cat === l ? null : l))} />
-        </div>
-      </section>
-
-      <section className="card p-4 md:p-5">
-        <h2 className="text-[16px] font-extrabold">{cat ? `${cat}: where you spent` : "Where you spent, by merchant"}</h2>
-        <p className="text-[12.5px] text-muted mb-3">{cat ? "Tap the category again to see everything." : "The ten places most of the money went, and what each cost in time."}</p>
-        <MerchantBars rows={byMerchant} money={money} k={k} />
+        <p className="text-[12.5px] text-muted mb-3">The ten places most of the money went, and what each cost in time. Hover a bar for the detail.</p>
+        <MerchantBars rows={byMerchant} total={inCatTotal} money={money} k={k} />
       </section>
     </div>
   );
 }
 
-function MerchantBars({ rows, money, k }: { rows: { label: string; value: number }[]; money: (n: number) => string; k: Kairos }) {
+function MerchantBars({ rows, total, money, k }: { rows: { label: string; value: number; n: number }[]; total: number; money: (n: number) => string; k: Kairos }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
+  const [hv, setHv] = useState<string | null>(null);
   if (!rows.length) return <p className="text-[13px] text-muted">Nothing here yet.</p>;
   return (
-    <div className="grid gap-x-8 gap-y-2.5 md:grid-cols-2">
+    <div className="grid gap-x-8 gap-y-2.5 md:grid-cols-2" onMouseLeave={() => setHv(null)}>
       {rows.map((r) => (
-        <div key={r.label}>
+        <div key={r.label} className="relative" onMouseEnter={() => setHv(r.label)}>
           <div className="flex justify-between text-[13.5px]"><span className="truncate pr-2 font-semibold">{r.label}</span><span className="num"><b>{money(r.value)}</b> <span className="text-muted text-[12px]">· {timeLabel(k.days(r.value))}</span></span></div>
           <div className="bar mt-1.5" style={{ "--tint": "var(--accent)" } as React.CSSProperties}><b style={{ width: `${(r.value / max) * 100}%` }} /></div>
+          {hv === r.label && (
+            <div className="tip absolute z-30 left-0 top-full mt-1 px-3 py-2 text-[12px] w-[230px] pointer-events-none">
+              <div className="font-extrabold text-[13px] truncate">{r.label}</div>
+              <div className="flex justify-between mt-0.5"><span className="num font-bold">{money(r.value)}</span><span className="text-muted">{total ? ((r.value / total) * 100).toFixed(1) : 0}% of this view</span></div>
+              <div className="text-muted mt-0.5">{r.n} payment{r.n === 1 ? "" : "s"} · {money(r.value / r.n)} each on average · {timeLabel(k.days(r.value))} of work</div>
+            </div>
+          )}
         </div>
       ))}
     </div>
   );
 }
 
-/* ---------- heat table: rows by month, shaded like Nidhi's Trends ---------- */
-function HeatTable({ rows, months, money, onCell }: { rows: { label: string; values: number[] }[]; months: string[]; money: (n: number) => string; onCell?: (label: string, m: string) => void }) {
+/* ---------- heat table: rows by month, shaded; click a heading to sort, hover a cell for the detail ---------- */
+function HeatTable({ rows, months, money, full, unit = "spend" }: { rows: { label: string; values: number[] }[]; months: string[]; money: (n: number) => string; full: (n: number) => string; unit?: string }) {
+  const [sort, setSort] = useState<number | "total" | "name">("total");
+  const [tip, setTip] = useState<{ x: number; y: number; r: number; c: number } | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const tot = (r: { values: number[] }) => r.values.reduce((a, b) => a + b, 0);
+  const sorted = useMemo(() => [...rows].sort((a, b) => (sort === "name" ? a.label.localeCompare(b.label) : sort === "total" ? tot(b) - tot(a) : b.values[sort] - a.values[sort] || tot(b) - tot(a))), [rows, sort]);
   const max = Math.max(1, ...rows.flatMap((r) => r.values));
+  const colTot = months.map((_, i) => rows.reduce((s, r) => s + r.values[i], 0));
+  const grand = colTot.reduce((a, b) => a + b, 0);
+  const at = (e: React.MouseEvent, r: number, c: number) => { const w = wrap.current!.getBoundingClientRect(), q = (e.currentTarget as HTMLElement).getBoundingClientRect(); setTip({ x: Math.min(Math.max(8, q.left - w.left + q.width / 2 - 110), w.width - 228), y: q.top - w.top, r, c }); };
+  const th = (id: number | "total" | "name", label: string, right = true) => (
+    <th key={String(id)} className={right ? "text-right" : ""} aria-sort={sort === id ? "descending" : undefined}><button className={`heat-th ${sort === id ? "on" : ""}`} onClick={() => setSort(id)}>{label}{sort === id ? " ▾" : ""}</button></th>
+  );
+  const tr = tip ? sorted[tip.r] : null;
   return (
-    <div className="overflow-x-auto -mx-1">
-      <table className="ledger heat min-w-[640px]">
-        <thead><tr><th>Name</th>{months.map((m) => <th key={m} className="text-right">{mon(m)} {m.slice(2, 4)}</th>)}<th className="text-right">Total</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.label}>
-              <td className="font-semibold whitespace-nowrap max-w-[220px] truncate">{r.label}</td>
-              {r.values.map((v, i) => {
-                const f = v / max;
-                return (
-                  <td key={i} title={v ? `${r.label} · ${mon(months[i])} ${months[i].slice(0, 4)}: ${money(v)}` : undefined} onClick={() => v && onCell?.(r.label, months[i])} className={`cell text-right num text-[13px] font-semibold ${v && onCell ? "cursor-pointer" : ""}`}
-                    style={{ background: v ? `color-mix(in oklab, #7C78C8 ${Math.round(8 + f * 62)}%, transparent)` : undefined, color: f > 0.55 ? "#fff" : undefined }}>
-                    {v ? money(v) : <span className="text-muted">·</span>}
-                  </td>
-                );
-              })}
-              <td className="text-right num font-extrabold">{money(r.values.reduce((a, b) => a + b, 0))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div ref={wrap} className="relative" onMouseLeave={() => setTip(null)}>
+      <div className="overflow-x-auto -mx-1">
+        <table className="ledger heat min-w-[640px]">
+          <thead><tr>{th("name", "Name", false)}{months.map((m, i) => th(i, `${mon(m)} ${m.slice(2, 4)}`))}{th("total", "Total")}</tr></thead>
+          <tbody>
+            {sorted.map((r, ri) => (
+              <tr key={r.label} className={tip?.r === ri ? "heat-row-on" : ""}>
+                <td className="font-semibold whitespace-nowrap max-w-[220px] truncate">{r.label}</td>
+                {r.values.map((v, i) => {
+                  const f = v / max;
+                  return (
+                    <td key={i} onMouseEnter={(e) => at(e, ri, i)} className="cell text-right num text-[13px] font-semibold"
+                      style={{ background: v ? `color-mix(in oklab, #7C78C8 ${Math.round(8 + f * 62)}%, transparent)` : undefined, color: f > 0.82 ? "#fff" : undefined, outline: tip?.r === ri && tip.c === i ? "2px solid var(--accent)" : undefined, outlineOffset: -2 }}>
+                      {v ? money(v) : <span className="text-muted">·</span>}
+                    </td>
+                  );
+                })}
+                <td className="text-right num font-extrabold" onMouseEnter={(e) => at(e, ri, -1)}>{money(tot(r))}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td className="font-extrabold">All {rows.length} shown</td>{colTot.map((v, i) => <td key={i} className="text-right num font-extrabold">{money(v)}</td>)}<td className="text-right num font-extrabold">{money(grand)}</td></tr></tfoot>
+        </table>
+      </div>
+      {tip && tr && (
+        <div className="tip absolute z-30 px-3 py-2 text-[12px] pointer-events-none" style={{ left: tip.x, top: tip.y, width: 220, transform: "translateY(calc(-100% - 6px))" }}>
+          <div className="font-extrabold text-[13px] truncate">{tr.label}</div>
+          {tip.c >= 0 ? <>
+            <div className="flex justify-between mt-0.5"><span className="text-muted">{mon(months[tip.c])} {months[tip.c].slice(0, 4)}</span><b className="num">{full(tr.values[tip.c])}</b></div>
+            <div className="flex justify-between"><span className="text-muted">share of that month</span><span className="num">{colTot[tip.c] ? ((tr.values[tip.c] / colTot[tip.c]) * 100).toFixed(1) : 0}%</span></div>
+          </> : null}
+          <div className="flex justify-between"><span className="text-muted">total, {months.length} months</span><b className="num">{full(tot(tr))}</b></div>
+          <div className="flex justify-between"><span className="text-muted">average a month</span><span className="num">{full(tot(tr) / months.length)}</span></div>
+          <div className="text-muted mt-0.5">{grand ? ((tot(tr) / grand) * 100).toFixed(1) : 0}% of the {unit} shown</div>
+        </div>
+      )}
     </div>
   );
 }
+
+/** bank descriptors arrive in capitals ("NACH DR HOME LOAN EMI"): read them as words, keep short codes like EMI and LIC */
+const pretty = (s: string) => (s === s.toUpperCase() ? s.replace(/^(NACH|ACH|ECS)\s+DR\s+/i, "").toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(Emi|Lic|Sip|Upi|Atm|Hdfc|Icici|Sbi)\b/g, (m) => m.toUpperCase()) : s);
 
 /* ================= Trends ================= */
 export function TrendsPage() {
   const k = useKairos()!;
   const { eye } = useStore();
-  const [by, setBy] = useState<"category" | "merchant">("merchant");
+  const [by, setBy] = useState<"category" | "merchant">("category");
   const [span, setSpan] = useState<"3m" | "6m">("6m");
-  const [bucket, setBucket] = useState<"all" | "living" | "planned">("all");
-  const money = (n: number) => (eye ? "₹••" : inr(n));
-  const short = (n: number) => (eye ? "₹••" : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${Math.round(n)}`);
+  const [bucket, setBucket] = useState<"all" | "living" | "planned" | "fixed">("all");
+  const money = (n: number) => (eye ? "₹••••" : inr(n));
+  const short = shortOf(eye);
   const months = lastMonths(k.today, span === "3m" ? 3 : 6);
   const txns = spendTxns(k, months).filter((t) => bucket === "all" || k.bucketOf(t) === bucket);
   const rows = useMemo(() => {
-    const key = (t: Transaction) => (by === "category" ? k.categoryName(t) : k.merchantName(t));
+    const key = (t: Transaction) => (by === "category" ? (["living", "planned", "fixed"].includes(k.bucketOf(t)) ? k.categoryName(t) : "To be clarified") : k.merchantName(t));
     const m = new Map<string, number[]>();
     for (const t of txns) { const r = m.get(key(t)) ?? months.map(() => 0); r[months.indexOf(monthOf(t.txn_date))] += t.amount; m.set(key(t), r); }
-    return [...m.entries()].map(([label, values]) => ({ label, values }))
-      .sort((a, b) => b.values[b.values.length - 1] - a.values[a.values.length - 1] || b.values.reduce((x, y) => x + y, 0) - a.values.reduce((x, y) => x + y, 0)).slice(0, 25);
+    const sum = (v: number[]) => v.reduce((x, y) => x + y, 0);
+    return [...m.entries()].map(([label, values]) => ({ label, values })).sort((a, b) => sum(b.values) - sum(a.values)).slice(0, 25);
   }, [txns, by, months, k]);
 
   // monthly living vs target
   const living = new Set(k.lines.filter((l) => l.bucket === "living").map((l) => l.id));
   const six = lastMonths(k.today, 6);
   const totals = six.map((m) => (k.txns as Transaction[]).filter((t) => t.direction === "debit" && t.category_id && living.has(t.category_id) && monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0));
-  const target = k.totals.living, maxT = Math.max(target, ...totals, 1);
-  const skipIds = new Set(k.lines.filter((l) => l.bucket === "savings" || /emi|loan/i.test(l.name)).map((l) => l.id));
+  const target = k.totals.living, maxT = Math.max(target, ...totals, 1) * 1.14;
+  const [hb, setHb] = useState<number | null>(null);
+  const skipIds = new Set(k.lines.filter((l) => l.bucket === "savings").map((l) => l.id));
   const rec = recurring(k.txns as never, k.today, (x) => !x.category_id || skipIds.has(x.category_id));
+  const recTotal = rec.reduce((s, r) => s + r.monthly, 0);
 
   return (
     <div className="space-y-4">
-      <Filters>
-        <Field label="Period"><Pills value={span} onChange={(v) => soft(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} /></Field>
-        <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => setBucket(v))} options={[{ value: "all", label: "All spend" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned extras" }]} /></Field>
-      </Filters>
-
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] items-stretch">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1.4fr_1fr] items-stretch">
         <section className="card p-4 md:p-5 flex flex-col">
           <h2 className="text-[16px] font-extrabold">Daily living against target</h2>
-          <p className="text-[12.5px] text-muted">The dashed line is your monthly target of {money(target)}. Red months went over. This month is still running.</p>
-          <div className="relative flex-1 min-h-[200px] mt-6 flex items-end gap-3">
-            <div className="absolute left-0 right-0 border-t-2 border-dashed" style={{ bottom: `${(target / maxT) * 100}%`, borderColor: "var(--t-living)" }} />
-            {totals.map((v, i) => (
-              <div key={six[i]} className="flex-1 flex flex-col items-center justify-end h-full">
-                <div className="text-[11.5px] font-bold num mb-1">{short(v)}</div>
-                <div className="w-full max-w-[56px] rounded-t-xl" style={{ height: `${(v / maxT) * 100}%`, background: v > target ? "linear-gradient(180deg, #D9534F, #F0A6A0)" : "linear-gradient(180deg, #8E5A86, #D7B3CF)", transformOrigin: "bottom", animation: `growY .6s var(--ease-out) ${i * 40}ms both`, opacity: i === totals.length - 1 ? 0.65 : 1 }} />
-                <div className="text-[11.5px] text-muted mt-1.5">{mon(six[i])}</div>
-              </div>
-            ))}
+          <p className="text-[12.5px] text-muted">The dashed line is your monthly target of {money(target)}. Red months went over. This month is still running. Hover a bar.</p>
+          <div className="relative flex-1 min-h-[220px] mt-5 flex items-end gap-3" onMouseLeave={() => setHb(null)}>
+            {totals.map((v, i) => {
+              const last = i === totals.length - 1, over = v > target;
+              return (
+                <div key={six[i]} className="relative flex-1 flex flex-col items-center justify-end h-full" onMouseEnter={() => setHb(i)}>
+                  <div className="relative w-full flex-1 flex items-end justify-center">
+                    <div className="absolute left-[-6px] right-[-6px] border-t-2 border-dashed pointer-events-none" style={{ bottom: `${(target / maxT) * 100}%`, borderColor: "var(--t-living)" }} />
+                    <div className="relative w-full max-w-[56px] rounded-t-xl" style={{ height: `${(v / maxT) * 100}%`, background: over ? "linear-gradient(180deg, #D9534F, #F0A6A0)" : "linear-gradient(180deg, #8E5A86, #D7B3CF)", transformOrigin: "bottom", animation: `growY .6s var(--ease-out) ${i * 40}ms both`, opacity: (last ? 0.65 : 1) * (hb === null || hb === i ? 1 : 0.55), transition: "opacity .2s" }}>
+                      <span className="absolute left-1/2 -translate-x-1/2 -top-[22px] text-[11.5px] font-bold num whitespace-nowrap px-1 rounded-md" style={{ background: "color-mix(in oklab, #fff 88%, transparent)" }}>{short(v)}</span>
+                    </div>
+                    {hb === i && (
+                      <div className={`tip absolute z-30 bottom-[40%] px-3 py-2 text-[12px] w-[200px] pointer-events-none ${i > 2 ? "right-[55%]" : "left-[55%]"}`}>
+                        <div className="font-extrabold text-[13px]">{monthLabel(six[i] + "-01")}{last ? " so far" : ""}</div>
+                        <div className="flex justify-between mt-0.5"><span className="text-muted">Daily living</span><b className="num">{money(v)}</b></div>
+                        <div className="flex justify-between"><span className="text-muted">target</span><span className="num">{money(target)}</span></div>
+                        <div className={`font-bold mt-0.5 ${over ? "t-bad" : "t-ok"}`}>{over ? `${money(v - target)} over` : `${money(target - v)} under`}{last ? " with days still to go" : ""}</div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-[11.5px] text-muted mt-1.5">{mon(six[i])}</div>
+                </div>
+              );
+            })}
           </div>
         </section>
-        <section className="card p-4 md:p-5">
-          <h2 className="text-[16px] font-extrabold">Recurring charges</h2>
-          <p className="text-[12.5px] text-muted">Charges that come back every month. A price rise is flagged.</p>
-          <div className="mt-2 divide-y divide-[color:var(--glass-edge)]">
-            {rec.slice(0, 8).map((r) => (
-              <div key={r.name} className="flex items-center justify-between py-2.5 text-[14px]">
-                <span className="truncate font-semibold">{r.name}</span>
+        <section className="card p-4 md:p-5 flex flex-col">
+          <div className="flex items-baseline justify-between gap-2"><h2 className="text-[16px] font-extrabold">Recurring charges</h2>{rec.length > 0 && <b className="num text-[14px]">{money(recTotal)}<span className="text-muted font-normal text-[12px]"> a month</span></b>}</div>
+          <p className="text-[12.5px] text-muted">Charges that come back every month at about the same amount. A price rise is flagged.</p>
+          <div className="mt-2 divide-y divide-[color:var(--glass-edge)] overflow-y-auto scroll-soft max-h-[250px] pr-1">
+            {rec.map((r) => (
+              <div key={r.name} className="flex items-center justify-between py-2.5 text-[14px]" title={`${r.name}: ${money(r.monthly)} a month, ${money(r.monthly * 12)} a year`}>
+                <span className="truncate font-semibold">{pretty(r.name)}</span>
                 <span className="flex items-center gap-2 shrink-0">{r.rose && <span className="pill p-warn">up {money(r.rose)}</span>}<b className="num">{money(r.monthly)}</b></span>
               </div>
             ))}
@@ -271,15 +403,16 @@ export function TrendsPage() {
         </section>
       </div>
 
+      <FilterBar>
+        <Field label="Period"><Pills value={span} onChange={(v) => soft(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} /></Field>
+        <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => setBucket(v))} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
+        <Field label="Show by"><Pills value={by} onChange={(v) => soft(() => setBy(v))} options={[{ value: "category", label: "Category" }, { value: "merchant", label: "Merchant" }]} /></Field>
+      </FilterBar>
+
       <section className="card p-4 md:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-          <div>
-            <h2 className="text-[16px] font-extrabold">{by === "merchant" ? "Merchant" : "Category"} by month</h2>
-            <p className="text-[12.5px] text-muted">Your {rows.length} biggest {by === "merchant" ? "merchants" : "categories"} in this period · sorted by the latest month, highest first · darker means more.</p>
-          </div>
-          <Pills size="sm" value={by} onChange={(v) => soft(() => setBy(v))} options={[{ value: "category", label: "Category" }, { value: "merchant", label: "Merchant" }]} />
-        </div>
-        {rows.length ? <HeatTable rows={rows} months={months} money={short} /> : <p className="text-muted text-[14px]">Nothing spent in this period.</p>}
+        <h2 className="text-[16px] font-extrabold">{by === "merchant" ? "Merchant" : "Category"} by month</h2>
+        <p className="text-[12.5px] text-muted mb-3">Your {rows.length} biggest {by === "merchant" ? "merchants" : "categories"}, highest total first. Click a heading to sort by that month. Darker means more. Hover a cell for the detail.</p>
+        <div style={{ minHeight: 320 }}>{rows.length ? <HeatTable rows={rows} months={months} money={short} full={money} /> : <p className="text-muted text-[14px]">Nothing spent in this period.</p>}</div>
       </section>
     </div>
   );
@@ -308,7 +441,7 @@ export function OnlinePage() {
   const [period, setPeriod] = useState<Period>("6m");
   const [type, setType] = useState<string | null>(null);
   const money = (n: number) => (eye ? "₹••••" : inr(n));
-  const short = (n: number) => (eye ? "₹••" : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${Math.round(n)}`);
+  const short = shortOf(eye);
   const months = periodMonths(k.today, period);
   const all = spendTxns(k, months).filter(isOnline);
   const txns = type ? all.filter((t) => shopType(t.merchant_raw) === type) : all;
@@ -317,6 +450,9 @@ export function OnlinePage() {
   const allTotal = all.reduce((s, t) => s + t.amount, 0);
   const six = lastMonths(k.today, 6);
   const sixOnline = spendTxns(k, six).filter(isOnline);
+  // the types on offer never reorder: the fixed list, kept to those with an order in the last six months
+  const seen = new Set(sixOnline.map((t) => shopType(t.merchant_raw)));
+  const typeOpts = [...TYPE_RULES.map(([n]) => n), "Other"].filter((n) => seen.has(n));
   const byMonth = six.map((m) => sixOnline.filter((t) => monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0));
   const avg = byMonth.slice(0, -1).reduce((a, b) => a + b, 0) / 5 || 0;
   const storeRows = group(sixOnline, (t) => plat(k, t), (t) => t.amount).slice(0, 15)
@@ -333,15 +469,10 @@ export function OnlinePage() {
 
   return (
     <div className="space-y-4">
-      <Filters>
-        <Field label="Period"><Pills value={period} onChange={(v) => soft(() => { setPeriod(v); setType(null); })} options={PERIODS} /></Field>
-        <Field label="Type">
-          <div className="flex flex-wrap gap-1.5">
-            <button className="chip" data-on={!type} onClick={() => soft(() => setType(null))}>All</button>
-            {byType.slice(0, 7).map((t) => <button key={t.label} className="chip" data-on={type === t.label} onClick={() => soft(() => setType(type === t.label ? null : t.label))}>{t.label}</button>)}
-          </div>
-        </Field>
-      </Filters>
+      <FilterBar>
+        <Field label="Period"><Pills value={period} onChange={(v) => soft(() => setPeriod(v))} options={PERIODS} /></Field>
+        <Field label="Type"><Pills value={type ?? "__all"} onChange={(v) => soft(() => setType(v === "__all" ? null : v))} options={[{ value: "__all", label: "All" }, ...typeOpts.map((t) => ({ value: t, label: t }))]} /></Field>
+      </FilterBar>
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
         <div className="tile tint-living"><div className="kicker">{type ?? "All online"}</div><div className="text-[24px] font-extrabold"><Money v={total} roll /></div><div className="text-[12px] text-muted">{txns.length} orders</div></div>
@@ -400,8 +531,8 @@ export function OnlinePage() {
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Store by month</h2>
-        <p className="text-[12.5px] text-muted mb-3">Six months, biggest stores first · darker means more.</p>
-        {storeRows.length ? <HeatTable rows={storeRows} months={six} money={short} /> : <p className="text-muted text-[14px]">No online orders yet.</p>}
+        <p className="text-[12.5px] text-muted mb-3">Six months, biggest stores first. Click a heading to sort, hover a cell for the detail. Darker means more.</p>
+        {storeRows.length ? <HeatTable rows={storeRows} months={six} money={short} full={money} unit="online spend" /> : <p className="text-muted text-[14px]">No online orders yet.</p>}
       </section>
     </div>
   );

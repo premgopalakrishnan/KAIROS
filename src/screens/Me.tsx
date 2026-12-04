@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Bell, Database, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, Database, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { loadDemo, resetKairos } from "@/demo/load";
@@ -16,11 +16,12 @@ import { disablePush, enablePush, isSubscribed, pushSupported } from "@/lib/push
 const COOLDOWN = 120;
 
 export default function Me({ toast, part = "settings" }: { toast: (m: string) => void; part?: "connections" | "settings" }) {
-  const { data, refresh, eye, setEye } = useStore();
+  const { data, refresh } = useStore();
   const p = data!.profile;
   const off = new Set((data!.modules ?? []).filter((x) => !x.enabled).map((x) => x.key));
   const on = (key: string) => !off.has(key);
   const isAdmin = p.role === "admin";
+  const snapHour = Number((p as unknown as { snapshot_hour?: number }).snapshot_hour ?? 22);
   const [busy, setBusy] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const canConnect = isAdmin;
@@ -42,7 +43,7 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
     if (count >= 3) return toast(`Up to 3 ${provider === "gmail" ? "Gmail" : "Outlook"} mailboxes for now.`);
     setBusy("connect");
     try {
-      const r = await callFn<{ url: string }>("mail-connect", { action: "start", provider, return_to: location.origin, login_hint: data!.email });
+      const r = await callFn<{ url: string }>("mail-connect", { action: "start", provider, return_to: location.origin });
       location.href = r.url;
     } catch (e) { toast((e as Error).message); setBusy(null); }
   };
@@ -96,9 +97,9 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
           <div className="flex flex-wrap gap-2 mt-4">
             <button className="btn btn-ghost" disabled={busy === "connect"} onClick={() => connect("gmail")}>+ Gmail</button>
             <button className="btn btn-ghost" disabled={busy === "connect"} onClick={() => connect("outlook")}>+ Outlook</button>
-            {data!.email && <span className="text-[12px] text-muted self-center">Suggested: {data!.email}</span>}
           </div>
         )}
+        {canConnect && <p className="text-[12px] text-muted mt-2">On Google&apos;s screen, <b className="text-ink2">tick the box</b> beside &ldquo;Read your email messages and settings&rdquo; before you press Continue. Without it Kairos can&apos;t see the inbox. Once a mailbox is connected, its <b className="text-ink2">Scan now</b> button and the next scheduled scan show here.</p>}
         {isAdmin && <div className="mt-4">
           <div className="label mb-2">Scheduled scan</div>
           <Pills size="sm" value={String(p.scan_interval_minutes)} onChange={(v) => updateHh({ scan_interval_minutes: Number(v) })}
@@ -114,25 +115,25 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
 
       {part === "settings" && <>
       {on("push") && (
-        <Section title={<span className="flex items-center gap-1.5"><Bell size={14} /> Phone notifications</span>}>
+        <Section title={<span className="flex items-center gap-1.5"><Bell size={14} /> Notifications</span>}>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[14px]">Get the 10 PM snapshot, bills due and income alerts on this device</span>
-            <Toggle on={pushOn} onChange={(v) => busy !== "push" && flipPush(v)} />
+            <span className="text-[14px]">Send them to this device as well</span>
+            <Toggle label="Notifications on this device" on={pushOn} onChange={(v) => busy !== "push" && flipPush(v)} />
           </div>
-          <p className="text-[12px] text-muted mt-2">{pushSupported() ? "Works on Android, desktop browsers, and on iPhone once Kairos is added to the Home Screen." : "On iPhone: tap Share → Add to Home Screen, open Kairos from there, then turn this on."}</p>
+          <p className="text-[12px] text-muted mt-1">{pushSupported() ? "Works in desktop browsers and on Android. On iPhone, add Kairos to the Home Screen first and open it from there." : "This browser can't show them. On iPhone: Share → Add to Home Screen, open Kairos from there, then turn this on."} Everything is also kept under the bell at the top, with its time.</p>
+          <div className="mt-4"><div className="label mb-2">Daily snapshot arrives at</div>
+            <Pills size="sm" value={String(snapHour)} onChange={(v) => isAdmin ? updateHh({ snapshot_hour: Number(v) }) : toast("An admin sets this for the household")} options={[19, 20, 21, 22, 23].map((h) => ({ value: String(h), label: `${h - 12} PM` }))} />
+          </div>
+          <div className="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2 text-[13px]">
+            {[
+              [`Daily snapshot · ${snapHour - 12}:00 PM`, "What you spent today, the month so far against Daily living, and anything over."],
+              ["Bill due · 9:00 AM, three days ahead", "A fixed commitment or saving with a due day that hasn't gone out yet."],
+              ["Expected income missing · 9:00 AM", "A stream that should have arrived by its day and hasn't."],
+              ["Income arrived · when the mail scan sees it", "Salary or any stream landing, with this month's budget beside it."],
+            ].map(([t, d]) => <div key={t} className="card-soft p-3"><div className="font-bold text-ink">{t}</div><div className="text-[12px] text-muted mt-0.5">{d}</div></div>)}
+          </div>
         </Section>
       )}
-
-      <Section title={<span className="flex items-center gap-1.5"><SlidersHorizontal size={14} /> Privacy</span>}>
-        <div className="flex items-center justify-between">
-          <span className="text-[14px]">Hide amounts by default</span>
-          <Toggle on={!!p.eye_default} onChange={(v) => { update({ eye_default: v }); setEye(v); }} />
-        </div>
-        <div className="mt-3 flex items-center justify-between">
-          <span className="text-[14px]">Hide amounts now</span>
-          <Toggle on={eye} onChange={setEye} />
-        </div>
-      </Section>
 
       <Section title={<span className="flex items-center gap-1.5"><ShieldCheck size={14} /> Security</span>}>
         <div className="label mb-2">Lock after</div>
@@ -144,7 +145,7 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
       {isAdmin && (
         <Section title="Sample data and reset">
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary" disabled={busy === "reset"} onClick={resetDemo}><Database size={16} /> {busy === "reset" ? "Loading…" : "Load dummy data"}</button>
+            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><Database size={16} /> {busy === "reset" ? "Loading…" : "Load dummy data"}</button>
             <button className="btn btn-ghost" disabled={busy === "fill"} onClick={fill}><RotateCcw size={16} /> {busy === "fill" ? "Filling…" : "Fill history around my own budget"}</button>
             <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample transactions</button>
             <button className="btn btn-ghost t-bad" disabled={busy === "reset"} onClick={startOver}><RotateCcw size={16} /> Start over (run setup again)</button>
@@ -170,9 +171,9 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
   const scan = async () => {
     setScanning(true);
     try {
-      const r = await callFn<{ found: number; added: number; skipped: number; money?: number; not_bank?: number; wait?: number }>("mail-scan", { mailbox_id: mb.id, trigger: "manual" });
+      const r = await callFn<{ found: number; fresh?: number; added: number; skipped: number; money?: number; not_bank?: number; wait?: number }>("mail-scan", { mailbox_id: mb.id, trigger: "manual" });
       if (r.wait) toast(`Next manual scan in ${r.wait}s`);
-      else toast(`Scanned ${r.found} emails · ${r.money ?? r.found} looked like money · ${r.added} new transactions · ${r.not_bank ?? 0} not banking (see Clarify)`);
+      else { const fresh = r.fresh ?? r.found; toast(fresh ? `${fresh} new email${fresh === 1 ? "" : "s"} read · ${r.added} transaction${r.added === 1 ? "" : "s"} added${fresh - r.added > 0 ? ` · ${fresh - r.added} not counted or linked (see Clarify)` : ""}` : `Nothing new in the mailbox (${r.found} recent emails already read)`); }
       await refresh(["transactions", "mailboxes", "scans", "profile", "merchants", "mailItems"]);
     } catch (e) { toast((e as Error).message); }
     setScanning(false);
@@ -208,9 +209,9 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
   );
 }
 
-export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
-    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${on ? "bg-accent" : "bg-line"}`}>
+    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${on ? "bg-accent" : "bg-line"}`}>
       <span className="block w-6 h-6 rounded-full bg-white shadow" style={{ transform: `translateX(${on ? 20 : 0}px)`, transition: "transform 200ms var(--ease-out)" }} />
     </button>
   );

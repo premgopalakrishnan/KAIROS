@@ -2,7 +2,7 @@ import { addMonths, inr, monthOf, timeLabel } from "@/engine/budget";
 import { recurring } from "@/engine/insights";
 import type { Transaction } from "@/engine/types";
 import type { Kairos } from "./kairos";
-import { timeToReach } from "@/engine/goal";
+import { timeToReach, yearsMonths } from "@/engine/goal";
 
 /* ---------- the time meter: is this month buying time back, or costing it? ----------
    Every driver is measured "as of today" against the plan, in days of work.
@@ -87,8 +87,10 @@ export function dailyDose(k: Kairos, meterDays: number): Dose[] {
   if (k.goal && k.goal.input.pace > 0) {
     const left = Math.max(0, k.goal.input.amount - k.goal.input.saved);
     const extra = Math.max(1000, Math.round(k.goal.input.pace * 0.1 / 500) * 500);
-    const now = left / k.goal.input.pace, faster = left / (k.goal.input.pace + extra);
-    if (now - faster >= 0.5) out.push({ id: "goal", icon: "target", title: `${inr(extra)} more a month`, body: `Put it into savings and "${k.goal.name}" arrives ${timeLabel((now - faster) * 30)} sooner.`, days: d(extra), go: "plan" });
+    const t0 = new Date(k.today + "T00:00:00");
+    const a = timeToReach(k.goal.input.amount, k.goal.input.saved, k.goal.input.pace, k.growth, t0), b = timeToReach(k.goal.input.amount, k.goal.input.saved, k.goal.input.pace + extra, k.growth, t0);
+    const gain = a && b ? a.totalDays - b.totalDays : 0;
+    if (left > 0 && gain >= 15) out.push({ id: "goal", icon: "target", title: `${inr(extra)} more a month`, body: `Put it into savings every month and "${k.goal.name}" arrives ${timeLabel(gain)} sooner.`, days: d(extra), go: "plan" });
   }
 
   if (meterDays > 1 && k.status.buckets.living.target) {
@@ -108,18 +110,20 @@ export function dailyDose(k: Kairos, meterDays: number): Dose[] {
 export const DOSE_ASK = "Give me today's plan: three specific things I should do this week to save more time, based on how this month is going. Be blunt.";
 
 /* ---------- the freedom clock: the day work becomes optional, as planned and as it now stands ---------- */
+/** Within this many days of the agreed date counts as on time, everywhere. */
+export const ON_TIME_DAYS = 15;
 export function freedomClock(k: Kairos, meterDays: number) {
   const g = k.goal;
   if (!g || !g.input.amount) return null;
   const today = new Date(k.today + "T00:00:00");
-  const planned = k.planDate ? new Date(k.planDate + "T00:00:00")
-    : timeToReach(g.input.amount, g.input.saved, k.totals.savings, k.growth, today)?.date ?? null;
+  // the agreed date is only ever the one the household agreed to; it is never worked out on the fly
+  const planned = k.planDate ? new Date(k.planDate + "T00:00:00") : null;
   const base = timeToReach(g.input.amount, g.input.saved, Math.max(0, k.pace), k.growth, today);
-  if (!base) return { planned, now: null, shiftDays: 0, progress: Math.min(1, g.input.saved / g.input.amount), start: k.trackingSince };
+  if (!base) return { planned, now: null, pace: null as Date | null, paceIn: "", driftDays: 0, shiftDays: 0, onTime: true, progress: Math.min(1, g.input.saved / g.input.amount), start: k.trackingSince };
   // this month's drift: rupees ahead/behind plan push the day by how many months of saving they are worth
   const monthly = Math.max(1, k.pace || k.totals.savings);
   const driftDays = Math.round((-(meterDays * k.fde.value) / monthly) * 30.44);
   const now = new Date(base.date.getTime() + driftDays * 864e5);
   const shiftDays = planned ? Math.round((now.getTime() - planned.getTime()) / 864e5) : 0;
-  return { planned, now, shiftDays, progress: Math.min(1, g.input.saved / g.input.amount), start: k.trackingSince };
+  return { planned, now, pace: base.date as Date | null, paceIn: yearsMonths(base.years * 12 + base.months), driftDays, shiftDays, onTime: Math.abs(shiftDays) <= ON_TIME_DAYS, progress: Math.min(1, g.input.saved / g.input.amount), start: k.trackingSince };
 }

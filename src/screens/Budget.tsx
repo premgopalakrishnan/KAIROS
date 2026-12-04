@@ -50,6 +50,8 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
       <div className="space-y-4">
         {BUCKETS.map((b) => {
           const x = k.status.buckets[b];
+          // a bucket with nothing in it (no planned extras yet) stays out of the way
+          if (b === "planned" && x.lines.length === 0) return null;
           return (
             <section key={b} className={`tile tint-${b} p-4 md:p-5`}>
               <div className="flex items-start justify-between gap-2 mb-1">
@@ -95,7 +97,7 @@ function LineRow({ l, today, days, onCover }: { l: LineStatus; today: string; da
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-[12.5px] num"><b><Money v={l.spent} /></b> <span className="text-muted">/ <Money v={l.target} /></span></span>
           {l.bucket === "fixed" || l.bucket === "savings"
-            ? <span className={`pill ${l.pct >= 0.99 ? "p-ok" : "p-mute"}`}>{l.pct >= 0.99 ? (l.bucket === "savings" ? "Saved" : "Paid") : l.cat.due_day ? `Due ${ordinal(l.cat.due_day)}` : `${Math.round(l.pct * 100)}%`}</span>
+            ? <span className={`pill ${l.pct >= 0.99 ? "p-ok" : "p-mute"}`}>{l.pct >= 0.99 ? (l.bucket === "savings" ? "Saved" : "Paid") : l.cat.due_day ? `Due ${ordinal(l.cat.due_day)}` : l.spent > 0 ? `${Math.round(l.pct * 100)}%` : "Not yet"}</span>
             : <span className={`pill ${over ? "p-bad" : l.state === "near" ? "p-warn" : "p-mute"}`}>{Math.round(l.pct * 100)}%</span>}
         </div>
       </div>
@@ -194,11 +196,12 @@ export function ReallocateSheet({ open, onClose, toast }: { open: boolean; onClo
         <Pills size="sm" stretch value={scope} onChange={(v) => setScope(v as "month" | "always")} options={[{ value: "month", label: "This month only" }, { value: "always", label: "Every month" }]} />
         <p className="text-[12.5px] text-muted">{scope === "month" ? `Only ${monthLabel(k?.today ?? "")} changes. Next month goes back to your usual targets.` : "Your standing targets change from this month on."}</p>
         <div className="grid grid-cols-2 gap-2">{sel(from, setFrom, "From")}{sel(to, setTo, "To")}</div>
-        <label className="block">
-          <div className="flex justify-between text-[13px]"><span className="label">Amount</span><b className="t-acc num">{inr(a)}</b></div>
-          <input type="range" className="slider" style={pf(a, 0, Math.max(500, max))} min={0} max={Math.max(500, max)} step={500} value={a} disabled={!src} onChange={(e) => setA(Number(e.target.value))} />
-          {src && <div className="flex justify-between text-[11.5px] text-muted"><span>₹0</span><span>{inr(max)} (all of {src.name})</span></div>}
-        </label>
+        <div className="rounded-2xl p-3" style={{ background: "color-mix(in oklab, var(--accent) 7%, var(--glass))", border: "1px solid color-mix(in oklab, var(--accent) 22%, transparent)" }}>
+          <div className="flex items-baseline justify-between"><span className="text-[13.5px] font-extrabold text-ink">Amount to move</span><b className="t-acc num text-[22px] font-extrabold leading-none">{inr(a)}</b></div>
+          <input type="range" aria-label="Amount to move" className="slider mt-1" style={pf(a, 0, Math.max(500, max))} min={0} max={Math.max(500, max)} step={500} value={a} disabled={!src} onChange={(e) => setA(Number(e.target.value))} />
+          {src ? <div className="flex justify-between text-[12px] text-ink2 font-semibold"><span>₹0</span><span>{inr(max)} (all of {src.name})</span></div> : <div className="text-[12px] text-ink2 font-semibold">Choose where it comes from first.</div>}
+          {src && max > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{[1000, 2000, 5000, 10000].filter((x) => x < max).map((x) => <button key={x} type="button" className="chip h-7" data-on={a === x} onClick={() => setA(x)}>{inr(x)}</button>)}<button type="button" className="chip h-7" data-on={a === max} onClick={() => setA(max)}>All</button></div>}
+        </div>
         <button className="btn btn-primary w-full" disabled={!ok} onClick={save}>Move {a ? inr(a) : ""}</button>
       </div>
     </Sheet>

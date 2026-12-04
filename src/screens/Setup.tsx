@@ -7,6 +7,7 @@ import { todayIST } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Mark, Pills, pf } from "@/ui/kit";
+import { GoalTalk } from "./Goal";
 
 type Row = { name: string; amount: string; kind?: string; day?: number; month?: number; pct?: string };
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
@@ -24,7 +25,6 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
   const [fixed, setFixed] = useState<Row[]>([{ name: "Home loan or rent", amount: "" }, { name: "Car or other EMI", amount: "" }, { name: "Maid and help", amount: "" }, { name: "Insurance and subscriptions", amount: "" }]);
   const [living, setLiving] = useState<Row[]>(LIVING.map((n) => ({ name: n, amount: "", pct: "" })));
   const [busy, setBusy] = useState(false);
-  const [agreed, setAgreed] = useState(false);
   const income = incomes.reduce((s, r) => s + num(r.amount), 0);
   const fixedTotal = fixed.reduce((s, r) => s + num(r.amount), 0);
   const available = Math.max(0, income - fixedTotal);
@@ -35,15 +35,19 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
   const monthlySave = available - livingTotal;
   const past = num(saved);
 
-  const finish = async () => {
-    if (busy) return;
-    const missing = !fullName.trim() ? ["your name", 0] : !num(goalAmt) ? ["your goal amount", 0] : !income ? ["at least one income", 1] : null;
-    if (missing) { alert(`Add ${missing[0]} first.`); setStep(missing[1] as number); return; }
-    if (monthlySave < 0) { alert("Daily living is more than what's left after fixed commitments. Bring the percentages down to 100% or less."); return; }
+  const [gap, setGap] = useState<string | null>(null);
+  /** what is still missing before the plan can be agreed; sends you to the step that needs it */
+  const ready = () => {
+    const missing = !fullName.trim() ? ["your name", 0] : !num(goalAmt) ? ["your freedom number", 0] : !income ? ["at least one income", 1] : null;
+    if (missing) { setGap(`Add ${missing[0]} first.`); setStep(missing[1] as number); return false; }
+    if (monthlySave < 0) { setGap("Daily living is more than what's left after fixed commitments. Bring it down first."); setStep(3); return false; }
+    setGap(null);
+    return true;
+  };
+  const finish = async (planIso: string | null, goalFinal: number) => {
+    if (busy || !ready()) return;
     setBusy(true);
     const uid = data!.hh.id;
-    const freeDay = num(goalAmt) ? timeToReach(num(goalAmt), past, Math.max(0, monthlySave), growth / 100)?.date ?? null : null;
-    const planIso = freeDay ? freeDay.toISOString().slice(0, 10) : null;
     const month1 = todayIST().slice(0, 7) + "-01";
     const cats = [
       ...fixed.filter((r) => r.name.trim() && num(r.amount)).map((r) => ({ name: r.name.trim(), bucket: "fixed", monthly_target: num(r.amount) })),
@@ -59,13 +63,13 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
     await sb().from("categories").delete().eq("user_id", uid);
     const e1 = (await sb().from("income_sources").insert(streams)).error;
     const e2 = (await sb().from("categories").insert(cats)).error;
-    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: past, growth_rate: growth / 100, goal_name: goalName.trim() || "Financial independence", goal_amount: num(goalAmt) || null, goal_set_at: num(goalAmt) ? new Date().toISOString() : null, goal_date: planIso, freedom_plan_date: planIso, tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
+    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: past, growth_rate: growth / 100, goal_name: goalName.trim() || "Financial independence", goal_amount: goalFinal || null, goal_set_at: goalFinal ? new Date().toISOString() : null, goal_date: planIso, freedom_plan_date: planIso, tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
     setBusy(false);
     const err = e1 ?? e2 ?? e3;
-    if (err) alert(/duplicate|unique/i.test(err.message) ? "Two lines have the same name. Rename one and try again." : err.message); else onDone();
+    if (err) setGap(/duplicate|unique/i.test(err.message) ? "Two lines have the same name. Rename one and try again." : err.message); else onDone();
   };
 
-  const steps = ["Your goal", "Money in", "Fixed", "Daily living"];
+  const steps = ["Your goal", "Money in", "Fixed", "Daily living", "Agree"];
   return (
     <div className="min-h-dvh px-4 py-6 md:py-12">
       <div className="mx-auto max-w-[1120px] space-y-4">
@@ -152,16 +156,26 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
               <div style={{ width: `${Math.max(0, 100 - pctTotal)}%`, background: "var(--t-savings)", opacity: 0.8, transition: "width .4s var(--ease-out)" }} />
             </div>
             <div className="flex justify-between text-[13px]"><span>Daily living <b>{Math.round(pctTotal)}%</b> · {inr(livingTotal)}</span><span className={monthlySave < 0 ? "t-bad font-bold" : "t-ok font-bold"}>{monthlySave < 0 ? `${inr(-monthlySave)} over` : `Saved each month ${inr(monthlySave)}`}</span></div>
-            {(() => { const fd = num(goalAmt) ? timeToReach(num(goalAmt), past, Math.max(0, monthlySave), growth / 100)?.date ?? null : null; return (
-              <label className={`agree ${agreed ? "agree-on" : ""}`}>
-                <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[#7A3E70] shrink-0" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-                <span className="text-[13.5px]">{fd ? <>I agree to my freedom date: <b>{fd.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</b>. Kairos will hold me to it and show every day I gain or lose.</> : <>I agree to this plan. Kairos will hold me to it.</>}</span>
-              </label>); })()}
-            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy || monthlySave < 0 || !agreed} onClick={finish}>{busy ? "Saving…" : "Agree and start tracking"}</button></div>
+            {gap && <p className="text-[13px] t-bad font-semibold">{gap}</p>}
+            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={monthlySave < 0} onClick={() => ready() && setStep(4)}>Next: agree the plan with Kairos <ArrowRight size={16} /></button></div>
+          </section>
+        )}
+
+        {step === 4 && (
+          <section className="card p-5 space-y-4 rise">
+            <div>
+              <h1 className="text-[24px] font-extrabold tracking-tight">{fullName.trim() ? `${fullName.trim().split(/\s+/)[0]}, o` : "O"}ne last thing: let&apos;s agree the date</h1>
+              <p className="text-[14px] text-ink2">You have given Kairos the goal, the income and the budget. Here is what that adds up to, and what it would take to get there sooner. Agree a date and tracking starts.</p>
+            </div>
+            {num(goalAmt) && income && monthlySave >= 0
+              ? <GoalTalk key={`${goalAmt}-${past}-${monthlySave}-${growth}`} base={{ amount: num(goalAmt), saved: past, pace: Math.max(0, monthlySave), income, living: livingTotal, rate: growth / 100 }} busy={busy} agreeWord="Agree and start tracking:" onAgree={(d, a) => finish(d, a)} />
+              : <p className="text-[13.5px] text-ink2">Fill in your freedom number, at least one income and your budget first.</p>}
+            {gap && <p className="text-[13px] t-bad font-semibold">{gap}</p>}
+            <button className="btn btn-ghost" onClick={() => setStep(3)}><ArrowLeft size={16} /> Back to the budget</button>
           </section>
         )}
         </div>
-        <Summary income={income} fixed={fixedTotal} living={livingTotal} save={monthlySave} past={past} step={step - 1} goal={num(goalAmt)} goalName={goalName} growth={growth} setGrowth={setGrowth} />
+        <Summary income={income} fixed={fixedTotal} living={livingTotal} save={monthlySave} past={past} step={Math.min(step, 3) - 1} goal={num(goalAmt)} goalName={goalName} growth={growth} setGrowth={setGrowth} />
         </div>
       </div>
     </div>

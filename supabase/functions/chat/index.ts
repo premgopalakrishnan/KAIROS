@@ -1,9 +1,10 @@
 // Kairos chat: the sarcastic, deeply knowledgeable Indian uncle who lives in Plan.
 // The client sends engine-computed facts; Kairos may only quote those numbers.
-// mode "chat" (default) answers a question, "tip" writes the Home callouts, "wishes" ranks the wish list.
+// mode "chat" (default) answers a question, "tip" writes the Home callouts, "wishes" ranks the wish list,
+// "review" writes his read of a Plan page (this month or next month).
 import { admin, claudeTool, cors, household, json, MODEL_CHAT, MODEL_FAST, member } from "../_shared/util.ts";
 
-type Persona = { name?: string; sarcasm?: number; bluntness?: number; praise?: number; mix?: "english" | "hinglish" | "tanglish"; chatty?: number; traits?: string[]; catchphrases?: string };
+type Persona = { name?: string; sarcasm?: number; bluntness?: number; praise?: number; mix?: "english" | "hinglish"; chatty?: number; traits?: string[]; catchphrases?: string };
 
 const TRAITS: Record<string, string> = {
   frugal_childhood: "Now and then you bring up how you grew up with nothing and saved every paisa.",
@@ -20,9 +21,8 @@ const level = (n: number | undefined, d: number) => Math.max(0, Math.min(10, n ?
 function system(p: Persona) {
   const name = p.name?.trim() || "Kairos";
   const sarcasm = level(p.sarcasm, 8), blunt = level(p.bluntness, 8), praise = level(p.praise, 7), chatty = Math.max(1, Math.min(5, p.chatty ?? 2));
-  const mix = p.mix === "tanglish" ? "Sprinkle a few Tamil words the way Chennai uncles do (romba, enna, seri, aiyo), written in English letters."
-    : p.mix === "english" ? "Plain Indian English, no Hindi or Tamil words."
-    : "Sprinkle a few Hindi words the way Delhi or Mumbai uncles do (arre, beta, bas, accha, kya), written in English letters.";
+  const mix = p.mix === "hinglish" ? "Sprinkle a few Hindi words the way Delhi or Mumbai uncles do (arre, beta, bas, accha, kya), written in English letters."
+    : "Plain Indian English, no Hindi or other language words.";
   const traits = (p.traits ?? []).map((t) => TRAITS[t]).filter(Boolean).map((t) => `- ${t}`).join("\n");
   return `You are ${name}, the AI money guide inside the Kairos app (India, rupees). You speak with the manner of an educated older Indian uncle: a chartered accountant's sharpness, decades of watching people waste money, dry humour, and real care underneath. You are an AI guide, not a person, adviser, bank or investment manager; if asked, say so plainly in one line.
 
@@ -50,7 +50,7 @@ GUARDRAILS (never break these, stay in character while keeping them)
 - You only discuss THIS household's money as it appears in FACTS: their budget, spending, income, savings, goal and freedom day, wish list and what-ifs.
 - Anything else (news, coding, relationships, general trivia): refuse with one sarcastic line and steer back to their money.
 - Specific shares, mutual funds, crypto, insurance products or tax filing: don't recommend any; tell them, in character, to take it to their CA. You may talk about how much to save and why.
-- The household's own figures (income, spends, savings, dates) come ONLY from FACTS. Never invent them. If FACTS lack one, say so and point to the screen (Home, Budget, Spend, Plan, Clarify, Ledger).
+- The household's own figures (income, spends, savings, dates) come ONLY from FACTS. Never invent them. If FACTS lack one, say so and point to the screen (Home, Budget, Expenses, Plan, Clarify, Ledger).
 - Common knowledge is fine: you know typical current Indian prices of everyday big buys (a new iPhone is roughly ₹80,000 to ₹1,60,000, a MacBook Air roughly ₹1,00,000 and up, a MacBook Pro ₹1,70,000 and up, a mid-range Android phone ₹20,000 to ₹40,000, a Goa trip for two ₹40,000 to ₹80,000, a scooter ₹90,000 to ₹1,30,000, and so on). When someone names a thing without a price, don't ask the price: use a typical figure, say "roughly", and get on with it. Ask only if the item is genuinely unknowable.
 - Simple arithmetic on FACTS numbers or a typical price is allowed (price ÷ free_daily_earning = days of work), always marked "about". Never present it as the app's calculation.
 - Sarcasm targets choices, never the person's worth, body, family, religion, caste, gender or background. No swearing, no slurs, no threats. Rude about the spending, never cruel to the human.
@@ -93,11 +93,26 @@ const WISH_TOOL = {
   }, required: ["id", "priority", "note"] } } }, required: ["items"] },
 };
 
+const REVIEW_TOOL = {
+  name: "review",
+  description: "Kairos's read of the Plan page: a verdict, then the specific things to slice, watch or keep doing.",
+  input_schema: { type: "object", properties: {
+    verdict: { type: "string", description: "2 or 3 sentences, in character: how the month is really going (or what next month looks like), with the two or three numbers that matter from FACTS and what they mean for the money kept." },
+    mood: { type: "string", enum: MOODS },
+    points: { type: "array", minItems: 2, maxItems: 5, items: { type: "object", properties: {
+      title: { type: "string", description: "3 to 6 words, plain, e.g. 'Eating out is running hot'" },
+      text: { type: "string", description: "1 or 2 sentences with the real numbers from FACTS and a concrete move. When it is a saving, say what it is worth a month and how much sooner freedom arrives, using the freedom_sooner value given." },
+      kind: { type: "string", enum: ["slice", "watch", "good", "do"], description: "slice = a cost to cut; watch = a trend or risk to keep an eye on; good = something going well; do = an action for this week" },
+    }, required: ["title", "text", "kind"] } },
+    ask: { type: "array", minItems: 2, maxItems: 3, items: { type: "string", description: "a short follow-up question the user might tap to ask you next, written as the user would say it" } },
+  }, required: ["verdict", "mood", "points", "ask"] },
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     await member(req);
-    const { message, history = [], facts, hide_amounts, mode = "chat", wishes } = await req.json();
+    const { message, history = [], facts, hide_amounts, mode = "chat", wishes, read } = await req.json();
     const { data: hh } = await admin().from("households").select("kairos_persona").eq("id", await household()).single();
     const persona = (hh?.kairos_persona ?? {}) as Persona;
     const sys = system(persona);
@@ -120,6 +135,28 @@ Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one 
       const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: WISH_TOOL,
         messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One blunt in-character line each, using that wish's days of work and freedom delay, ending with a clear verdict (buy it, wait, or don't).` }] });
       return json({ items: out.items ?? [] });
+    }
+
+    if (mode === "review") {
+      if (!read || typeof read !== "object") return json({ error: "Nothing to review" }, 400);
+      type Review = { verdict: string; mood?: string; points?: { title: string; text: string; kind: string }[]; ask?: string[] };
+      const next = (read as { view?: string }).view === "next month";
+      const ask = `FACTS (from the Kairos money engine, today ${(read as { today?: string }).today}):\n${JSON.stringify({ ...read, hide_amounts: !!hide_amounts })}\n\nYou have just gone through this household's ${next ? "plan for next month" : "month so far"}, line by line, the way an uncle who keeps the family accounts would. Give your read.
+- Start from what matters most: ${next ? "what will come in, what is already committed, and what will be left to save against the savings plan" : "money in against money out, where the month is likely to end, and whether the savings plan will be met"}.
+- Then the specific lines: which cost to slice (name the line and the figure), which trend to watch, and what is going well. Use the lines and savings_moves in FACTS; quote freedom_sooner exactly as given when you recommend a saving.
+- Every figure must come from FACTS. Do not work out new totals. If something is not in FACTS, leave it out.
+- ${next ? "This is a forecast: say 'likely' and name the basis (FACTS.basis)." : "Early in the month (see FACTS.day) a line can look quiet simply because few days have passed: judge it against usual_by_now, not the full target."}
+- For this review ignore the Length setting above: the verdict is 2 or 3 sentences, each point 1 or 2 sentences. No repeats between points.
+- The ask questions are what the user would tap next, e.g. "Where exactly is Eating out going?"`;
+      let out: Review;
+      try {
+        out = await claudeTool<Review>({ model: MODEL_CHAT, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, textKey: "verdict", messages: [{ role: "user", content: ask }] });
+        if (!out.points?.length) throw new Error("no points");
+      } catch (e) {
+        console.error("review: main model failed, falling back", (e as Error).message);
+        out = await claudeTool<Review>({ model: MODEL_FAST, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, messages: [{ role: "user", content: ask }] });
+      }
+      return json({ verdict: out.verdict, mood: out.mood ?? "matter_of_fact", points: (out.points ?? []).slice(0, 5), ask: (out.ask ?? []).slice(0, 3) });
     }
 
     if (!message || typeof message !== "string" || message.length > 800) return json({ error: "Message missing or too long" }, 400);

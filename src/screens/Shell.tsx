@@ -27,8 +27,8 @@ export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" |
 /* the menu: seven places; three of them hold a small centred sub-menu */
 type Group = "home" | "budget" | "spend" | "plan" | "clarify" | "ledger" | "setup";
 const SUBS: Partial<Record<Group, { r: Route; label: string }[]>> = {
-  spend: [{ r: "spend", label: "Spend" }, { r: "trends", label: "Trends" }, { r: "online", label: "Online shopping" }],
-  plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "What-if and wishes" }],
+  spend: [{ r: "spend", label: "Expenses" }, { r: "trends", label: "Trends" }, { r: "online", label: "Online shopping" }],
+  plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "Talk to Kairos" }],
   setup: [{ r: "configure", label: "Configure" }, { r: "settings", label: "Settings" }],
 };
 const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) ? "spend" : ["plan", "next", "whatif"].includes(r) ? "plan" : ["configure", "settings"].includes(r) ? "setup" : (r as Group));
@@ -41,6 +41,7 @@ export default function Shell() {
   const [bell, setBell] = useState(false);
   const [skipSetup, setSkipSetup] = useState(false);
   const [seeding, setSeeding] = useState<string | null>(null);
+  const [mailErr, setMailErr] = useState<string | null>(null);
   const toast = useToast();
   const lock = useLockGate(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
 
@@ -56,7 +57,7 @@ export default function Shell() {
     if (!id && !err) return;
     handledReturn.current = true;
     history.replaceState(null, "", location.pathname);
-    if (err) { toast.show(`Mailbox not connected: ${err}`); return; }
+    if (err) { setRoute("configure"); setMailErr(err); return; }
     setRoute("configure");
     toast.show("Mailbox connected. Rebuilding your last months from the inbox…");
     callFn<{ found: number; added: number }>("mail-scan", { mailbox_id: id, trigger: "manual" })
@@ -86,9 +87,9 @@ export default function Shell() {
   const nav = ([
     { g: "home", r: "home", label: "Home", icon: <HomeIcon size={19} /> },
     { g: "budget", r: "budget", label: "Budget", icon: <Wallet size={19} />, mod: "budget" },
-    { g: "spend", r: "spend", label: "Spend", icon: <PieChart size={19} /> },
+    { g: "spend", r: "spend", label: "Expenses", icon: <PieChart size={19} /> },
     { g: "plan", r: "plan", label: "Plan", icon: <SlidersHorizontal size={19} />, mod: "plan" },
-    { g: "clarify", r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length + (data.mailItems ?? []).filter((m) => m.verdict === "ask").length, mod: "clarify" },
+    { g: "clarify", r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length + k.dupes.length + (data.mailItems ?? []).filter((m) => m.verdict === "ask").length, mod: "clarify" },
     { g: "ledger", r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
     { g: "setup", r: "configure", label: "Settings", icon: <Settings2 size={19} /> },
   ] as { g: Group; r: Route; label: string; icon: React.ReactNode; badge?: number; mod?: string }[]).filter((n) => !n.mod || k.on(n.mod));
@@ -108,7 +109,8 @@ export default function Shell() {
           <button onClick={() => go("home")} aria-label="Kairos home" className="press flex items-center gap-2.5 min-w-0 shrink-0 text-left">
             <Mark size={34} />
             <div className="min-w-0 leading-none">
-              <div><span className="font-extrabold text-[19px] tracking-tight">Kairos</span> <span className="serif text-[17px] opacity-85">· Money is time</span></div>
+              <div><span className="font-extrabold text-[20px] tracking-tight">Kairos</span> <span className="serif text-[18px] opacity-90">time desk</span></div>
+              <div className="text-[11px] font-semibold tracking-[.04em] mt-1 opacity-70">Money is time</div>
             </div>
           </button>
           <div className="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 flex justify-center min-w-0">
@@ -127,7 +129,7 @@ export default function Shell() {
         {/* phone: glass top bar */}
         <header className="md:hidden sticky top-0 z-30 px-3 pt-2">
           <div className="glass flex items-center justify-between px-3 h-14 rounded-[18px]">
-            <button onClick={() => go("home")} aria-label="Kairos home" className="flex items-center gap-2"><Mark size={30} /><span className="font-extrabold tracking-tight">Kairos</span></button>
+            <button onClick={() => go("home")} aria-label="Kairos home" className="flex items-center gap-2 text-left"><Mark size={30} /><span className="leading-none"><span className="block"><span className="font-extrabold tracking-tight">Kairos</span> <span className="serif text-[15px] opacity-90">time desk</span></span><span className="block text-[10px] font-semibold text-muted mt-0.5">Money is time</span></span></button>
             <div className="flex items-center gap-1.5">
               {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={18} /></IconBtn>}
               <IconBtn label="Hide amounts" onClick={() => setEye(!eye)}>{eye ? <EyeOff size={18} /> : <Eye size={18} />}</IconBtn>
@@ -159,6 +161,17 @@ export default function Shell() {
 
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
       <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
+      <Sheet open={!!mailErr} onClose={() => setMailErr(null)} title="The mailbox was not connected">
+        <div className="space-y-3 pb-3 text-[14px] text-ink2">
+          <p className="font-semibold text-ink">{mailErr}</p>
+          {/permission to read|tick/i.test(mailErr ?? "") && <ol className="list-decimal pl-5 space-y-1">
+            <li>Open <b>Settings › Configure › Mailboxes</b> and press <b>+ Gmail</b> again.</li>
+            <li>Choose the mailbox. On Google&apos;s screen titled &ldquo;Kairos wants access&rdquo;, <b>tick the box</b> beside &ldquo;Read your email messages and settings&rdquo;. It is not ticked for you.</li>
+            <li>Press <b>Continue</b>. Kairos comes back here and reads the inbox straight away.</li>
+          </ol>}
+          <button className="btn btn-primary w-full" onClick={() => setMailErr(null)}>Got it</button>
+        </div>
+      </Sheet>
       <Toast msg={toast.msg} />
       {lock.mode !== "open" && (lock.mode === "checking" ? <div className="scene-dark fixed inset-0 z-[80]" /> : <Lock mode={lock.mode} onOpen={lock.open} onChange={lock.setMode} />)}
     </div>

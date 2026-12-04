@@ -225,7 +225,7 @@ input[type="range"].slider::-moz-range-thumb { width: 16px; height: 16px; border
 .masked { letter-spacing: .12em; }
 
 /* soft view transitions */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .34s; animation-timing-function: cubic-bezier(.4,0,.2,1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .26s; animation-timing-function: cubic-bezier(.4,0,.2,1); }
 
 .moment { animation: moment 2.4s var(--ease-out) infinite; }
 @keyframes moment { 0% { filter: drop-shadow(0 0 0 rgba(224,164,58,.6)); } 70% { filter: drop-shadow(0 0 8px rgba(224,164,58,0)); } 100% { filter: none; } }
@@ -548,3 +548,34 @@ button:active > .nav-plus { transform: scale(0.94); }
 @media (max-width:639px){.ks-face{width:64px;height:64px}.ks-face .kp-sm{width:64px;height:64px}}
 .wish-say{margin-top:6px;font-size:13px;line-height:1.45;color:var(--ink);padding:7px 10px;border-radius:12px 12px 12px 4px;background:color-mix(in oklab,#7A3E70 7%,var(--card))}
 .wish-say-who{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8B456F;margin-right:6px}
+
+/* centred filter bar */
+.filterbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 14px 30px; padding: 14px 18px; }
+.filterbar .fld { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
+@media (max-width: 767px) { .filterbar.fold-m { display: none; } .filterbar { gap: 12px; padding: 12px; } .filterbar .fld { width: 100%; align-items: stretch; } .filterbar .fld > .label { text-align: center; } }
+/* heat table: sortable headings, a hovered row and cell */
+.heat-th { font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; padding: 2px 6px; margin: -2px -6px; border-radius: 8px; transition: background-color .16s ease, color .16s ease; }
+.heat-th:hover { background: color-mix(in oklab, var(--accent) 10%, transparent); color: var(--ink); }
+.heat-th.on { color: var(--accent); }
+.heat-row-on td:first-child { color: var(--accent); }
+table.heat tfoot td { border-top: 2px solid var(--glass-edge); padding-top: 10px; }
+.scroll-soft { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ink) 22%, transparent) transparent; }
+.scroll-soft::-webkit-scrollbar { width: 6px; height: 6px; } .scroll-soft::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--ink) 20%, transparent); border-radius: 6px; }
+/* sliders: the empty part of the track stays clearly visible, even at zero */
+input[type="range"].slider::-webkit-slider-runnable-track { height: 8px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), color-mix(in oklab, var(--ink) 20%, #fff) var(--p, 50%)); box-shadow: inset 0 1px 2px rgba(40,10,40,.18); }
+input[type="range"].slider::-moz-range-track { height: 8px; background: color-mix(in oklab, var(--ink) 20%, #fff); box-shadow: inset 0 1px 2px rgba(40,10,40,.18); }
+input[type="range"].slider::-moz-range-progress { height: 8px; }
+input[type="range"].slider::-webkit-slider-thumb { margin-top: -7px; }
+input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
+
+/* Plan: the month as a sum. Tiles joined by a minus and an equals; stacks on a phone */
+.eq { display: grid; gap: 10px; align-items: stretch; }
+.eq-tile { display: flex; flex-direction: column; min-width: 0; }
+.eq-op { align-self: center; justify-self: center; width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, var(--glass)); border: 1px solid color-mix(in oklab, var(--accent) 26%, transparent); }
+@media (min-width: 1024px) { .eq-3 { grid-template-columns: 1fr auto 1fr auto 1.1fr; } .eq-4 { grid-template-columns: 1fr auto 1fr auto 1fr auto 1.1fr; } }
+@media (max-width: 1023px) { .eq-op { margin: -4px 0; } }
+.rev-verdict { --k: #7A3E70; }
+.lever { display: flex; flex-direction: column; padding: 14px; border-radius: 18px; background: linear-gradient(160deg, color-mix(in oklab, var(--ok) 9%, var(--glass)), var(--glass)); border: 1px solid color-mix(in oklab, var(--ok) 22%, transparent); transition: transform 180ms var(--ease-out), box-shadow 220ms ease; }
+@media (hover: hover) and (pointer: fine) { .lever:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -22px rgba(20,80,50,.55); } }
+.trend-card { padding: 12px 14px; border-radius: 16px; background: var(--glass-2); border: 1px solid var(--glass-brd); }
+@media (max-width: 639px) { .ks.rev { flex-direction: column; gap: 8px; } .ks.rev .ks-face { width: 72px; height: 72px; } .ks.rev .ks-face .kp-sm { width: 72px; height: 72px; } }

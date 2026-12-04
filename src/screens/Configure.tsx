@@ -135,7 +135,7 @@ function StreamRow({ s, toast }: { s: IncomeSource; toast: (m: string) => void }
     <div className="grid grid-cols-[1fr_auto] md:grid-cols-[1.4fr_.9fr_1fr_.9fr_auto] gap-2 items-center card-soft p-2">
       <input className="input input-sm col-span-2 md:col-span-1" value={label} onChange={(e) => setLabel(e.target.value)} onBlur={() => label !== s.label && save({ label })} aria-label="Name" />
       <select className="input input-sm" value={s.kind} onChange={(e) => save({ kind: e.target.value })} aria-label="Type">{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-      <input className="input input-sm" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} onBlur={() => num(amt) !== s.amount_monthly && save({ amount_monthly: num(amt) })} placeholder="₹ a month" aria-label="Expected a month" />
+      <input className="input input-sm text-right num" inputMode="numeric" value={num(amt) ? "₹" + num(amt).toLocaleString("en-IN") : ""} onChange={(e) => setAmt(e.target.value.replace(/[^\d]/g, ""))} onBlur={() => num(amt) !== s.amount_monthly && save({ amount_monthly: num(amt) })} placeholder="₹ a month" aria-label="Expected a month" />
       <select className="input input-sm" value={s.payday ?? 1} onChange={(e) => save({ payday: Number(e.target.value) })} aria-label="Expected by">
         {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>by the {d}{d === 1 || d === 21 || d === 31 ? "st" : d === 2 || d === 22 ? "nd" : d === 3 || d === 23 ? "rd" : "th"}</option>)}
       </select>
@@ -186,11 +186,16 @@ function LineEdit({ l, toast }: { l: Category; toast: (m: string) => void }) {
     <div className="grid grid-cols-[1fr_auto_auto] gap-2 items-center">
       <input className="input input-sm" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name !== l.name && name.trim() && save({ name: name.trim() })} aria-label="Category name" />
       <div className="flex items-center gap-1.5">
-        <input className="input input-sm w-[110px] text-right" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)}
+        <input className="input input-sm w-[118px] text-right num" inputMode="numeric" value={num(amt) ? "₹" + num(amt).toLocaleString("en-IN") : ""} placeholder="₹" onChange={(e) => setAmt(e.target.value.replace(/[^\d]/g, ""))}
           onBlur={() => save(planned ? { annual_amount: num(amt) } : { monthly_target: num(amt) })} aria-label={planned ? "Yearly amount" : "Monthly target"} />
         {planned ? (
           <select className="input input-sm w-[86px]" value={l.due_month ?? 12} onChange={(e) => save({ due_month: Number(e.target.value) })} aria-label="Due month">
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+          </select>
+        ) : l.bucket === "fixed" || l.bucket === "savings" ? (
+          <select className="input input-sm w-[104px]" value={l.due_day ?? ""} onChange={(e) => save({ due_day: e.target.value ? Number(e.target.value) : null })} aria-label={`Day of the month ${l.name} goes out`} title="The day of the month it goes out. Kairos reminds you three days ahead and lists it by date in Plan.">
+            <option value="">No due day</option>
+            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>on the {d}{d === 1 || d === 21 || d === 31 ? "st" : d === 2 || d === 22 ? "nd" : d === 3 || d === 23 ? "rd" : "th"}</option>)}
           </select>
         ) : <span className="text-[11px] text-muted w-[42px]">a month</span>}
       </div>

@@ -5,7 +5,7 @@ import { sb } from "@/lib/sb";
 import { Pills, pf } from "@/ui/kit";
 
 /* Kairos' personality: the household tunes the uncle; the chat prompt is rebuilt from these on every message */
-type Persona = { name: string; sarcasm: number; bluntness: number; praise: number; mix: "english" | "hinglish" | "tanglish"; chatty: number; traits: string[]; catchphrases: string };
+type Persona = { name: string; sarcasm: number; bluntness: number; praise: number; mix: "english" | "hinglish"; chatty: number; traits: string[]; catchphrases: string };
 const DEF: Persona = { name: "Kairos", sarcasm: 8, bluntness: 8, praise: 7, mix: "english", chatty: 2, traits: ["frugal_childhood", "ca_friend", "chai"], catchphrases: "" };
 const TRAITS: { key: string; label: string }[] = [
   { key: "frugal_childhood", label: "Grew up counting paise" },
@@ -18,13 +18,14 @@ const TRAITS: { key: string; label: string }[] = [
 ];
 const SAMPLE = (p: Persona) => {
   const sharp = p.sarcasm >= 7, blunt = p.bluntness >= 7;
-  const open = p.mix === "hinglish" ? "Arre, " : p.mix === "tanglish" ? "Enna pa, " : "";
+  const open = p.mix === "hinglish" ? "Arre, " : "";
   return `${open}${sharp ? "₹4,200 on food delivery in a week? The kitchen must be feeling very decorative." : "Food delivery is ₹4,200 this week, a bit high."} ${blunt ? "Cut it to ₹2,500 and you buy back 3 days. Simple." : "Trimming it to ₹2,500 would buy back about 3 days."}${p.traits.includes("beta") ? " Listen to me, beta." : ""}`;
 };
 
 export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
   const { data, refresh } = useStore();
-  const saved = { ...DEF, ...((data!.profile as unknown as { kairos_persona?: Partial<Persona> }).kairos_persona ?? {}) };
+  const raw = { ...DEF, ...((data!.profile as unknown as { kairos_persona?: Partial<Persona> }).kairos_persona ?? {}) };
+  const saved: Persona = { ...raw, mix: raw.mix === "hinglish" ? "hinglish" : "english" };
   const [p, setP] = useState<Persona>(saved);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof Persona>(k: K, v: Persona[K]) => setP((x) => ({ ...x, [k]: v }));
@@ -49,7 +50,7 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-extrabold">Kairos&apos; personality</h2>
-          <p className="text-[12.5px] text-muted">The money uncle in What-if. Tune how he talks; what he knows stays the same.</p>
+          <p className="text-[12.5px] text-muted">The money uncle behind Talk to Kairos, the Home callouts and the Plan review. Tune how he talks; what he knows stays the same.</p>
         </div>
         <div className="flex gap-2">
           {dirty && <button className="btn btn-ghost h-9" onClick={() => setP(saved)}>Undo</button>}
@@ -60,8 +61,8 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
         <label className="block"><span className="label">His name</span>
           <input className="input mt-1" maxLength={24} value={p.name} onChange={(e) => set("name", e.target.value)} />
         </label>
-        <div><span className="label">Language</span>
-          <Pills size="sm" stretch className="mt-1" value={p.mix} onChange={(v) => set("mix", v as Persona["mix"])} options={[{ value: "english", label: "English" }, { value: "hinglish", label: "Hinglish" }, { value: "tanglish", label: "Tanglish" }]} />
+        <div className="block"><span className="label block">Language</span>
+          <Pills size="sm" stretch className="mt-1 h-[44px]" value={p.mix} onChange={(v) => set("mix", v as Persona["mix"])} options={[{ value: "english", label: "English" }, { value: "hinglish", label: "Hinglish" }]} />
         </div>
         {slide("sarcasm", "Sarcasm", "straight talk", "dry as a papad")}
         {slide("bluntness", "Bluntness", "sly hints", "says it to your face")}

@@ -203,3 +203,11 @@ export function useToast() {
 
 /* range fill: how far along the slider is, for the track gradient */
 export const pf = (v: number, min: number, max: number) => ({ ["--p" as string]: `${Math.max(0, Math.min(100, ((v - min) / (max - min || 1)) * 100))}%` }) as React.CSSProperties;
+
+/* ---------- one centred filter bar: every screen's filters sit the same way ---------- */
+export function FilterBar({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <section className={`card filterbar ${className}`}>{children}</section>;
+}
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="fld"><div className="label">{label}</div>{children}</div>;
+}

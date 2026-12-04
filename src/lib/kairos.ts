@@ -95,6 +95,9 @@ export function buildKairos(data: Data, today = todayIST()) {
   for (const l of status.lines.filter((x) => x.bucket === "living" && x.state === "near")) {
     alerts.push({ id: "near-" + l.cat.id, kind: "near", tone: "warn", lineId: l.cat.id, title: `${l.cat.name} is at ${Math.round(l.pct * 100)}%`, body: `₹${Math.round(l.left).toLocaleString("en-IN")} left for the rest of the month.` });
   }
+  // look-alike payments: same amount, day and payee as an earlier one, with nothing to prove whether it is a repeat alert or a second payment
+  const dupes = txns.filter((t) => t.dup_of && txns.some((o) => o.id === t.dup_of));
+  if (dupes.length) alerts.push({ id: "dupes", kind: "clarify", tone: "warn", title: `${dupes.length} possible duplicate${dupes.length > 1 ? "s" : ""}`, body: "The same amount to the same payee on the same day, twice. One payment or two? Tell Kairos in Clarify." });
   const debitsToClarify = clarify.filter((x) => x.direction === "debit").length;
   if (debitsToClarify) alerts.push({ id: "clarify", kind: "clarify", tone: "acc", title: `${debitsToClarify} spend${debitsToClarify > 1 ? "s" : ""} to clarify`, body: "Tell Kairos what they were, once. It remembers the payee." });
 
@@ -112,7 +115,7 @@ export function buildKairos(data: Data, today = todayIST()) {
     on, wishes, bankedHistory, daily, pace, goal, goalBase: goalIn, growth,
     planDate: (data.profile.freedom_plan_date ?? data.profile.goal_date ?? null) as string | null, trackingSince: data.profile.tracking_since ?? null,
     today, month, lines, nudges: nudges.filter((n) => n.kind !== "income_ack"), unread, snapshot, system, streams, txns, catById,
-    income, totals, fde, status, safe, inc, banked, clarify, alerts, needsMonthConfirm, incomeThisMonth,
+    income, totals, fde, status, safe, inc, banked, clarify, dupes, alerts, needsMonthConfirm, incomeThisMonth,
     days, categoryName, bucketOf,
     cover: (l: LineStatus) => suggestCover(l, status.lines),
     merchantName: (t: Transaction) => (t.income_source_id ? streams.find((s) => s.id === t.income_source_id)?.label ?? cleanName(t.merchant_raw) : cleanName(t.merchant_raw)),

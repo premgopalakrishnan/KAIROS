@@ -90,14 +90,14 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
   const [hover, setHover] = useState<number | null>(null);
   const prevFull = partialLast ? last - 1 : last;
   return (
-    <div className="grid gap-5 md:grid-cols-[200px_1fr]">
-      <div className="md:border-r border-[color:var(--glass-edge)] md:pr-5 space-y-4 self-center">
-        <div><div className="kicker">{summaryLabel ?? months[last]}{partialLast ? " so far" : ""}</div><div className="text-[28px] font-extrabold leading-tight">{fmt(totals[last] ?? 0)}</div></div>
-        {prevFull >= 0 && <div><div className="kicker">{months[prevFull]}</div><div className="text-[22px] font-extrabold leading-tight">{fmt(totals[prevFull] ?? 0)}</div>
+    <div className="grid gap-5 grid-cols-1 md:grid-cols-[200px_1fr]">
+      <div className="md:border-r border-[color:var(--glass-edge)] md:pr-5 grid grid-cols-3 gap-3 md:block md:space-y-4 self-center min-w-0">
+        <div><div className="kicker">{summaryLabel ?? months[last]}{partialLast ? " so far" : ""}</div><div className="text-[19px] md:text-[28px] font-extrabold leading-tight">{fmt(totals[last] ?? 0)}</div></div>
+        {prevFull >= 0 && <div><div className="kicker">{months[prevFull]}</div><div className="text-[19px] md:text-[22px] font-extrabold leading-tight">{fmt(totals[prevFull] ?? 0)}</div>
           {ch(prevFull) !== null && <div className={`text-[12.5px] font-bold ${ch(prevFull)! > 0 ? "t-bad" : "t-ok"}`}>{ch(prevFull)! > 0 ? "▲" : "▼"} {Math.abs(Math.round(ch(prevFull)! * 100))}% on {months[prevFull - 1]}</div>}</div>}
-        {full.length > 1 && <div><div className="kicker">Highest · lowest</div><div className="text-[20px] font-extrabold">{months[hiI]} · {months[loI]}</div><div className="text-[12px] text-muted">{fmt(full[hiI])} and {fmt(full[loI])}</div></div>}
+        {full.length > 1 && <div><div className="kicker">Highest · lowest</div><div className="text-[15px] md:text-[20px] font-extrabold">{months[hiI]} · {months[loI]}</div><div className="text-[12px] text-muted">{fmt(full[hiI])} and {fmt(full[loI])}</div></div>}
       </div>
-      <div>
+      <div className="min-w-0">
         <div className="flex justify-end text-[12px] font-bold mb-1" style={{ color: "var(--accent)" }}>- - - Full-month average {fmt(avg)}</div>
         <div className="relative h-[230px] flex items-end gap-3 md:gap-5 px-1">
           {avg > 0 && <div className="absolute left-0 right-0 border-t-2 border-dashed pointer-events-none" style={{ bottom: `${(avg / max) * 100}%`, borderColor: "color-mix(in oklab, var(--accent) 55%, transparent)" }} />}

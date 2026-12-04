@@ -25,18 +25,26 @@ const cid = (c: Callout) => [...c.text].reduce((h, ch) => (h * 31 + ch.charCodeA
 export function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
   const { data, eye } = useStore();
   const n = data?.transactions?.length ?? 0;
-  const key = `kairos.says2.${k.today}.${n}.${eye ? 1 : 0}`;
+  const key = `kairos.says2.${k.today}.${n}.${k.clarify.length}.${k.alerts.length}.${eye ? 1 : 0}`;
   const doneKey = `kairos.says.done.${k.today}`;
   const [items, setItems] = useState<Callout[] | null>(() => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } });
   const [done, setDone] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(doneKey) ?? "[]"); } catch { return []; } });
   const [nonce, setNonce] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (items && !nonce) return;
+    // token control: he is asked automatically at most once every 30 minutes; in between, his last callouts stand until "Ask again"
+    if (!nonce) {
+      try {
+        const last = JSON.parse(localStorage.getItem("kairos.says.last") ?? "null") as { at: number; day: string; eye: boolean; items: Callout[] } | null;
+        if (last && last.day === k.today && last.eye === eye && Date.now() - last.at < 30 * 60000 && last.items.length) { setItems(last.items); return; }
+      } catch {}
+    }
     let live = true;
     setItems(null);
     callFn<{ items?: Callout[]; text?: string }>("chat", { mode: "tip", facts: facts(k, ""), hide_amounts: eye })
-      .then((r) => { if (!live) return; const list = r.items?.length ? r.items : r.text ? [{ text: r.text }] : []; setItems(list); try { localStorage.setItem(key, JSON.stringify(list)); } catch {} })
-      .catch(() => live && setItems([]));
+      .then((r) => { if (!live) return; const list = r.items?.length ? r.items : r.text ? [{ text: r.text }] : []; setItems(list); try { localStorage.setItem(key, JSON.stringify(list)); localStorage.setItem("kairos.says.last", JSON.stringify({ at: Date.now(), day: k.today, eye, items: list })); } catch {} })
+      .catch(() => live && setFailed(true));
     return () => { live = false; };
   }, [key, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const finish = (c: Callout) => { const next = [...done, cid(c)]; setDone(next); try { localStorage.setItem(doneKey, JSON.stringify(next)); } catch {} };
@@ -48,13 +56,14 @@ export function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void })
         <h2 className="text-[16px] font-extrabold">Kairos says</h2>
         <div className="flex items-center gap-2 text-[12px] text-muted">
           {items && items.length > 0 && <span>{open.length ? `${open.length} open` : "all done"}{done.length ? ` · ${items.length - open.length} done` : ""}</span>}
-          <button type="button" className="chip h-7" onClick={() => { setDone([]); try { localStorage.removeItem(doneKey); } catch {} setNonce((x) => x + 1); }}>Ask again</button>
+          <button type="button" className="chip h-7" onClick={() => { setDone([]); setFailed(false); try { localStorage.removeItem(doneKey); } catch {} setNonce((x) => x + 1); }}>Ask again</button>
         </div>
       </div>
       <div className="ks mt-3">
-        <div className="ks-face" aria-hidden><Portrait face={items === null ? "thinking" : open.length ? face : "pleased"} size="sm" nod={0} /></div>
+        <div className="ks-face" aria-hidden><Portrait face={items === null ? (failed ? "neutral" : "thinking") : open.length ? face : "pleased"} size="sm" nod={0} /></div>
         <div className="ks-body">
-          {items === null && <div className="ks-bubble ks-wait">Kairos is going through your records…</div>}
+          {items === null && !failed && <div className="ks-bubble ks-wait">Kairos is going through your records…</div>}
+          {items === null && failed && <div className="ks-bubble">Kairos couldn&apos;t be reached just now. Your numbers are all here on Home; tap <b>Ask again</b> for his take.</div>}
           {items?.length === 0 && <div className="ks-bubble">Nothing to scold you about yet. Add a few spends and I will.</div>}
           {items && items.length > 0 && !open.length && <div className="ks-bubble ks-praise">All dealt with. Even I have nothing to add. Rare.</div>}
           {open.map((c, i) => (
@@ -85,10 +94,10 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
     <section className="card meter-card p-4 md:p-5 rise" style={{ ["--m" as string]: col }}>
       <div className="flex items-center justify-between gap-2">
         <div className="kicker">Freedom clock · {new Date(k.today).toLocaleDateString("en-IN", { month: "long" })}</div>
-        {(() => { const fc = freedomClock(k, m.days); if (!fc?.now || !fc.planned) return null; const c = fc.shiftDays > 0 ? LOSS : fc.shiftDays < 0 ? WIN : EVEN;
-          return <span className="pill" style={{ background: `color-mix(in oklab, ${c} 16%, transparent)`, color: c }}>{fc.shiftDays > 0 ? "Behind plan" : fc.shiftDays < 0 ? "Ahead of plan" : "On plan"}</span>; })()}
+        {(() => { const fc = freedomClock(k, m.days); if (!fc?.now || !fc.planned) return null; const c = fc.onTime ? EVEN : fc.shiftDays > 0 ? LOSS : WIN;
+          return <span className="pill" style={{ background: `color-mix(in oklab, ${c} 16%, transparent)`, color: c }}>{fc.onTime ? "On time" : fc.shiftDays > 0 ? "Behind the agreed date" : "Ahead of the agreed date"}</span>; })()}
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1fr_minmax(300px,360px)_1fr] items-center mt-2">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_minmax(300px,360px)_1fr] items-center mt-2">
         <Panel title="Saved and earned" color={WIN} rows={[
           { label: "Saved this month", v: P.saved, sub: P.savingsPlan ? `of ${inr(P.savingsPlan)} planned · ${timeLabel(k.days(P.saved))} of life bought back` : `${timeLabel(k.days(P.saved))} of life bought back`, pct: P.savingsPlan ? P.saved / P.savingsPlan : null },
           { label: "Income received", v: P.incomeIn, sub: `of ${inr(P.incomeExp)} expected this month`, pct: P.incomeExp ? P.incomeIn / P.incomeExp : null },
@@ -146,7 +155,8 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
         <text x="288" y="52" textAnchor="end" fontSize="10" fontWeight="700" fill="var(--muted)">freedom</text>
       </svg>
       <div className="mt-2 flex justify-center">
-        {shift < 1 ? <span className="pill" style={{ background: "color-mix(in oklab, #D9A23A 16%, transparent)", color: "#9A6A12" }}>Right on plan</span>
+        {!fc.planned ? <span className="pill p-mute">No date agreed yet</span>
+          : shift < 1 ? <span className="pill" style={{ background: "color-mix(in oklab, #D9A23A 16%, transparent)", color: "#9A6A12" }}>Right on plan</span>
           : <span className="pill" style={{ background: `color-mix(in oklab, ${later ? LOSS : WIN} 14%, transparent)`, color: later ? LOSS : WIN }}>{later ? "▲" : "▼"} {shiftLabel} {later ? "later" : "sooner"} than plan</span>}
       </div>
     </div>

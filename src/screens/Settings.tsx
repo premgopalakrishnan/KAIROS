@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { KeyRound, LogOut, UserRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Sheet } from "@/ui/kit";
@@ -11,21 +11,8 @@ import PersonaCard from "./Persona";
 export default function Settings({ toast }: { toast: (m: string) => void }) {
   const { data } = useStore();
   const p = data!.profile;
-  const login = data!.email.replace(/@kairos\.app$/, "");
   return (
     <div className="space-y-4">
-
-      <section className="card p-4 flex flex-wrap items-center gap-4">
-        <div className="w-12 h-12 rounded-2xl grid place-items-center text-white" style={{ background: "var(--plum)" }}><UserRound size={22} /></div>
-        <div className="min-w-0 flex-1">
-          <div className="font-extrabold text-[16px]">{p.name || login}</div>
-          <div className="text-[13px] text-muted">{login} · {p.role === "admin" ? "Admin" : "User"}</div>
-        </div>
-        <div className="flex gap-2">
-          <ChangePassword toast={toast} />
-          <button className="btn btn-ghost h-10" onClick={() => sb().auth.signOut()}><LogOut size={16} /> Sign out</button>
-        </div>
-      </section>
 
       <PersonaCard toast={toast} />
       {p.role === "admin" && <Users toast={toast} />}
@@ -81,7 +68,7 @@ function AdminModules({ toast }: { toast: (m: string) => void }) {
         {(data!.modules ?? []).map((m) => (
           <div key={m.key} className="flex items-center justify-between gap-3 py-2">
             <span className={`text-[13.5px] ${m.enabled ? "" : "text-muted line-through"}`}>{m.label}</span>
-            <Toggle on={m.enabled} onChange={(v) => flip(m.key, v)} />
+            <Toggle label={m.label} on={m.enabled} onChange={(v) => flip(m.key, v)} />
           </div>
         ))}
       </div>

@@ -18,6 +18,10 @@ export function useLockGate(minutes: number, uid?: string) {
   const [mode, setMode] = useState<Mode>("checking");
   const last = useRef(0);
   const mins = Math.max(1, minutes || 2);
+  // only an unlocked screen counts as "in use": taps on the lock screen itself must never keep the session alive,
+  // and once Kairos locks, a refresh has to land on the lock again
+  const modeRef = useRef<Mode>(mode);
+  useEffect(() => { modeRef.current = mode; if (mode === "locked" || mode === "setup" || mode === "change") { try { sessionStorage.removeItem(SEEN); } catch {} } }, [mode]);
 
   // first look: no passkey yet → set one; a fresh tab or a long gap → locked
   useEffect(() => {
@@ -39,7 +43,7 @@ export function useLockGate(minutes: number, uid?: string) {
   useEffect(() => {
     if (!uid || isPreview()) return;
     last.current = Date.now();
-    const bump = () => { last.current = Date.now(); try { sessionStorage.setItem(SEEN, String(last.current)); } catch {} };
+    const bump = () => { if (modeRef.current !== "open") return; last.current = Date.now(); try { sessionStorage.setItem(SEEN, String(last.current)); } catch {} };
     const evs = ["pointerdown", "keydown", "wheel", "touchstart"];
     evs.forEach((e) => addEventListener(e, bump, { passive: true }));
     const stale = () => Date.now() - last.current > mins * 60000;
@@ -107,7 +111,7 @@ export default function Lock({ mode, onOpen, onChange }: { mode: Mode; onOpen: (
         </motion.div>
         <div className="grid grid-cols-3 gap-3 w-full">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => <Key key={n} onClick={() => setPin((p) => (p + n).slice(0, 6))}>{n}</Key>)}
-          <span />
+          <Key onClick={() => { setPin(""); setMsg(null); }} label="Clear all"><span className="text-[14px] font-bold tracking-wide">Clear</span></Key>
           <Key onClick={() => setPin((p) => (p + "0").slice(0, 6))}>0</Key>
           <Key onClick={() => setPin((p) => p.slice(0, -1))} label="Delete"><Delete size={20} /></Key>
         </div>

@@ -109,6 +109,10 @@ export interface Transaction {
   note: string | null;
   cash_from?: string | null;
   origin?: string | null;
+  /** the bank's own reference number, when the alert printed one */
+  bank_ref?: string | null;
+  /** set when this row looks like an earlier one and Kairos could not prove it either way */
+  dup_of?: string | null;
 }
 
 export interface Split {

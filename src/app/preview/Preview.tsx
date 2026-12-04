@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Ctx, type Data } from "@/lib/store";
 import { buildPersona2 } from "@/demo/persona2";
 import { demoNudges } from "@/demo/nudges";
+import Lock from "@/screens/Lock";
 import Shell from "@/screens/Shell";
 import Login from "@/screens/Login";
 import Setup from "@/screens/Setup";
@@ -41,10 +42,22 @@ function fake(): Data {
 export default function Preview() {
   const [data, setData] = useState<Data | null>(null);
   const [eye, setEye] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setData(fake()); }, []);
+  useEffect(() => {
+    // ?data=real loads a local, untracked copy of a household (public/__real.json) so screens can be checked with its numbers
+    if (new URLSearchParams(window.location.search).get("data") === "real") {
+      fetch("/__real.json").then((r) => r.json()).then((j) => {
+        const { id: hid, name: hname, ...money } = j.hh;
+        setData({ ...fake(), email: "prem@kairos.app", hh: { id: hid, name: hname, onboarded: true }, profile: { ...j.profile, ...money, id: j.profile.id, name: j.profile.name, role: j.profile.role },
+          incomes: j.incomes, categories: j.categories, transactions: j.transactions, modules: j.modules, wishes: j.wishes, nudges: [], mailItems: [], mailboxes: [], upcoming: [] } as unknown as Data);
+      }).catch(() => setData(fake()));
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setData(fake());
+  }, []);
   const value = useMemo(() => ({ data, loading: !data, error: null, refresh: async () => {}, eye, setEye, patch: (fn: (d: Data) => Data) => setData((d) => (d ? fn(d) : d)) }), [data, eye]);
   const screen = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("screen") : null;
   if (screen === "login") return <Login />;
+  if (screen === "lock") return <Lock mode="locked" onOpen={() => {}} onChange={() => {}} />;
   return <Ctx.Provider value={value}>{screen === "setup" && data ? <Setup onDone={() => {}} /> : <Shell />}</Ctx.Provider>;
 }

@@ -55,7 +55,7 @@ export async function accessToken(provider: "gmail" | "outlook", tok: { refresh_
   };
 }
 
-export interface Mail { id: string; date: string; from: string; subject: string; text: string }
+export interface Mail { id: string; thread: string; date: string; from: string; subject: string; text: string }
 
 // every mail in the inbox, whoever sent it: forwarded HDFC or UPI alerts count the same as the bank's own. Social mail is left out.
 const MONEY_Q = `in:inbox -category:social`;
@@ -74,9 +74,11 @@ function gmailText(p: Part): string {
   return "";
 }
 
-export async function listMoneyMails(provider: "gmail" | "outlook", token: string, sinceIso: string, max = 60): Promise<Mail[]> {
+/** Lists the mails since `sinceIso`. `known` holds the ids already judged: their bodies are not downloaded again. `listed` is how many the mailbox returned in all. */
+export async function listMoneyMails(provider: "gmail" | "outlook", token: string, sinceIso: string, max = 60, known: Set<string> = new Set()): Promise<{ mails: Mail[]; listed: number }> {
   const H = { Authorization: `Bearer ${token}` };
   const out: Mail[] = [];
+  let listed = 0;
   if (provider === "gmail") {
     const after = Math.floor(new Date(sinceIso).getTime() / 1000);
     let page = "";
@@ -88,29 +90,48 @@ export async function listMoneyMails(provider: "gmail" | "outlook", token: strin
       (j.messages ?? []).forEach((m: { id: string }) => ids.push(m.id));
       page = j.nextPageToken ?? "";
     } while (page && ids.length < max);
+    listed = Math.min(ids.length, max);
     for (const id of ids.slice(0, max)) {
+      if (known.has("gm:" + id)) continue; // read and judged in an earlier scan
       const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: H });
       if (!r.ok) continue;
       const m = await r.json();
       const hdr = (n: string) => m.payload?.headers?.find((h: { name: string }) => h.name.toLowerCase() === n)?.value ?? "";
-      out.push({ id: "gm:" + id, date: new Date(Number(m.internalDate)).toISOString(), from: hdr("from"), subject: hdr("subject"), text: (gmailText(m.payload) || m.snippet || "").slice(0, 2500) });
+      out.push({ id: "gm:" + id, thread: "gm:" + (m.threadId ?? id), date: new Date(Number(m.internalDate)).toISOString(), from: hdr("from"), subject: hdr("subject"), text: (gmailText(m.payload) || m.snippet || "").slice(0, 6000) });
     }
   } else {
-    let url = `https://graph.microsoft.com/v1.0/me/messages?$top=50&$select=id,receivedDateTime,from,subject,body&$filter=receivedDateTime ge ${new Date(sinceIso).toISOString()}&$orderby=receivedDateTime desc`;
+    let url = `https://graph.microsoft.com/v1.0/me/messages?$top=50&$select=id,conversationId,receivedDateTime,from,subject,body&$filter=receivedDateTime ge ${new Date(sinceIso).toISOString()}&$orderby=receivedDateTime desc`;
     while (url && out.length < max * 3) {
       const r = await fetch(url, { headers: { ...H, Prefer: 'outlook.body-content-type="text"' } });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error?.message ?? "Outlook error");
-      for (const m of j.value ?? []) out.push({ id: "ol:" + m.id, date: m.receivedDateTime, from: m.from?.emailAddress?.address ?? "", subject: m.subject ?? "", text: strip(m.body?.content ?? "").slice(0, 2500) });
+      for (const m of j.value ?? []) { listed++; if (known.has("ol:" + m.id)) continue; out.push({ id: "ol:" + m.id, thread: "ol:" + (m.conversationId ?? m.id), date: m.receivedDateTime, from: m.from?.emailAddress?.address ?? "", subject: m.subject ?? "", text: strip(m.body?.content ?? "").slice(0, 6000) }); }
       url = j["@odata.nextLink"] ?? "";
     }
   }
-  return out.slice(0, max);
+  return { mails: out.slice(0, max), listed: Math.max(listed, out.length) };
+}
+
+const MONEY = /(₹|\brs\.?|\binr)\s?[\d,]+(\.\d+)?/i;
+
+/**
+ * The part of a mail worth reading. Forwarded alerts arrive with the forwarder's signature and long tracking links on top,
+ * which used to push the bank's own words out of view: links are dropped, anything above a "Forwarded message" line is
+ * dropped, and if the amount still sits far down, the text around it is kept.
+ */
+export function digest(raw: string, max = 1400) {
+  let t = raw.replace(/<https?:\/\/[^>\s]+>/g, " ").replace(/https?:\/\/\S{40,}/g, " ").replace(/\*+/g, "").replace(/\s+/g, " ").trim();
+  const f = t.search(/-{3,}\s*Forwarded message\s*-{3,}|Begin forwarded message:|-{3,}\s*Original Message\s*-{3,}/i);
+  if (f > 0) t = t.slice(f);
+  if (t.length <= max) return t;
+  const at = t.search(MONEY);
+  if (at > max - 400) return t.slice(0, 300) + " … " + t.slice(at - 300, at - 300 + (max - 300));
+  return t.slice(0, max);
 }
 
 /** Does the text look like a money alert? An amount and a debit/credit word, anywhere in the subject or body. */
 export function looksLikeMoney(m: Mail) {
-  const money = /(₹|rs\.?|inr)\s?[\d,]+(\.\d+)?/i;
+  const money = MONEY;
   const verb = /debited|credited|spent|paid|payment|transaction|upi|withdrawn|purchase|received|txn|invoice|due|order|bill|amount/i;
   const t = m.subject + " " + m.text;
   return money.test(t) && verb.test(t);

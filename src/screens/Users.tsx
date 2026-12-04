@@ -40,10 +40,10 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
       setF(blank); setAdding(false); await load();
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
-  const resetPw = (u: U) => {
-    const pw = prompt(`New password for ${u.email.replace(/@kairos\.app$/, "")} (at least 8 characters). Tell them, and they can change it after signing in.`);
-    if (pw) run({ action: "password", id: u.id, password: pw }, "Password changed");
-  };
+  const [pwFor, setPwFor] = useState<U | null>(null);
+  const [newPw, setNewPw] = useState("");
+  const resetPw = (u: U) => { setNewPw(""); setPwFor(u); };
+  const savePw = () => { if (pwFor && newPw.length >= 8) { run({ action: "password", id: pwFor.id, password: newPw }, "Password changed"); setPwFor(null); setNewPw(""); } };
   const remove = (u: U) => {
     if (confirm(`Remove the login ${u.email}? Kairos data stays; only this login goes.`)) run({ action: "remove", id: u.id }, "Login removed");
   };
@@ -93,6 +93,13 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
         ))}
       </div>
       <ResetPasskey u={resetFor} onClose={() => setResetFor(null)} toast={toast} onDone={load} />
+      <Sheet open={!!pwFor} onClose={() => setPwFor(null)} title={`New password for ${pwFor ? pwFor.name || pwFor.email.replace(/@kairos\.app$/, "") : ""}`}>
+        <form className="space-y-3 pb-3" onSubmit={(e) => { e.preventDefault(); savePw(); }}>
+          <p className="text-[13px] text-ink2">At least 8 characters. Tell them the new password; they can change it after signing in.</p>
+          <input className="input" type="text" autoComplete="off" placeholder="New password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+          <button className="btn btn-primary w-full" disabled={newPw.length < 8}>Set password</button>
+        </form>
+      </Sheet>
     </section>
   );
 }

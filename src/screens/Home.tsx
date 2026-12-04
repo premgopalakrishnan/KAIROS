@@ -51,19 +51,19 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
       <TimeMeter k={k} onGo={onGo} />
       <KairosSays k={k} onGo={onGo} />
 
-      <div className={`grid gap-3 ${k.on("goal") ? "lg:grid-cols-[1.15fr_1fr]" : ""}`}>
+      <div className={`grid gap-3 grid-cols-1 ${k.on("goal") ? "lg:grid-cols-[1.15fr_1fr]" : ""}`}>
         {k.on("goal") && <GoalCard onCoach={() => setCoach(true)} />}
         <DailyDose k={k} onGo={onGo} />
       </div>
 
       {/* the three numbers that matter */}
-      <div className="grid gap-3 md:grid-cols-[1.25fr_1fr_1fr] stagger">
+      <div className="grid gap-3 grid-cols-1 md:grid-cols-[1.25fr_1fr_1fr] stagger">
         <button className="tile tint-savings text-left p-4 md:p-5" onClick={() => setExplain("banked")}>
           <div className="flex items-center justify-between"><span className="kicker flex items-center gap-1.5"><Hourglass size={13} /> Time banked</span><Info size={14} className="text-muted" /></div>
           <div className="text-[32px] md:text-[38px] font-extrabold tracking-tight leading-[1.1] mt-1">
             {eye ? <span className="masked">••••</span> : <Rolling value={k.banked.days.value} format={(n) => timeLabel(n)} />}
           </div>
-          <div className="text-[13px] mt-1 font-semibold" style={{ color: "var(--t-savings)" }}>+{timeLabel(k.banked.thisMonthDays)} this month</div>
+          <div className="text-[13px] mt-1 font-semibold" style={{ color: "var(--t-savings)" }}>{k.banked.thisMonthDays >= 0.5 ? `+${timeLabel(k.banked.thisMonthDays)} this month` : "nothing added yet this month"}</div>
           <div className="text-[12px] text-muted mt-2">Everything you have saved, shown as time. <Money v={k.banked.saved} short /> saved · free daily earning <Money v={k.fde.value} /></div>
           <div className="mt-2 -mx-1"><Spark values={k.bankedHistory.map((x) => x.days)} /></div>
         </button>
@@ -94,19 +94,19 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
       {k.alerts.length > 0 && (
         <section className="space-y-2">
           <div className="kicker flex items-center gap-1.5 px-1"><Bell size={13} /> Needs you</div>
-          <div className="grid gap-2 md:grid-cols-2 stagger md:[&>*:last-child:nth-child(odd)]:col-span-2">
+          <div className="grid gap-2 grid-cols-1 md:grid-cols-2 stagger md:[&>*:last-child:nth-child(odd)]:col-span-2">
             {k.alerts.slice(0, 4).map((a) => <AlertCard cover={k.on("cover")} key={a.id} a={a} onKeep={keepSplit} onGo={onGo} onCover={(id) => setCover(id)} onAck={ack} />)}
           </div>
         </section>
       )}
 
-      <div className={`grid gap-3 ${k.on("time_calc") ? "md:grid-cols-[1.6fr_1fr]" : ""}`}>
+      <div className={`grid gap-3 grid-cols-1 ${k.on("time_calc") ? "md:grid-cols-[1.6fr_1fr]" : ""}`}>
         <SliceCard k={k} onGo={onGo} />
 
         {k.on("time_calc") && <TimeCalc k={k} />}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[1fr_1fr]">
+      <div className="grid gap-3 grid-cols-1 lg:grid-cols-[1fr_1fr]">
       <section className="card p-4 flex flex-col">
         <h2 className="text-[15px] font-extrabold">Daily living, last 14 days</h2>
         <p className="text-[12px] text-muted mb-6">Each bar is a day. Red days went over your even daily share.</p>
