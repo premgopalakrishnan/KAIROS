@@ -48,7 +48,7 @@ export default function Login() {
         <div className="auth-card w-full max-w-[380px] p-7 rise">
           <h2 className="text-[24px] font-extrabold tracking-tight">Welcome back</h2>
           <p className="text-muted text-[13px] mt-1">Sign in with the login an admin gave you.</p>
-          <div className="mt-5"><Pills size="sm" className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
+          <div className="mt-5"><Pills size="sm" stretch className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
             options={[{ value: "signin", label: "Password" }, { value: "link", label: "Email link" }]} /></div>
           <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
             <label className="block"><span className="auth-label">Username or email</span>

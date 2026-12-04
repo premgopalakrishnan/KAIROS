@@ -52,8 +52,8 @@ export function Money({ v, short = false, roll = false, sign = false, className 
 }
 
 /* ---------- sliding pill selector (Nidhi: gradient glass indicator glides under the choice) ---------- */
-export function Pills<T extends string>({ options, value, onChange, size = "md", className = "" }: {
-  options: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; size?: "sm" | "md"; className?: string;
+export function Pills<T extends string>({ options, value, onChange, size = "md", className = "", stretch = false }: {
+  options: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; size?: "sm" | "md"; className?: string; stretch?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ x: number; w: number } | null>(null);
@@ -61,6 +61,12 @@ export function Pills<T extends string>({ options, value, onChange, size = "md",
     const el = ref.current?.querySelector<HTMLButtonElement>(`[data-v="${CSS.escape(value)}"]`);
     if (el) setBox({ x: el.offsetLeft, w: el.offsetWidth });
   }, [value, options.length]);
+  // re-measure when the bar resizes (stretched pills change width with the card)
+  useEffect(() => {
+    const el = ref.current; if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => { const b = el.querySelector<HTMLButtonElement>(`[data-v="${CSS.escape(value)}"]`); if (b) setBox({ x: b.offsetLeft, w: b.offsetWidth }); });
+    ro.observe(el); return () => ro.disconnect();
+  }, [value]);
   const h = size === "sm" ? "h-8 text-[12px]" : "h-9 text-[13px]";
   return (
     <div ref={ref} className={`relative inline-flex max-w-full rounded-full p-[3px] border overflow-x-auto no-scrollbar ${className}`}
@@ -71,7 +77,7 @@ export function Pills<T extends string>({ options, value, onChange, size = "md",
           key={o.value}
           data-v={o.value}
           onClick={() => onChange(o.value)}
-          className={`relative z-10 ${h} px-3.5 rounded-full font-bold whitespace-nowrap transition-colors duration-200 ${o.value === value ? "text-white" : "text-ink2 hover:text-ink"}`}
+          className={`relative z-10 ${h} ${stretch ? "flex-1" : ""} px-3.5 rounded-full font-bold whitespace-nowrap transition-colors duration-200 ${o.value === value ? "text-white" : "text-ink2 hover:text-ink"}`}
         >
           {o.label}
         </button>
