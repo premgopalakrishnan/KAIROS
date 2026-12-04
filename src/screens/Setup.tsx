@@ -41,6 +41,8 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
     if (monthlySave < 0) { alert("Daily living is more than what's left after fixed commitments. Bring the percentages down to 100% or less."); return; }
     setBusy(true);
     const uid = data!.hh.id;
+    const freeDay = num(goalAmt) ? timeToReach(num(goalAmt), past, Math.max(0, monthlySave), growth / 100)?.date ?? null : null;
+    const planIso = freeDay ? freeDay.toISOString().slice(0, 10) : null;
     const month1 = todayIST().slice(0, 7) + "-01";
     const cats = [
       ...fixed.filter((r) => r.name.trim() && num(r.amount)).map((r) => ({ name: r.name.trim(), bucket: "fixed", monthly_target: num(r.amount) })),
@@ -56,7 +58,7 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
     await sb().from("categories").delete().eq("user_id", uid);
     const e1 = (await sb().from("income_sources").insert(streams)).error;
     const e2 = (await sb().from("categories").insert(cats)).error;
-    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: past, growth_rate: growth / 100, goal_name: goalName.trim() || "Financial independence", goal_amount: num(goalAmt) || null, goal_set_at: num(goalAmt) ? new Date().toISOString() : null, tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
+    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: past, growth_rate: growth / 100, goal_name: goalName.trim() || "Financial independence", goal_amount: num(goalAmt) || null, goal_set_at: num(goalAmt) ? new Date().toISOString() : null, goal_date: planIso, freedom_plan_date: planIso, tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
     setBusy(false);
     const err = e1 ?? e2 ?? e3;
     if (err) alert(/duplicate|unique/i.test(err.message) ? "Two lines have the same name. Rename one and try again." : err.message); else onDone();

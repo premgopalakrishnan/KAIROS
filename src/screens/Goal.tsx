@@ -78,7 +78,7 @@ export function GoalCoach({ open, onClose, toast }: { open: boolean; onClose: ()
 
   const save = async () => {
     const date = years ? addMonths(k.today, years * 12).slice(0, 7) + "-01" : (sz.months < 600 ? addMonths(k.today, sz.months).slice(0, 7) + "-01" : null);
-    const { error } = await sb().from("households").update({ goal_name: name.trim() || "My goal", goal_amount: base.amount, goal_date: date, goal_set_at: new Date().toISOString() }).eq("id", data!.hh.id);
+    const { error } = await sb().from("households").update({ goal_name: name.trim() || "My goal", goal_amount: base.amount, goal_date: date, freedom_plan_date: date, goal_set_at: new Date().toISOString() }).eq("id", data!.hh.id);
     if (error) { toast(error.message); return; }
     await refresh(["profile"]);
     setStep("done");

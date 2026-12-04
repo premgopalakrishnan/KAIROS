@@ -108,6 +108,7 @@ export function buildKairos(data: Data, today = todayIST()) {
   const goal = goalIn.amount ? { name: data.profile.goal_name || "My goal", date: data.profile.goal_date ?? null, input: goalIn, ...goalStatus(goalIn, today, data.profile.goal_date ?? null) } : null;
   return {
     on, wishes, bankedHistory, daily, pace, goal, goalBase: goalIn, growth,
+    planDate: (data.profile.freedom_plan_date ?? data.profile.goal_date ?? null) as string | null, trackingSince: data.profile.tracking_since ?? null,
     today, month, lines, nudges: nudges.filter((n) => n.kind !== "income_ack"), unread, snapshot, system, streams, txns, catById,
     income, totals, fde, status, safe, inc, banked, clarify, alerts, needsMonthConfirm, incomeThisMonth,
     days, categoryName, bucketOf,

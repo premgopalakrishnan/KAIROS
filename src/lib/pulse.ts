@@ -2,6 +2,7 @@ import { addMonths, inr, monthOf, timeLabel } from "@/engine/budget";
 import { recurring } from "@/engine/insights";
 import type { Transaction } from "@/engine/types";
 import type { Kairos } from "./kairos";
+import { timeToReach } from "@/engine/goal";
 
 /* ---------- the time meter: is this month buying time back, or costing it? ----------
    Every driver is measured "as of today" against the plan, in days of work.
@@ -105,3 +106,20 @@ export function dailyDose(k: Kairos, meterDays: number): Dose[] {
 }
 
 export const DOSE_ASK = "Give me today's plan: three specific things I should do this week to save more time, based on how this month is going. Be blunt.";
+
+/* ---------- the freedom clock: the day work becomes optional, as planned and as it now stands ---------- */
+export function freedomClock(k: Kairos, meterDays: number) {
+  const g = k.goal;
+  if (!g || !g.input.amount) return null;
+  const today = new Date(k.today + "T00:00:00");
+  const planned = k.planDate ? new Date(k.planDate + "T00:00:00")
+    : timeToReach(g.input.amount, g.input.saved, k.totals.savings, k.growth, today)?.date ?? null;
+  const base = timeToReach(g.input.amount, g.input.saved, Math.max(0, k.pace), k.growth, today);
+  if (!base) return { planned, now: null, shiftDays: 0, progress: Math.min(1, g.input.saved / g.input.amount), start: k.trackingSince };
+  // this month's drift: rupees ahead/behind plan push the day by how many months of saving they are worth
+  const monthly = Math.max(1, k.pace || k.totals.savings);
+  const driftDays = Math.round((-(meterDays * k.fde.value) / monthly) * 30.44);
+  const now = new Date(base.date.getTime() + driftDays * 864e5);
+  const shiftDays = planned ? Math.round((now.getTime() - planned.getTime()) / 864e5) : 0;
+  return { planned, now, shiftDays, progress: Math.min(1, g.input.saved / g.input.amount), start: k.trackingSince };
+}

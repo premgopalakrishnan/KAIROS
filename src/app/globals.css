@@ -366,3 +366,16 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 .freedom { border-radius: 18px; padding: 14px; color: #F6EEF5; background: var(--mast-bg); box-shadow: 0 16px 34px -20px rgba(50,15,50,.8), inset 0 1px 0 rgba(255,255,255,.12); }
 .freedom-cell { text-align: center; padding: 10px 4px; border-radius: 14px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
 .gold-num { background: linear-gradient(180deg, #FFF1C9 0%, #F2C26B 55%, #C98E35 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* freedom clock: airport-board digits that flip when the day moves, and a runway */
+.flip { position: relative; padding: 12px 10px 8px; border-radius: 14px; color: #fff; overflow: hidden; perspective: 400px;
+  background: linear-gradient(180deg, #6B3563 0%, #5A2C55 49.5%, #4A2246 50.5%, #3E1C3B 100%);
+  box-shadow: 0 12px 26px -14px rgba(60,20,60,.8), inset 0 1px 0 rgba(255,255,255,.18); }
+.flip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0,0,0,.35); }
+.flip-v { font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -.02em; transform-origin: 50% 100%; animation: flipin 600ms cubic-bezier(.23,1,.32,1) both; }
+.flip:nth-child(2) .flip-v { animation-delay: 90ms; } .flip:nth-child(3) .flip-v { animation-delay: 180ms; }
+.flip-l { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .65; margin-top: 6px; }
+@keyframes flipin { from { transform: rotateX(-90deg); opacity: 0; } to { transform: rotateX(0); opacity: 1; } }
+.runway-fill { stroke-dasharray: 300; stroke-dashoffset: 300; animation: runway 1s cubic-bezier(.23,1,.32,1) 200ms forwards; }
+@keyframes runway { to { stroke-dashoffset: 0; } }
+.runway-dot { transform-box: fill-box; transform-origin: center; animation: hub 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .flip-v, .runway-fill, .runway-dot { animation: none !important; stroke-dashoffset: 0; } }

@@ -25,6 +25,7 @@ export interface Profile {
   goal_amount?: number | null;
   goal_date?: string | null;
   growth_rate?: number | null; // savings growth a year, e.g. 0.11
+  freedom_plan_date?: string | null;
 }
 
 export interface IncomeSource {

@@ -1,12 +1,11 @@
 "use client";
-import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { ArrowRight, CalendarClock, Inbox, Lock, Repeat, Scissors, ShieldCheck, Sparkles, Target } from "lucide-react";
 import { BUCKET_LABEL, BUCKETS, inr, monthOf, timeLabel } from "@/engine/budget";
 import type { Transaction } from "@/engine/types";
 import type { Kairos } from "@/lib/kairos";
 import { futureValue } from "@/engine/goal";
-import { DOSE_ASK, dailyDose, timeMeter, type Dose } from "@/lib/pulse";
+import { DOSE_ASK, dailyDose, freedomClock, timeMeter, type Dose } from "@/lib/pulse";
 import { useStore } from "@/lib/store";
 import { Money, Pills, soft } from "@/ui/kit";
 import { Donut } from "@/ui/charts";
@@ -18,20 +17,15 @@ export const askKairos = (q: string) => window.dispatchEvent(new CustomEvent("ka
 /* ---------- the time meter: one needle that decides how the month is going ---------- */
 export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
   const m = timeMeter(k);
-  const reduce = useReducedMotion();
-  const R = Math.max(5, Math.ceil(Math.abs(m.days) / 5) * 5); // scale grows with the month, never pins
-  const rot = -Math.max(-1, Math.min(1, m.days / R)) * 78; // left = time won
   const col = m.tone === "win" ? WIN : m.tone === "loss" ? LOSS : EVEN;
   const P = m.panels;
-  const cx = 160, cy = 152, r = 118;
-  const pt = (deg: number, rr = r) => [cx + rr * Math.cos((deg * Math.PI) / 180), cy - rr * Math.sin((deg * Math.PI) / 180)];
-  const ticks = Array.from({ length: 13 }, (_, i) => 180 - i * 15);
 
   return (
     <section className="card meter-card p-4 md:p-5 rise" style={{ ["--m" as string]: col }}>
       <div className="flex items-center justify-between gap-2">
-        <div className="kicker">The time meter · {new Date(k.today).toLocaleDateString("en-IN", { month: "long" })}</div>
-        <span className="pill" style={{ background: `color-mix(in oklab, ${col} 16%, transparent)`, color: col }}>{m.tone === "win" ? "Saving time" : m.tone === "loss" ? "Losing time" : "On plan"}</span>
+        <div className="kicker">Freedom clock · {new Date(k.today).toLocaleDateString("en-IN", { month: "long" })}</div>
+        {(() => { const fc = freedomClock(k, m.days); if (!fc?.now || !fc.planned) return null; const c = fc.shiftDays > 0 ? LOSS : fc.shiftDays < 0 ? WIN : EVEN;
+          return <span className="pill" style={{ background: `color-mix(in oklab, ${c} 16%, transparent)`, color: c }}>{fc.shiftDays > 0 ? "Behind plan" : fc.shiftDays < 0 ? "Ahead of plan" : "On plan"}</span>; })()}
       </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_minmax(300px,360px)_1fr] items-center mt-2">
         <Panel title="Saved and earned" color={WIN} rows={[
@@ -39,37 +33,7 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
           { label: "Income received", v: P.incomeIn, sub: `of ${inr(P.incomeExp)} expected this month`, pct: P.incomeExp ? P.incomeIn / P.incomeExp : null },
           { label: "Saved in all", v: P.banked, sub: `${timeLabel(k.banked.days.value)} banked · grows to ${inr(Math.round(futureValue(P.banked, 0, 60, k.growth)))} in 5 years at ${Math.round(k.growth * 1000) / 10}%`, pct: null },
         ]} onClick={() => onGo("plan")} />
-        <div className="order-first lg:order-none">
-          <svg viewBox="0 0 320 186" className="w-full max-w-[360px] mx-auto block" role="img" aria-label={m.line}>
-            <defs>
-              <linearGradient id="mArc" x1="0" x2="1" y1="0" y2="0">
-                <stop offset="0" stopColor={WIN} /><stop offset=".5" stopColor={EVEN} /><stop offset="1" stopColor={LOSS} />
-              </linearGradient>
-              <radialGradient id="mGlow"><stop offset="0" stopColor={col} stopOpacity=".35" /><stop offset="1" stopColor={col} stopOpacity="0" /></radialGradient>
-            </defs>
-            <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill="none" stroke="color-mix(in oklab, var(--ink) 8%, transparent)" strokeWidth="22" strokeLinecap="round" />
-            <path className="meter-arc" d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill="none" stroke="url(#mArc)" strokeWidth="14" strokeLinecap="round" pathLength={1} />
-            {ticks.map((a, i) => { const [x1, y1] = pt(a, r - 20), [x2, y2] = pt(a, r - (i % 3 ? 25 : 30)); return <line key={a} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--muted)" strokeOpacity=".5" strokeWidth={i % 3 ? 1 : 1.6} />; })}
-            <text x={cx - r} y={cy + 24} textAnchor="middle" className="meter-lbl" fill={WIN}>+{R}d</text>
-            <text x={cx} y={cy - r + 44} textAnchor="middle" className="meter-lbl" fill="var(--muted)">plan</text>
-            <text x={cx + r} y={cy + 24} textAnchor="middle" className="meter-lbl" fill={LOSS}>−{R}d</text>
-            <circle cx={cx} cy={cy} r="60" fill="url(#mGlow)" className="meter-glow" />
-            <motion.g initial={{ rotate: reduce ? rot : 60 }} animate={{ rotate: rot }} transition={{ type: "spring", stiffness: 60, damping: 9, mass: 1.1 }} style={{ originX: `${cx}px`, originY: `${cy}px`, transformBox: "view-box" }}>
-              <g className={reduce ? "" : "meter-breathe"} style={{ transformOrigin: `${cx}px ${cy}px`, transformBox: "view-box" }}>
-                <path d={`M ${cx - 5} ${cy} L ${cx} ${cy - r + 16} L ${cx + 5} ${cy} Z`} fill="var(--ink)" />
-                <circle cx={cx} cy={cy - r + 16} r="3.5" fill={col} />
-              </g>
-            </motion.g>
-            <circle cx={cx} cy={cy} r="13" fill="var(--ink)" />
-            <circle cx={cx} cy={cy} r="5" fill={col} className={reduce ? "" : "meter-hub"} />
-          </svg>
-          <div className="text-center -mt-1">
-            <div className="text-[30px] md:text-[34px] font-extrabold tracking-tight leading-none" style={{ color: col }}>
-              {Math.abs(m.days) < 0.5 ? "On plan" : `${m.days > 0 ? "+" : "−"}${timeLabel(Math.abs(m.days))}`}
-            </div>
-            <div className="text-[13px] text-ink2 mt-1.5 max-w-[320px] mx-auto">{m.line}</div>
-          </div>
-        </div>
+        <div className="order-first lg:order-none"><FreedomClockView k={k} meterDays={m.days} onGo={onGo} /></div>
         <Panel title="Spent" color={LOSS} rows={[
           { label: "Daily living", v: P.living, sub: P.livingTarget ? `${P.living > P.livingShare ? inr(P.living - P.livingShare) + " over" : inr(P.livingShare - P.living) + " under"} today's even share · ${timeLabel(k.days(P.living))} of work` : "", pct: P.livingTarget ? P.living / P.livingTarget : null, bad: P.living > P.livingShare },
           { label: "Bills and EMIs paid", v: P.fixedPaid, sub: `of ${inr(P.fixedTarget)} fixed this month`, pct: P.fixedTarget ? P.fixedPaid / P.fixedTarget : null },
@@ -85,6 +49,54 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         </div>
       </div>
     </section>
+  );
+}
+
+/* the freedom clock: flip-board date of the day work becomes optional, and the runway from today to it */
+function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number; onGo: (r: Route) => void }) {
+  const fc = freedomClock(k, meterDays);
+  if (!fc) return (
+    <div className="text-center py-6">
+      <div className="text-[15px] font-extrabold">Set your freedom number</div>
+      <p className="text-[12.5px] text-muted mt-1">Kairos then counts down to the day work becomes optional.</p>
+      <button className="btn btn-primary h-10 mt-3" onClick={() => onGo("configure")}>Set it</button>
+    </div>
+  );
+  const d = fc.now;
+  if (!d) return <div className="text-center py-6 text-[13px] text-muted">Nothing is being saved yet, so there is no freedom day to count down to.</div>;
+  const two = (n: number) => String(n).padStart(2, "0");
+  const later = fc.shiftDays > 0, sooner = fc.shiftDays < 0;
+  const span = (x: string) => x;
+  // runway: today → the later of plan and now; plan tick and "now" marker on one time axis
+  const t0 = new Date(k.today + "T00:00:00").getTime();
+  const start = fc.start ? Math.min(new Date(fc.start + "T00:00:00").getTime(), t0) : t0;
+  const end = Math.max(d.getTime(), fc.planned?.getTime() ?? 0);
+  const pos = (t: number) => 6 + ((t - start) / Math.max(1, end - start)) * 88;
+  const shift = Math.abs(fc.shiftDays);
+  const shiftLabel = shift >= 365 ? `${Math.round(shift / 36.5) / 10} yrs` : shift >= 60 ? `${Math.round(shift / 30.4)} months` : `${shift} days`;
+  return (
+    <div className="text-center">
+      <div className="flex justify-center gap-2 mt-1" aria-label={`Freedom day ${d.toDateString()}`}>
+        {[[two(d.getDate()), "day"], [two(d.getMonth() + 1), "month"], [String(d.getFullYear()), "year"]].map(([v, l]) => (
+          <div key={l} className="flip" style={{ minWidth: l === "year" ? 92 : 64 }}>
+            <div key={v} className="flip-v num">{span(v)}</div>
+            <div className="flip-l">{l}</div>
+          </div>
+        ))}
+      </div>
+      <svg viewBox="0 0 300 56" className="w-full max-w-[340px] mx-auto mt-4 block" aria-hidden>
+        <line x1="12" y1="26" x2="288" y2="26" stroke="color-mix(in oklab, var(--ink) 12%, transparent)" strokeWidth="7" strokeLinecap="round" />
+        <line x1="12" y1="26" x2={12 + 276 * Math.max(0.02, fc.progress)} y2="26" stroke={WIN} strokeWidth="7" strokeLinecap="round" className="runway-fill" />
+        {fc.planned && <g><line x1={pos(fc.planned.getTime()) * 3} y1="12" x2={pos(fc.planned.getTime()) * 3} y2="40" stroke="var(--muted)" strokeWidth="2" /><text x={pos(fc.planned.getTime()) * 3} y="9" textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--muted)">plan</text></g>}
+        <circle cx={pos(d.getTime()) * 3} cy="26" r="8" fill={later ? LOSS : sooner ? WIN : EVEN} className="runway-dot" />
+        <text x="12" y="52" fontSize="10" fontWeight="700" fill="var(--muted)">today · {Math.round(fc.progress * 100)}%</text>
+        <text x="288" y="52" textAnchor="end" fontSize="10" fontWeight="700" fill="var(--muted)">freedom</text>
+      </svg>
+      <div className="mt-2 flex justify-center">
+        {shift < 1 ? <span className="pill" style={{ background: "color-mix(in oklab, #D9A23A 16%, transparent)", color: "#9A6A12" }}>Right on plan</span>
+          : <span className="pill" style={{ background: `color-mix(in oklab, ${later ? LOSS : WIN} 14%, transparent)`, color: later ? LOSS : WIN }}>{later ? "▲" : "▼"} {shiftLabel} {later ? "later" : "sooner"} than plan</span>}
+      </div>
+    </div>
   );
 }
 

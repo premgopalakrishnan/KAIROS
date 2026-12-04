@@ -24,7 +24,7 @@ export async function resetKairos(sb: SupabaseClient) {
     if (error) throw new Error(`clear ${t}: ${error.message}`);
   }
   await sb.from("mailbox_connections").update({ last_scan_at: null }).eq("user_id", h.id);
-  const { error } = await sb.from("households").update({ name: "Kairos", onboarded: false, banked_start: 0, tracking_since: null, budget_month: null, wish_monthly: 0 }).eq("id", h.id);
+  const { error } = await sb.from("households").update({ name: "Kairos", onboarded: false, banked_start: 0, tracking_since: null, budget_month: null, wish_monthly: 0, goal_name: null, goal_amount: null, goal_date: null, goal_set_at: null, freedom_plan_date: null, growth_rate: 0.11 }).eq("id", h.id);
   if (error) throw new Error(error.message);
 }
 
