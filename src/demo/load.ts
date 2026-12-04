@@ -1,6 +1,7 @@
 /* Loads (or reloads) the demo persona into the signed-in user's own rows. Runs under RLS — no server secret. */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPersona2 } from "./persona2";
+import { demoNudges } from "./nudges";
 
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
@@ -50,6 +51,9 @@ export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void)
     income_source_id: t.stream ? streamId[t.stream] : null,
     channel: t.channel, online: t.online, source: t.source, source_ref: `demo-${i}`, confidence: t.confidence, needs_sort: t.needs_sort, is_demo: true,
   })));
+  const lineCats = cats.map((c) => ({ ...c, monthly_target: Number(c.monthly_target) }));
+  const txnsForEngine = p.txns.map((t, i) => ({ id: String(i), txn_date: t.txn_date, amount: t.amount, direction: t.direction, category_id: t.line ? lineId[t.line] : null }));
+  await chunked(sb, "nudges", demoNudges(today(), lineCats, txnsForEngine, 120000).map((n) => ({ ...n, user_id: uid })));
   const { error } = await sb.from("profiles").update(p.profile).eq("id", uid);
   if (error) throw new Error("profile: " + error.message);
   return { transactions: p.txns.length };

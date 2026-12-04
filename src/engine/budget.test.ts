@@ -64,3 +64,20 @@ describe("income and time banked", () => {
     expect(inr(-5000)).toBe("−₹5,000");
   });
 });
+
+import { billsDue, eveningSnapshot } from "./budget";
+describe("notifications", () => {
+  const cats = [cat("groc", "living", 14000), cat("shop", "living", 8000), cat("car", "fixed", 14500, { due_day: 10 })];
+  const txns = [
+    { id: "1", txn_date: "2026-12-06", amount: 1840, direction: "debit" as const, category_id: "groc" },
+    { id: "2", txn_date: "2026-12-02", amount: 13000, direction: "debit" as const, category_id: "shop" },
+  ];
+  it("writes the 10 PM snapshot", () => {
+    const s = eveningSnapshot(cats, txns, "2026-12-06");
+    expect(s.body).toBe("Today you spent ₹1,840. Month to date: ₹14,840 of ₹22,000 (67%), day 6 of 31. shop is over; everything else is on track.");
+  });
+  it("finds bills due within 3 days", () => {
+    expect(billsDue(cats, txns, "2026-12-07").map((b) => b.cat.id)).toEqual(["car"]);
+    expect(billsDue(cats, txns, "2026-12-04")).toEqual([]);
+  });
+});

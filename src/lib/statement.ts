@@ -6,7 +6,9 @@
  * rows that match an item waiting in Sort clear it ("cleared by statement"), the rest are added.
  */
 import { daysBetween } from "@/engine/engine";
-import type { Transaction } from "@/engine/types";
+import type { Category, IncomeSource, Transaction } from "@/engine/types";
+import { parseLine } from "./parse";
+import { lineFor } from "./lines";
 import type { Merchant } from "./store";
 import { callFn, sb } from "./sb";
 
@@ -80,7 +82,16 @@ export async function readFile(file: File): Promise<Row[]> {
   return rowsFromTable(XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true }));
 }
 
-export async function importRows(rows: Row[], existing: Transaction[], merchants: Merchant[], categories: { id: string; name: string }[], filename: string) {
+export async function importRows(rows: Row[], existing: Transaction[], merchants: Merchant[], categories: Category[], filename: string, streams: IncomeSource[] = []) {
+  const lines = categories.filter((c) => c.user_id && ["fixed", "savings", "planned", "living"].includes(c.bucket));
+  const sysId = (n: string) => categories.find((c) => !c.user_id && c.name === n)?.id ?? null;
+  const streamFor = (desc: string, amount: number) => {
+    const d = desc.toLowerCase();
+    const hit = streams.find((s) => (s.match_hint && d.includes(s.match_hint.toLowerCase())) || (s.kind === "salary" && /salary|\bsal\b|payroll/.test(d)) || (s.kind === "rent" && /\brent\b/.test(d)));
+    if (hit) return hit;
+    const near = streams.filter((s) => s.amount_monthly > 0 && Math.abs(amount - s.amount_monthly) / s.amount_monthly <= 0.1);
+    return near.length === 1 ? near[0] : null;
+  };
   const used = new Set<string>();
   let matched = 0, cleared = 0;
   const toAdd: Row[] = [];
@@ -97,11 +108,13 @@ export async function importRows(rows: Row[], existing: Transaction[], merchants
   const low = (s: string) => s.toLowerCase();
   const inserts = toAdd.map((r) => {
     const m = merchants.find((mm) => low(r.description).includes(low(mm.clean_name)) || mm.aliases.some((a) => a && low(r.description).includes(low(a))));
-    const salary = r.direction === "credit" && /salary|sal\b/i.test(r.description);
-    const cat = m?.default_category_id ?? (salary ? categories.find((c) => c.name === "Salary")?.id : null) ?? null;
+    const stream = r.direction === "credit" ? streamFor(r.description, r.amount) : null;
+    const guess = r.direction === "debit" ? lineFor(parseLine(r.description, r.date).category, lines)?.id ?? null : null;
+    const cat = stream ? sysId(stream.kind === "salary" ? "Salary" : "Other income") : m?.default_category_id ?? guess;
     return {
       txn_date: r.date, amount: r.amount, direction: r.direction, merchant_raw: r.description.slice(0, 140), merchant_id: m?.id ?? null,
       category_id: cat, channel: /upi/i.test(r.description) ? "upi" : /nach|ecs/i.test(r.description) ? "nach" : /atm/i.test(r.description) ? "atm" : "netbanking",
+      income_source_id: stream?.id ?? null,
       source: "statement", statement_id: st?.id, needs_sort: !cat, confidence: cat ? 0.85 : 0.4,
       source_ref: `st:${r.date}:${r.amount}:${r.description.slice(0, 40)}`,
     };

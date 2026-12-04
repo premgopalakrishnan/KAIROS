@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Ctx, type Data } from "@/lib/store";
 import { buildPersona2 } from "@/demo/persona2";
+import { demoNudges } from "@/demo/nudges";
 import Shell from "@/screens/Shell";
 import type { Category, Transaction } from "@/engine/types";
 
@@ -25,6 +26,7 @@ function fake(): Data {
     incomes: p.streams.map((s, i) => ({ id: "s-" + s.key, kind: s.kind, label: s.label, amount_monthly: s.amount_monthly, payday: s.payday, varies: false, sort: i })),
     goals: [], commitments: [], kitties: [], plans: [], merchants: [],
     categories: [...sys, ...lines], transactions: txns,
+    nudges: demoNudges(today, lines, txns, 120000).map((n, i) => ({ id: "n" + i, ...n })),
     mailboxes: [{ id: "m", provider: "gmail", email: "kairos.outskill@gmail.com", status: "active", scan_window_months: 6, last_scan_at: new Date().toISOString() }], scans: [],
   } as unknown as Data;
 }

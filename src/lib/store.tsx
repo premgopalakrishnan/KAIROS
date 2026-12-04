@@ -5,6 +5,7 @@ import type { Category, Commitment, Goal, IncomeSource, Kitty, Plan, Profile, Tr
 
 export interface Merchant { id: string; clean_name: string; aliases: string[]; default_category_id: string | null; online: boolean }
 export interface Mailbox { id: string; provider: "gmail" | "outlook"; email: string; status: string; scan_window_months: number; last_scan_at: string | null }
+export interface Nudge { id: string; kind: string; body: string; data: Record<string, unknown>; created_at: string; read_at: string | null }
 export interface Scan { id: string; mailbox_id: string | null; trigger: string; status: string; started_at: string; finished_at: string | null; found: number; added: number; skipped: number; error: string | null }
 
 export interface Data {
@@ -20,6 +21,7 @@ export interface Data {
   transactions: Transaction[];
   mailboxes: Mailbox[];
   scans: Scan[];
+  nudges: Nudge[];
 }
 
 interface Store {
@@ -57,6 +59,7 @@ async function fetchAll(uid: string, email: string, only?: (keyof Data)[]): Prom
     transactions: want("transactions") ? c.from("transactions").select("*").gte("txn_date", since).order("txn_date", { ascending: false }).limit(5000) : null,
     mailboxes: want("mailboxes") ? c.from("mailbox_connections").select("id,provider,email,status,scan_window_months,last_scan_at").order("created_at") : null,
     scans: want("scans") ? c.from("scans").select("*").order("started_at", { ascending: false }).limit(20) : null,
+    nudges: want("nudges") ? c.from("nudges").select("id,kind,body,data,created_at,read_at").order("created_at", { ascending: false }).limit(60) : null,
   };
   const keys = Object.keys(q) as (keyof typeof q)[];
   const res = await Promise.all(keys.map((k) => q[k]));

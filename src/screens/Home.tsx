@@ -13,7 +13,7 @@ import type { Route } from "./Shell";
 
 export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast: (m: string) => void }) {
   const k = useKairos()!;
-  const { data, refresh, eye } = useStore();
+  const { data, refresh, eye, patch } = useStore();
   const [explain, setExplain] = useState<null | "banked" | "safe">(null);
   const [cover, setCover] = useState<string | null>(null);
   const day = dayOfMonth(k.today), dim = daysInMonth(k.today);
@@ -24,6 +24,15 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
     await sb().from("profiles").update({ budget_month: k.today.slice(0, 7) + "-01" }).eq("id", data!.profile.id);
     toast("Same split as last month. Kairos will track this month against it.");
     refresh(["profile"]);
+  };
+
+  // the answer to "your rent hasn't arrived" is kept, so Kairos doesn't ask again this month
+  const ack = async (a: Alert, answer: string) => {
+    if (answer === "Amount changed") { onGo("settings"); toast("Update the expected amount here."); return; }
+    const row = { kind: "income_ack", body: answer, data: { stream_id: a.streamId, answer }, read_at: new Date().toISOString() };
+    patch((d) => ({ ...d, nudges: [{ id: "tmp-" + Date.now(), created_at: new Date().toISOString(), ...row }, ...d.nudges] }));
+    await sb().from("nudges").insert(row);
+    toast(answer === "Coming late" ? "Noted. Kairos will keep the month's plan as it is." : "Noted. This month's income is lower; Kairos won't ask again.");
   };
 
   return (
@@ -73,7 +82,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
         <section className="space-y-2">
           <div className="kicker flex items-center gap-1.5 px-1"><Bell size={13} /> Needs you</div>
           <div className="grid gap-2 md:grid-cols-2 stagger">
-            {k.alerts.slice(0, 4).map((a) => <AlertCard key={a.id} a={a} onKeep={keepSplit} onGo={onGo} onCover={(id) => setCover(id)} toast={toast} />)}
+            {k.alerts.slice(0, 4).map((a) => <AlertCard key={a.id} a={a} onKeep={keepSplit} onGo={onGo} onCover={(id) => setCover(id)} onAck={ack} />)}
           </div>
         </section>
       )}
@@ -147,7 +156,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
   );
 }
 
-function AlertCard({ a, onKeep, onGo, onCover, toast }: { a: Alert; onKeep: () => void; onGo: (r: Route) => void; onCover: (id: string) => void; toast: (m: string) => void }) {
+function AlertCard({ a, onKeep, onGo, onCover, onAck }: { a: Alert; onKeep: () => void; onGo: (r: Route) => void; onCover: (id: string) => void; onAck: (a: Alert, answer: string) => void }) {
   const tone = a.tone === "bad" ? "tint-bad" : a.tone === "warn" ? "tint-warn" : "";
   return (
     <div className={`tile ${tone}`}>
@@ -157,7 +166,8 @@ function AlertCard({ a, onKeep, onGo, onCover, toast }: { a: Alert; onKeep: () =
         {a.kind === "new_month" && <><button className="chip" data-on="true" onClick={onKeep}>Same split</button><button className="chip" onClick={() => onGo("settings")}>Change it</button></>}
         {a.kind === "over" && <><button className="chip" data-on="true" onClick={() => onCover(a.lineId!)}>Cover it</button><button className="chip" onClick={() => onGo("budget")}>See budget</button></>}
         {a.kind === "near" && <button className="chip" onClick={() => onGo("budget")}>See category</button>}
-        {a.kind === "late_income" && ["Coming late", "Not this month", "Amount changed"].map((x) => <button key={x} className="chip" onClick={() => toast(`Noted: ${x.toLowerCase()}.`)}>{x}</button>)}
+        {a.kind === "late_income" && ["Coming late", "Not this month", "Amount changed"].map((x) => <button key={x} className="chip" onClick={() => onAck(a, x)}>{x}</button>)}
+        {a.kind === "bill_due" && <button className="chip" onClick={() => onGo("budget")}>See budget</button>}
         {(a.kind === "unknown_credit" || a.kind === "clarify") && <button className="chip" data-on="true" onClick={() => onGo("clarify")}>Clarify</button>}
       </div>
     </div>

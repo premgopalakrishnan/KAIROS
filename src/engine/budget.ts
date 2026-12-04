@@ -274,3 +274,23 @@ export function reallocate(cats: BudgetCategory[], fromId: string, toId: string,
     : c.id === toId ? { ...c, monthly_target: c.monthly_target + amount }
     : c);
 }
+
+/* ---------- notifications ---------- */
+/** The 10 PM snapshot, same words as the nightly job in the database. */
+export function eveningSnapshot(cats: BudgetCategory[], txns: Txn[], day: string) {
+  const s = monthStatus(cats, txns.filter((t) => t.txn_date <= day), day);
+  const ids = new Set(cats.filter((c) => c.bucket === "living" || c.bucket === "planned").map((c) => c.id));
+  const spentToday = txns.filter((t) => t.direction === "debit" && t.txn_date === day && t.category_id && ids.has(t.category_id)).reduce((a, t) => a + t.amount, 0);
+  const l = s.buckets.living;
+  const overs = s.lines.filter((x) => x.bucket === "living" && x.target > 0 && x.spent > x.target).map((x) => x.cat.name);
+  const body = `Today you spent ${inr(spentToday)}. Month to date: ${inr(l.spent)} of ${inr(l.target)}${l.target ? ` (${Math.round((l.spent * 100) / l.target)}%)` : ""}, day ${dayOfMonth(day)} of ${daysInMonth(day)}. ` +
+    (overs.length ? `${overs.join(", ")} ${overs.length > 1 ? "are" : "is"} over; everything else is on track.` : "Everything is on track.");
+  return { body, spentToday, spent: l.spent, target: l.target };
+}
+
+/** Fixed or savings lines due in the next `within` days and not yet paid this month. */
+export function billsDue(cats: BudgetCategory[], txns: Txn[], today: string, within = 3) {
+  const s = monthStatus(cats, txns, today);
+  const d = dayOfMonth(today);
+  return s.lines.filter((l) => (l.bucket === "fixed" || l.bucket === "savings") && l.cat.due_day && l.cat.due_day >= d && l.cat.due_day - d <= within && l.spent < l.target * 0.99);
+}

@@ -40,7 +40,7 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
     setBusy("statement");
     try {
       const rows = await readFile(f);
-      const r = await importRows(rows, data!.transactions, data!.merchants, data!.categories, f.name);
+      const r = await importRows(rows, data!.transactions, data!.merchants, data!.categories, f.name, data!.incomes);
       toast(`${r.found} rows read · ${r.added} added · ${r.matched} already there${r.cleared ? ` · ${r.cleared} cleared from Clarify` : ""}`);
       refresh(["transactions"]);
     } catch (e) { toast((e as Error).message); }

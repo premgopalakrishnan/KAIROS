@@ -6,7 +6,7 @@ import { accessToken, listMoneyMails, type Mail } from "../_shared/mail.ts";
 
 const CATS = ["Salary", "Other income", "Rent", "EMI", "Insurance", "Bills & Utilities", "Groceries", "Transport", "Fuel", "Health", "Household", "Education", "Food & Dining", "Shopping", "Entertainment", "Subscriptions", "Travel", "Personal care", "Gifts", "Savings & SIP", "Transfers"];
 
-const TOOL = {
+const tool = (cats: string[]) => ({
   name: "transactions",
   description: "One entry per mail that records a completed money movement.",
   input_schema: {
@@ -18,16 +18,16 @@ const TOOL = {
       amount: { type: "number" }, date: { type: "string", description: "transaction date YYYY-MM-DD as written in the alert (Indian alerts are day first). For forwarded mails use the original alert's date." },
       direction: { type: "string", enum: ["debit", "credit"] },
       channel: { type: "string", enum: ["upi", "card", "netbanking", "nach", "atm", "other"] },
-      category: { type: "string", enum: CATS },
+      category: { type: "string", enum: cats, description: "the best matching budget category for a debit; for a credit use Income, Refund or Own transfer" },
       confidence: { type: "number", description: "0-1, how sure the category is" },
     }, required: ["i", "is_transaction"] } } },
     required: ["items"],
   },
-};
+});
 
 type Item = { i: number; is_transaction: boolean; merchant?: string; amount?: number; date?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
 
-async function parse(mails: Mail[]): Promise<Item[]> {
+async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
   const out: Item[] = [];
   for (let s = 0; s < mails.length; s += 12) {
     const batch = mails.slice(s, s + 12);
@@ -35,7 +35,7 @@ async function parse(mails: Mail[]): Promise<Item[]> {
     const r = await claudeTool<{ items: Item[] }>({
       model: MODEL_FAST, max_tokens: 1800,
       system: "You read Indian bank, card and UPI alert emails and pull out the transaction. Be literal. Never guess an amount. Mask nothing; return only the fields asked.",
-      messages: [{ role: "user", content: text }], tool: TOOL,
+      messages: [{ role: "user", content: text }], tool: tool(cats),
     });
     out.push(...(r.items ?? []));
   }
@@ -61,13 +61,32 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
     const { data: seen } = refs.length ? await db.from("transactions").select("source_ref").eq("user_id", mb.user_id).in("source_ref", refs) : { data: [] };
     const seenSet = new Set((seen ?? []).map((s: { source_ref: string }) => s.source_ref));
     const fresh = mails.filter((m) => !seenSet.has(m.id));
-    const items = fresh.length ? await parse(fresh) : [];
-
-    const [{ data: cats }, { data: merchants }] = await Promise.all([
-      db.from("categories").select("id,name").or(`user_id.is.null,user_id.eq.${mb.user_id}`),
+    const [{ data: cats }, { data: merchants }, { data: streams }] = await Promise.all([
+      db.from("categories").select("id,name,bucket,user_id,monthly_target").or(`user_id.is.null,user_id.eq.${mb.user_id}`),
       db.from("merchants").select("id,clean_name,aliases,default_category_id").eq("user_id", mb.user_id),
+      db.from("income_sources").select("id,kind,label,amount_monthly,match_hint").eq("user_id", mb.user_id),
     ]);
-    const catId = (n?: string) => cats?.find((c: { name: string }) => c.name === n)?.id ?? null;
+    type Cat = { id: string; name: string; bucket: string; user_id: string | null; monthly_target: number };
+    const lines = ((cats ?? []) as Cat[]).filter((c) => c.user_id && ["fixed", "savings", "planned", "living"].includes(c.bucket));
+    // the user's own budget categories are what the model picks from; old system names only when there is no budget yet
+    const names = lines.length ? [...lines.map((c) => c.name), "Income", "Refund", "Own transfer"] : CATS;
+    const items = fresh.length ? await parse(fresh, names) : [];
+    const sys = (n: string) => (cats as Cat[] | null)?.find((c) => !c.user_id && c.name === n)?.id ?? null;
+    const catId = (n?: string) => {
+      if (!n) return null;
+      if (n === "Own transfer") return sys("Transfers");
+      if (n === "Income" || n === "Refund") return null;
+      return lines.find((c) => c.name === n)?.id ?? (cats as Cat[] | null)?.find((c) => c.name === n)?.id ?? null;
+    };
+    type Stream = { id: string; kind: string; label: string | null; amount_monthly: number; match_hint: string | null };
+    const matchStream = (name: string, subject: string, amount: number): Stream | null => {
+      const hay = `${name} ${subject}`.toLowerCase();
+      const list = (streams ?? []) as Stream[];
+      const byHint = list.find((s) => (s.match_hint && hay.includes(s.match_hint.toLowerCase())) || (s.kind === "salary" && /salary|payroll/.test(hay)) || (s.kind === "rent" && /\brent\b/.test(hay)));
+      if (byHint) return byHint;
+      const near = list.filter((s) => s.amount_monthly > 0 && Math.abs(amount - s.amount_monthly) / s.amount_monthly <= 0.1);
+      return near.length === 1 ? near[0] : null;
+    };
     const rows = [];
     for (const it of items) {
       const m = fresh[it.i];
@@ -75,21 +94,32 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       const name = (it.merchant ?? "").trim();
       // remembered merchants decide the category (the user's answer beats the model's guess)
       const known = merchants?.find((x: { clean_name: string; aliases: string[] }) => x.clean_name.toLowerCase() === name.toLowerCase() || (x.aliases ?? []).some((a) => a && name.toLowerCase().includes(a.toLowerCase())));
-      const category = known?.default_category_id ?? catId(it.category);
-      const conf = known ? 0.98 : it.confidence ?? 0.5;
+      const stream = it.direction === "credit" && it.category !== "Own transfer" && it.category !== "Refund" ? matchStream(name, m.subject, it.amount) : null;
+      const category = stream ? sys(stream.kind === "salary" ? "Salary" : "Other income") : known?.default_category_id ?? catId(it.category);
+      const conf = stream ? 0.95 : known ? 0.98 : it.confidence ?? 0.5;
       const date = /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") && it.date! <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? it.date : m.date.slice(0, 10);
       rows.push({
         user_id: mb.user_id, txn_date: date, amount: Math.round(it.amount * 100) / 100, direction: it.direction,
-        merchant_raw: name || m.subject.slice(0, 120), merchant_id: known?.id ?? null, category_id: category,
+        merchant_raw: name || m.subject.slice(0, 120), merchant_id: known?.id ?? null, category_id: category, income_source_id: stream?.id ?? null,
         channel: it.channel ?? "other", online: it.channel !== "atm", source: "mail", source_ref: m.id, mailbox_id: mb.id,
-        confidence: Math.max(0, Math.min(1, conf)), needs_sort: !category || conf < 0.7,
+        confidence: Math.max(0, Math.min(1, conf)), needs_sort: it.direction === "credit" ? !stream && it.category !== "Own transfer" : !category || conf < 0.7,
       });
     }
     let added = 0;
     if (rows.length) {
-      const { data: ins, error } = await db.from("transactions").upsert(rows, { onConflict: "user_id,source_ref", ignoreDuplicates: true }).select("id");
+      const { data: ins, error } = await db.from("transactions").upsert(rows, { onConflict: "user_id,source_ref", ignoreDuplicates: true }).select("id,income_source_id,amount,txn_date");
       if (error) throw new Error(error.message);
       added = ins?.length ?? 0;
+      // income that landed this month: a budget snapshot, asking to keep or change the split
+      const month = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+      const totals: Record<string, number> = { fixed: 0, savings: 0, planned: 0, living: 0 };
+      for (const c of lines) totals[c.bucket] += Number(c.monthly_target) || 0;
+      const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+      for (const t of (ins ?? []) as { income_source_id: string | null; amount: number; txn_date: string }[]) {
+        if (!t.income_source_id || !t.txn_date.startsWith(month)) continue;
+        const st = (streams as Stream[]).find((x) => x.id === t.income_source_id);
+        await db.from("nudges").insert({ user_id: mb.user_id, kind: "income_landed", body: `${st?.label ?? "Income"} of ${inr(t.amount)} arrived. This month's budget: Fixed ${inr(totals.fixed)} · Savings ${inr(totals.savings)} · Planned ${inr(totals.planned)} · Daily living ${inr(totals.living)}. Same split, or change it?`, data: { stream_id: t.income_source_id, amount: t.amount } });
+      }
     }
     await db.from("mailbox_connections").update({ last_scan_at: new Date().toISOString(), status: "active" }).eq("id", mb.id);
     await db.from("scans").update({ status: "done", finished_at: new Date().toISOString(), found: mails.length, added, skipped: mails.length - added }).eq("id", scan!.id);

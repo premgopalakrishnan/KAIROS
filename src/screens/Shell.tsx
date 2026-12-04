@@ -5,7 +5,7 @@ import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
 import { loadDemo } from "@/demo/load";
 import { callFn, sb } from "@/lib/sb";
-import { Mark, Sheet, soft, Toast, useFollow, useToast } from "@/ui/kit";
+import { Mark, soft, Toast, useFollow, useToast } from "@/ui/kit";
 import { Splash } from "./Root";
 import Home from "./Home";
 import Budget from "./Budget";
@@ -16,6 +16,7 @@ import QuickAdd from "./QuickAdd";
 import Chat from "./Chat";
 import Lock, { useIdleLock } from "./Lock";
 import Setup from "./Setup";
+import Notifications from "./Notifications";
 
 export type Route = "home" | "budget" | "clarify" | "ledger" | "settings";
 
@@ -70,7 +71,7 @@ export default function Shell() {
     { r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length },
     { r: "ledger", label: "Ledger", icon: <ReceiptText size={19} /> },
   ];
-  const alertsN = k.alerts.length;
+  const alertsN = k.alerts.length + k.unread.length;
 
   return (
     <div className="min-h-dvh md:flex">
@@ -116,18 +117,7 @@ export default function Shell() {
       <BottomNav items={nav} route={route} onGo={go} onAdd={() => setAdd(true)} />
 
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
-      <Sheet open={bell} onClose={() => setBell(false)} title="Notifications">
-        <div className="space-y-2 pb-3">
-          {k.alerts.length === 0 && <p className="text-[14px] text-muted py-4 text-center">Nothing needs you right now.</p>}
-          {k.alerts.map((a) => (
-            <button key={a.id} className={`tile w-full text-left ${a.tone === "bad" ? "tint-bad" : a.tone === "warn" ? "tint-warn" : ""}`}
-              onClick={() => go(a.kind === "unknown_credit" || a.kind === "clarify" ? "clarify" : a.kind === "late_income" || a.kind === "new_month" ? "home" : "budget")}>
-              <div className="font-extrabold text-[14px]">{a.title}</div>
-              <div className="text-[13px] text-ink2">{a.body}</div>
-            </button>
-          ))}
-        </div>
-      </Sheet>
+      <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
       <Chat />
       <Toast msg={toast.msg} />
       {lock.locked && <Lock onUnlock={lock.unlock} />}

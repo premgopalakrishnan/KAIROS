@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import {
-  bucketTotals, expectedIncome, extraDays, freeDailyEarning, incomeStatus, isBudgetBucket, monthOf, monthStatus,
+  billsDue, bucketTotals, expectedIncome, extraDays, freeDailyEarning, incomeStatus, isBudgetBucket, monthOf, monthStatus,
   safeToSpendToday, suggestCover, timeBanked, type BudgetCategory, type LineStatus,
 } from "@/engine/budget";
 import type { Category, Transaction } from "@/engine/types";
@@ -14,7 +14,7 @@ export function todayIST() {
 
 export interface Alert {
   id: string;
-  kind: "over" | "near" | "late_income" | "unknown_credit" | "clarify" | "new_month";
+  kind: "over" | "near" | "late_income" | "unknown_credit" | "clarify" | "new_month" | "bill_due";
   tone: "bad" | "warn" | "acc";
   title: string;
   body: string;
@@ -59,9 +59,24 @@ export function buildKairos(data: Data, today = todayIST()) {
   const incomeThisMonth = txns.filter((t) => t.direction === "credit" && monthOf(t.txn_date) === month && t.income_source_id).reduce((s, t) => s + t.amount, 0);
   const needsMonthConfirm = !data.profile.budget_month || monthOf(data.profile.budget_month) < month;
 
+  const nudges = data.nudges ?? [];
+  const thisMonthNudges = nudges.filter((n) => monthOf(n.created_at.slice(0, 10)) === month);
+  const acked = new Set(thisMonthNudges.filter((n) => n.kind === "income_ack").map((n) => String(n.data?.stream_id)));
+  const landed = thisMonthNudges.find((n) => n.kind === "income_landed");
+  const fmtK = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+  const snapshot = `Fixed ${fmtK(totals.fixed)} · Savings ${fmtK(totals.savings)} · Planned ${fmtK(totals.planned)} · Daily living ${fmtK(totals.living)}.`;
+
   const alerts: Alert[] = [];
-  if (needsMonthConfirm && lines.length) alerts.push({ id: "month", kind: "new_month", tone: "acc", title: "A new month has begun", body: "Same split as last month, or change it?" });
-  for (const s of inc.filter((x) => x.state === "late")) {
+  if (needsMonthConfirm && lines.length) {
+    const sal = inc.find((x) => x.state === "received");
+    alerts.push({ id: "month", kind: "new_month", tone: "acc",
+      title: landed ? landed.body.split(". ")[0] + "." : sal ? `${sal.stream.label ?? "Income"} of ${fmtK(sal.received)} arrived` : "A new month has begun",
+      body: `This month's budget: ${snapshot} Same split, or change it?` });
+  }
+  for (const b of billsDue(lines, txns, today)) {
+    alerts.push({ id: "bill-" + b.cat.id, kind: "bill_due", tone: "warn", lineId: b.cat.id, title: `Due on the ${ordinal(b.cat.due_day!)}: ${b.cat.name}`, body: `${fmtK(b.target - b.spent)} will go out. It's already set aside in ${b.bucket === "savings" ? "Savings" : "Fixed commitments"}.` });
+  }
+  for (const s of inc.filter((x) => x.state === "late" && !acked.has(x.stream.id))) {
     alerts.push({ id: "late-" + s.stream.id, kind: "late_income", tone: "warn", streamId: s.stream.id, title: `${s.stream.label ?? s.stream.kind} hasn't arrived`, body: `₹${s.stream.amount_monthly.toLocaleString("en-IN")} was expected by the ${ordinal(s.dueDay)}. Any update?` });
   }
   for (const t of clarify.filter((x) => x.direction === "credit")) {
@@ -78,8 +93,11 @@ export function buildKairos(data: Data, today = todayIST()) {
   const debitsToClarify = clarify.filter((x) => x.direction === "debit").length;
   if (debitsToClarify) alerts.push({ id: "clarify", kind: "clarify", tone: "acc", title: `${debitsToClarify} spend${debitsToClarify > 1 ? "s" : ""} to clarify`, body: "Tell Kairos what they were, once. It remembers the payee." });
 
+  const order: Alert["kind"][] = ["new_month", "over", "unknown_credit", "late_income", "bill_due", "near", "clarify"];
+  alerts.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  const unread = nudges.filter((n) => !n.read_at && n.kind !== "income_ack");
   return {
-    today, month, lines, system, streams, txns, catById,
+    today, month, lines, nudges: nudges.filter((n) => n.kind !== "income_ack"), unread, snapshot, system, streams, txns, catById,
     income, totals, fde, status, safe, inc, banked, clarify, alerts, needsMonthConfirm, incomeThisMonth,
     days, categoryName, bucketOf,
     cover: (l: LineStatus) => suggestCover(l, status.lines),
