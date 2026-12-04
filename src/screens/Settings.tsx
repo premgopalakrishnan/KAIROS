@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
-import { LogOut, Plus, Trash2 } from "lucide-react";
+import { KeyRound, LogOut, Plus, Trash2 } from "lucide-react";
 import { BUCKET_HINT, BUCKET_LABEL, BUCKETS, inr, monthlyShare, monthName, type BudgetBucket } from "@/engine/budget";
 import type { Category, IncomeSource } from "@/engine/types";
 import { useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { Money } from "@/ui/kit";
+import { Money, Sheet } from "@/ui/kit";
 import Me, { Toggle } from "./Me";
 import Users from "./Users";
 
@@ -36,10 +36,13 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
     <div className="space-y-4 max-w-[860px]">
       <header className="flex flex-wrap items-end justify-between gap-3 rise">
         <div>
-          <div className="kicker">Signed in as {p.name || data!.email} · {data!.email}{p.role === "admin" ? " · admin" : ""}</div>
+          <div className="kicker">Signed in as {p.name || data!.email} · {data!.email.replace(/@kairos\.app$/, "")}{p.role === "admin" ? " · admin" : ""}</div>
           <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Settings</h1>
         </div>
-        <button className="btn btn-ghost h-10" onClick={() => sb().auth.signOut()}><LogOut size={16} /> Sign out</button>
+        <div className="flex gap-2">
+          <ChangePassword toast={toast} />
+          <button className="btn btn-ghost h-10" onClick={() => sb().auth.signOut()}><LogOut size={16} /> Sign out</button>
+        </div>
       </header>
 
       <ProfileCard toast={toast} />
@@ -99,6 +102,34 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
       {p.role === "admin" && <AdminModules toast={toast} />}
       <Me toast={toast} />
     </div>
+  );
+}
+
+function ChangePassword({ toast }: { toast: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (pw.length < 8) return toast("At least 8 characters");
+    if (pw !== again) return toast("The two passwords don't match");
+    setBusy(true);
+    const { error } = await sb().auth.updateUser({ password: pw });
+    setBusy(false);
+    if (error) toast(error.message); else { toast("Password changed"); setOpen(false); setPw(""); setAgain(""); }
+  };
+  return (
+    <>
+      <button className="btn btn-ghost h-10" onClick={() => setOpen(true)}><KeyRound size={16} /> Password</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Change your password">
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <input className="input" type="password" autoComplete="new-password" placeholder="New password (8+ characters)" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <input className="input" type="password" autoComplete="new-password" placeholder="Type it again" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <button className="btn btn-primary w-full" disabled={busy || !pw || !again}>{busy ? "Saving…" : "Save new password"}</button>
+          <p className="text-[12px] text-muted">You stay signed in. Use the new password next time.</p>
+        </form>
+      </Sheet>
+    </>
   );
 }
 
