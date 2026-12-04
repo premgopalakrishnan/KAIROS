@@ -1,4 +1,5 @@
 "use client";
+import { useIsPhone } from "@/lib/phone";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Check, Gift, Plus, Sparkles, Trash2 } from "lucide-react";
@@ -17,22 +18,32 @@ const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
 const fmtDate = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const span = (days: number) => { const a = Math.abs(days); return a >= 365 ? `${(a / 365.25).toFixed(1)} yrs` : a >= 60 ? `${Math.round(a / 30.44)} months` : `${Math.round(a)} days`; };
 
-export default function Plan({ tab, toast, onGo }: { tab: "upcoming" | "next" | "whatif"; toast: (m: string) => void; onGo: (r: Route) => void }) {
+export default function Plan({ tab, toast, onGo }: { tab: "upcoming" | "next" | "whatif" | "wish" | "chat"; toast: (m: string) => void; onGo: (r: Route) => void }) {
   void onGo;
   return (
     <div className="space-y-4">
       {tab === "upcoming" && <MonthView />}
       {tab === "next" && <NextView />}
       {tab === "whatif" && <WhatIf toast={toast} />}
+      {/* phones: What if, Wish list and Talk to Kairos each get their own tab */}
+      {tab === "wish" && <WhatIf toast={toast} only="wish" />}
+      {tab === "chat" && <WhatIf toast={toast} only="chat" />}
     </div>
   );
 }
 
 /* ---------- what-if: the date agreed at setup, the date you're heading for, and the date your changes would give ---------- */
-function WhatIf({ toast }: { toast: (m: string) => void }) {
+// the sliders survive moving between the phone's What if and Talk to Kairos tabs, so Kairos can still see them
+const sliders = { save: 0, income: 0, trim: 0, buy: 0 };
+function WhatIf({ toast, only }: { toast: (m: string) => void; only?: "wish" | "chat" }) {
   const k = useKairos()!;
   const { data } = useStore();
-  const [save, setSave] = useState(0), [income, setIncome] = useState(0), [trim, setTrim] = useState(0), [buy, setBuy] = useState(0);
+  const phone = useIsPhone();
+  const [save, setSaveS] = useState(sliders.save), [income, setIncomeS] = useState(sliders.income), [trim, setTrimS] = useState(sliders.trim), [buy, setBuyS] = useState(sliders.buy);
+  const setSave = (v: number) => { sliders.save = v; setSaveS(v); }, setIncome = (v: number) => { sliders.income = v; setIncomeS(v); };
+  const setTrim = (v: number) => { sliders.trim = v; setTrimS(v); }, setBuy = (v: number) => { sliders.buy = v; setBuyS(v); };
+  // on a phone the plain What if tab shows only the board and sliders
+  const show = { whatif: !only, wish: only === "wish" || (!only && !phone), chat: only === "chat" || (!only && !phone) };
   const m = timeMeter(k);
   const fc = freedomClock(k, m.days);
   const g = k.goal?.input;
@@ -53,9 +64,9 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
   const top = (data?.wishes ?? []).filter((w) => !w.bought_at).sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999))[0];
 
   return (
-    <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1.35fr_1fr] items-start">
-      <div className="flex flex-col gap-4 min-w-0">
-        <section className="card p-4 md:p-5">
+    <div className={`grid gap-4 grid-cols-1 items-start ${show.chat && show.whatif ? "lg:grid-cols-[1.35fr_1fr]" : ""}`}>
+      {(show.whatif || show.wish) && <div className="flex flex-col gap-4 min-w-0">
+        {show.whatif && <section className="card p-4 md:p-5">
           <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">What if</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
           {!g ? <p className="text-[13px] text-muted mt-2">Set your freedom number in Configure and the three dates appear here.</p> : (
             <>
@@ -69,11 +80,11 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
             <Lever label="A one-off purchase today" value={buy} max={500000} step={5000} fmt={(v) => inr(v)} onChange={setBuy} />
           </div>
           {touched > 0 && <button className="chip mt-3" onClick={() => { setSave(0); setIncome(0); setTrim(0); setBuy(0); }}>Reset</button>}
-        </section>
-        {k.on("wishlist") && <WishList toast={toast} />}
-      </div>
-      {/* the chat keeps one fixed height and scrolls inside; it never grows with the wish list */}
-      <div className="relative h-[600px] lg:h-[min(780px,calc(100dvh-170px))] lg:sticky lg:top-[84px] min-h-0 min-w-0 order-first lg:order-none"><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>
+        </section>}
+        {show.wish && k.on("wishlist") && <WishList toast={toast} />}
+      </div>}
+      {/* the chat keeps one fixed height and scrolls inside; it never grows with the wish list. Phone: it fills the screen */}
+      {show.chat && <div className={`relative min-h-0 min-w-0 ${only === "chat" ? "h-[calc(100dvh-215px)] min-h-[420px]" : "h-[600px] lg:h-[min(780px,calc(100dvh-170px))] lg:sticky lg:top-[84px] order-first lg:order-none"}`}><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>}
     </div>
   );
 }

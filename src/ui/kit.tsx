@@ -61,6 +61,9 @@ export function Pills<T extends string>({ options, value, onChange, size = "md",
   useLayoutEffect(() => {
     const el = ref.current?.querySelector<HTMLButtonElement>(`[data-v="${CSS.escape(value)}"]`);
     if (el) setBox({ x: el.offsetLeft, w: el.offsetWidth });
+    // when the pills are wider than the screen, bring the chosen one into view
+    const c = ref.current;
+    if (el && c && c.scrollWidth > c.clientWidth) c.scrollTo({ left: el.offsetLeft - (c.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
   }, [value, options.length]);
   // re-measure when the bar resizes (stretched pills change width with the card)
   useEffect(() => {

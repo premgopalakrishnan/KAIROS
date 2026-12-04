@@ -618,3 +618,8 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
 .viz-table td:last-child { text-align: right; font-weight: 800; white-space: nowrap; padding-left: 12px; }
 .viz-table tr:last-child td { border-bottom: 0; }
 .viz-table tfoot td { border-top: 1.5px solid color-mix(in oklab, var(--ink) 22%, transparent); border-bottom: 0; padding-top: 8px; font-weight: 800; }
+
+/* phone top bar: Quick add as a small solid plum button beside the bell */
+.phone-add { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(180deg, #8B456F, #6B2D5C); box-shadow: 0 6px 14px -6px rgba(107,45,92,.7), inset 0 1px 0 rgba(255,255,255,.25); transition: transform .16s cubic-bezier(.23,1,.32,1); }
+.phone-add:active { transform: scale(.94); }

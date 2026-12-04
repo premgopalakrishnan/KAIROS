@@ -18,11 +18,12 @@ import { SpendView, TrendsPage, OnlinePage } from "./Spend";
 import Plan from "./Plan";
 import QuickAdd from "./QuickAdd";
 import Lock, { useLockGate } from "./Lock";
+import { useIsPhone } from "@/lib/phone";
 import Setup from "./Setup";
 import Notifications from "./Notifications";
 import { AccountMenu } from "./Account";
 
-export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" | "next" | "whatif" | "clarify" | "ledger" | "configure" | "settings";
+export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" | "next" | "whatif" | "wish" | "chat" | "clarify" | "ledger" | "configure" | "settings";
 
 /* the menu: seven places; three of them hold a small centred sub-menu */
 type Group = "home" | "budget" | "spend" | "plan" | "clarify" | "ledger" | "setup";
@@ -31,7 +32,11 @@ const SUBS: Partial<Record<Group, { r: Route; label: string }[]>> = {
   plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "Talk to Kairos" }],
   setup: [{ r: "configure", label: "Configure" }, { r: "settings", label: "Settings" }],
 };
-const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) ? "spend" : ["plan", "next", "whatif"].includes(r) ? "plan" : ["configure", "settings"].includes(r) ? "setup" : (r as Group));
+// phones: What if, Wish list and Talk to Kairos each get their own tab instead of sharing one screen
+const PLAN_PHONE: { r: Route; label: string }[] = [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "What if" }, { r: "wish", label: "Wish list" }, { r: "chat", label: "Talk to Kairos" }];
+// phone bottom bar: these five, the rest under ⋮ (Quick add lives in the top bar)
+const PHONE_NAV: Group[] = ["home", "budget", "spend", "plan", "clarify"];
+const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) ? "spend" : ["plan", "next", "whatif", "wish", "chat"].includes(r) ? "plan" : ["configure", "settings"].includes(r) ? "setup" : (r as Group));
 
 export default function Shell() {
   const { data, loading, error, refresh, eye, setEye } = useStore();
@@ -43,6 +48,7 @@ export default function Shell() {
   const [seeding, setSeeding] = useState<string | null>(null);
   const [mailErr, setMailErr] = useState<string | null>(null);
   const toast = useToast();
+  const phone = useIsPhone();
   const lock = useLockGate(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
 
   // service worker: lets the app install on a phone and receive notifications
@@ -67,7 +73,7 @@ export default function Shell() {
 
   const lastIn = useRef<Partial<Record<Group, Route>>>({});
   const go = (r: Route) => soft(() => { lastIn.current[groupOf(r)] = r; setRoute(r); setBell(false); window.scrollTo({ top: 0 }); });
-  useEffect(() => { const h = () => go("whatif"); window.addEventListener("kairos:ask", h); return () => window.removeEventListener("kairos:ask", h); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const h = () => go(window.matchMedia("(max-width: 767px)").matches ? "chat" : "whatif"); window.addEventListener("kairos:ask", h); return () => window.removeEventListener("kairos:ask", h); }); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error === "PENDING") return <Waiting />;
   if (error) return <Splash line={`Couldn't load: ${error}`} />;
@@ -93,12 +99,13 @@ export default function Shell() {
     { g: "ledger", r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
     { g: "setup", r: "configure", label: "Settings", icon: <Settings2 size={19} /> },
   ] as { g: Group; r: Route; label: string; icon: React.ReactNode; badge?: number; mod?: string }[]).filter((n) => !n.mod || k.on(n.mod));
-  const subs = (g: Group) => (SUBS[g] ?? []).filter((x) => (x.r !== "trends" || k.on("trends")) && (x.r !== "online" || k.on("online")));
+  const subs = (g: Group) => (g === "plan" && phone ? PLAN_PHONE : SUBS[g] ?? []).filter((x) => (x.r !== "trends" || k.on("trends")) && (x.r !== "online" || k.on("online")) && (x.r !== "wish" || k.on("wishlist")));
   const bellOn = k.on("notifications");
   const addOn = k.on("quick_add");
   const alertsN = k.alerts.length + k.unread.length;
   const allowed = (r: Route) => nav.some((n) => n.g === groupOf(r));
-  const view: Route = allowed(route) ? route : "home";
+  // the phone-only tabs open the shared What if screen on a wider screen
+  const view: Route = !allowed(route) ? "home" : !phone && (route === "wish" || route === "chat") ? "whatif" : route;
   const group = groupOf(view);
 
   return (
@@ -131,6 +138,7 @@ export default function Shell() {
           <div className="glass flex items-center justify-between px-3 h-14 rounded-[18px]">
             <button onClick={() => go("home")} aria-label="Kairos home" className="flex items-center gap-2 text-left"><Mark size={30} /><span className="leading-none"><span className="block"><span className="font-extrabold tracking-tight">Kairos</span> <span className="serif text-[15px] opacity-90">time desk</span></span><span className="block text-[10px] font-semibold text-muted mt-0.5">Money is time</span></span></button>
             <div className="flex items-center gap-1.5">
+              {addOn && <button aria-label="Quick add" onClick={() => setAdd(true)} className="phone-add"><Plus size={18} strokeWidth={2.6} /></button>}
               {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={18} /></IconBtn>}
               <IconBtn label="Hide amounts" onClick={() => setEye(!eye)}>{eye ? <EyeOff size={18} /> : <Eye size={18} />}</IconBtn>
               <AccountMenu compact toast={toast.show} onSettings={() => go("settings")} />
@@ -146,7 +154,7 @@ export default function Shell() {
           )}
           {view === "home" && <Home onGo={go} toast={toast.show} />}
           {view === "budget" && <Budget onGo={go} toast={toast.show} />}
-          {(view === "plan" || view === "next" || view === "whatif") && <Plan tab={view === "plan" ? "upcoming" : view} toast={toast.show} onGo={go} />}
+          {(view === "plan" || view === "next" || view === "whatif" || view === "wish" || view === "chat") && <Plan tab={view === "plan" ? "upcoming" : view} toast={toast.show} onGo={go} />}
           {view === "clarify" && <Clarify toast={toast.show} />}
           {view === "ledger" && <Ledger toast={toast.show} />}
           {view === "spend" && <SpendView />}
@@ -157,7 +165,7 @@ export default function Shell() {
         </main>
       </div>
 
-      <BottomNav items={nav.filter((n) => ["home", "budget", "plan", "clarify"].includes(n.g))} more={nav.filter((n) => !["home", "budget", "plan", "clarify"].includes(n.g))} group={group} onGo={(g, r) => go(lastIn.current[g] ?? r)} onAdd={addOn ? () => setAdd(true) : null} />
+      <BottomNav items={nav.filter((n) => PHONE_NAV.includes(n.g))} more={nav.filter((n) => !PHONE_NAV.includes(n.g))} group={group} onGo={(g, r) => go(lastIn.current[g] ?? r)} />
 
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
       <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
@@ -207,13 +215,12 @@ function MastNav({ items, group, onGo }: { items: NavItem[]; group: Group; onGo:
   );
 }
 
-/* Phone: Home, Budget, a raised + in the middle, Plan, Clarify, and a slim ⋮ for the rest */
-function BottomNav({ items, more, group, onGo, onAdd }: { items: NavItem[]; more: NavItem[]; group: Group; onGo: (g: Group, r: Route) => void; onAdd: (() => void) | null }) {
+/* Phone: Home, Budget, Expenses, Plan, Clarify, and a slim ⋮ for the rest; Quick add is in the top bar */
+function BottomNav({ items, more, group, onGo }: { items: NavItem[]; more: NavItem[]; group: Group; onGo: (g: Group, r: Route) => void }) {
   const inMore = more.some((m) => m.g === group);
   const f = useFollow<HTMLDivElement>(inMore ? "more" : group, "x");
   const [open, setOpen] = useState(false);
   const cell = "relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold";
-  const left = items.slice(0, 2), right = items.slice(2);
   const Btn = (i: NavItem) => (
     <button key={i.g} data-k={i.g} onPointerEnter={f.enter} onClick={() => onGo(i.g, i.r)} className={`${cell} ${group === i.g ? "nav-on" : "text-muted"}`}>
       <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
@@ -225,13 +232,7 @@ function BottomNav({ items, more, group, onGo, onAdd }: { items: NavItem[]; more
       <nav className="md:hidden fixed left-3 right-3 z-40 glass rounded-[22px]" style={{ bottom: "calc(10px + var(--safe-b))" }}>
         <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center px-1">
           {f.hl && <span className="ind" style={{ top: 6, height: 52, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, borderRadius: 16 }} />}
-          {left.map(Btn)}
-          {onAdd && (
-            <button aria-label="Quick add" onClick={onAdd} className="relative z-10 flex-1 grid place-items-center h-14">
-              <span className="nav-plus"><Plus size={22} strokeWidth={2.5} /></span>
-            </button>
-          )}
-          {right.map(Btn)}
+          {items.map(Btn)}
           <button data-k="more" aria-label="More" onPointerEnter={f.enter} onClick={() => setOpen(true)} className={`relative z-10 w-9 shrink-0 grid place-items-center h-14 ${inMore ? "nav-on" : "text-muted"}`}><MoreVertical size={20} /></button>
         </div>
       </nav>
