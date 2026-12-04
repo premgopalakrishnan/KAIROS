@@ -81,7 +81,7 @@ export default function Lock({ onUnlock }: { onUnlock: () => void }) {
   const passkey = async () => { try { if (await unlockWithPasskey(uid)) onUnlock(); } catch { setMsg("Passkey cancelled"); } };
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center backdrop-blur-xl" style={{ background: "linear-gradient(135deg, rgba(138,68,121,.92), rgba(91,42,94,.94) 55%, rgba(46,21,51,.97))" }}>
+    <div className="fixed inset-0 z-[80] grid place-items-center backdrop-blur-xl" style={{ background: "var(--page)" }}>
       <div className="w-full max-w-[320px] px-6 flex flex-col items-center">
         <Mark size={64} progress={0.72} pulse />
         <div className="serif text-[30px] mt-3">Kairos is locked</div>

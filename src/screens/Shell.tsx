@@ -140,7 +140,7 @@ function IconBtn({ label, onClick, children, dot }: { label: string; onClick: ()
   return (
     <button aria-label={label} onClick={onClick} className="press relative w-10 h-10 grid place-items-center rounded-full btn-ghost">
       {children}
-      {!!dot && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 grid place-items-center rounded-full text-[10px] font-bold text-[#2E1533]" style={{ background: "var(--bad)" }}>{dot}</span>}
+      {!!dot && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 grid place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: "var(--bad)" }}>{dot}</span>}
     </button>
   );
 }
@@ -167,7 +167,7 @@ function BottomNav({ items, route, onGo, onAdd }: { items: { r: Route; label: st
   const left = items.slice(0, 2), right = items.slice(2);
   const Btn = (i: (typeof items)[number]) => (
     <button key={i.r} data-k={i.r} onClick={() => onGo(i.r)} className={`relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold ${route === i.r ? "text-white" : "text-muted"}`}>
-      <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-[#2E1533] font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
+      <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
       {i.label}
     </button>
   );

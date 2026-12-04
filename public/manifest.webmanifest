@@ -4,8 +4,8 @@
   "description": "A moment closer to your goal. Money, shown as time.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#2E1533",
-  "theme_color": "#5B2A5E",
+  "background_color": "#1B0E1E",
+  "theme_color": "#1B0E1E",
   "icons": [
     { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },

@@ -2,22 +2,27 @@
 
 /* ---------- Kairos tokens: Nidhi's Plum Rose glass, light by default, dark follows the device ---------- */
 :root {
-  /* one theme: the deep plum of Nidhi's passkey screen, glass on top */
-  --bg: #1E0D22;
-  --page: radial-gradient(120% 80% at 0% 0%, #5E2A60 0%, transparent 55%), radial-gradient(90% 70% at 100% 100%, #3B1840 0%, transparent 60%), linear-gradient(160deg, #3A1A40 0%, #261029 50%, #170A1A 100%);
-  --panel: #3A1B40; --soft: rgba(255,255,255,.07); --line: rgba(255,255,255,.16);
-  --ink: #FBF2F8; --ink2: #EAD6E4; --muted: #CDB2C6;
-  --accent: #F6C9E2; --accent-ink: #2E1533; --accent-soft: rgba(246,201,226,.16);
-  --mast: #2A122E;
-  --ok: #9BE0AE; --ok-bg: rgba(80,190,120,.20); --warn: #FFD27A; --warn-bg: rgba(242,180,60,.20); --bad: #FF9A90; --bad-bg: rgba(255,100,90,.20);
-  --gold: #F6C76E;
-  --t-fixed: #ADA0FF; --t-savings: #5FD9AA; --t-planned: #F5BE5A; --t-living: #FF9CCB;
-  --glass: rgba(255,255,255,.065); --glass-2: rgba(255,255,255,.05); --glass-brd: rgba(255,255,255,.16);
-  --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.18);
-  --shadow: 0 16px 40px -16px rgba(20,4,24,.65), 0 2px 8px -2px rgba(20,4,24,.35);
-  --sheen: linear-gradient(160deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.03) 30%, transparent 50%, transparent 75%, rgba(255,255,255,.05) 100%);
-  --orb1: rgba(170,80,150,.22); --orb2: rgba(100,70,200,.16); --orb3: rgba(220,150,80,.08); --orb4: rgba(50,150,130,.08);
-  --grad: linear-gradient(135deg, #8A4479, #5B2A5E 55%, #2E1533);
+  /* one theme: the backdrop of Nidhi's PIN screen (near-black plum with soft plum, indigo and warm glows), white type, frosted glass */
+  --bg: #1B0E1E;
+  --page:
+    radial-gradient(55% 45% at 12% 14%, #54324D 0%, rgba(84,50,77,0) 70%),
+    radial-gradient(50% 45% at 92% 30%, #343157 0%, rgba(52,49,87,0) 70%),
+    radial-gradient(60% 40% at 50% 100%, #3F2A2D 0%, rgba(63,42,45,0) 70%),
+    #1B0E1E;
+  --panel: #241626; --soft: rgba(255,255,255,.06); --line: rgba(255,255,255,.14);
+  --ink: #F6EEF5; --ink2: #DDCFDB; --muted: #AE9CAC;
+  --accent: #E7B8D6; --accent-ink: #FFFFFF; --accent-soft: rgba(231,184,214,.14);
+  --mast: #1B0E1E;
+  --ok: #8FDCA6; --ok-bg: rgba(70,180,110,.18); --warn: #F5CB78; --warn-bg: rgba(240,180,60,.16); --bad: #FF9389; --bad-bg: rgba(255,100,90,.16);
+  --gold: #F2C26B;
+  --t-fixed: #A99BFF; --t-savings: #5FD3A6; --t-planned: #F0B95A; --t-living: #F28EC1;
+  --glass: rgba(255,255,255,.07); --glass-2: rgba(255,255,255,.05); --glass-brd: rgba(255,255,255,.14);
+  --glass-edge: rgba(255,255,255,.06); --glass-hi: rgba(255,255,255,.12);
+  --shadow: 0 18px 44px -18px rgba(0,0,0,.75), 0 2px 8px -2px rgba(0,0,0,.4);
+  --sheen: linear-gradient(160deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 30%, transparent 50%, transparent 75%, rgba(255,255,255,.04) 100%);
+  --orb1: rgba(0,0,0,0); --orb2: rgba(0,0,0,0); --orb3: rgba(0,0,0,0); --orb4: rgba(0,0,0,0);
+  --plum: linear-gradient(180deg, #9A6290 0%, #74406C 48%, #57294F 100%);
+  --grad: linear-gradient(135deg, #4A2846, #2A1730 60%, #1B0E1E);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.25, 1);
   --radius: 18px;
@@ -98,7 +103,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 
 /* plum glass masthead, as in Nidhi */
 .mast {
-  background: linear-gradient(135deg, rgba(36,14,40,.72), rgba(58,24,64,.62) 60%, rgba(30,12,34,.78));
+  background: linear-gradient(135deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
   -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
   color: #F4EAF2; border-color: rgba(255,255,255,.10);
 }
@@ -114,15 +119,15 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: .45; pointer-events: none; }
 .btn-primary {
-  color: #2E1533;
-  background: linear-gradient(180deg, #FFF6FB, #F3CBE2);
-  border: 1px solid rgba(255,255,255,.7);
-  box-shadow: inset 0 1px 0 #fff, 0 8px 22px -10px rgba(0,0,0,.55);
+  color: #fff;
+  background: var(--plum);
+  border: 1px solid rgba(255,255,255,.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 22px -10px rgba(0,0,0,.7);
 }
 .btn-ghost { background: var(--glass-2); color: var(--ink); border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 var(--glass-hi); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .btn-quiet { color: var(--ink2); }
 @media (hover: hover) and (pointer: fine) {
-  .btn-primary:hover { box-shadow: inset 0 1px 0 #fff, 0 12px 26px -10px rgba(0,0,0,.6); }
+  .btn-primary:hover { filter: brightness(1.08); }
   .btn-ghost:hover { background: color-mix(in oklab, var(--accent) 8%, var(--glass)); }
 }
 .press { transition: transform 160ms var(--ease-out); }
@@ -135,7 +140,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
   transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .chip:active { transform: scale(0.97); }
-.chip[data-on="true"] { color: #2E1533; border-color: rgba(255,255,255,.7); background: linear-gradient(180deg, #FFF6FB, #F3CBE2); box-shadow: inset 0 1px 0 #fff, 0 4px 12px -6px rgba(0,0,0,.5); }
+.chip[data-on="true"] { color: #fff; border-color: rgba(255,255,255,.22); background: var(--plum); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 4px 12px -6px rgba(0,0,0,.6); }
 
 .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 750; border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
 .p-ok { background: var(--ok-bg); color: var(--ok); } .p-warn { background: var(--warn-bg); color: var(--warn); } .p-bad { background: var(--bad-bg); color: var(--bad); } .p-mute { background: var(--soft); color: var(--muted); } .p-acc { background: var(--accent-soft); color: var(--accent); }
@@ -146,7 +151,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
   color: var(--ink); font-size: 16px; outline: none; transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 .input::placeholder { color: color-mix(in oklab, var(--ink) 45%, transparent); }
-select.input option { background: #3A1B40; color: var(--ink); }
+select.input option { background: #241626; color: var(--ink); }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
 .input-sm { height: 38px; font-size: 14px; border-radius: 11px; padding: 0 10px; }
 .label { font-size: 11px; color: var(--muted); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
@@ -154,12 +159,12 @@ select.input option { background: #3A1B40; color: var(--ink); }
 /* the gradient glass indicator that slides under the selected pill (Nidhi ux-ind) */
 .ind {
   position: absolute; border-radius: 99px; pointer-events: none; z-index: 0;
-  background: linear-gradient(180deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.22) 55%, rgba(255,255,255,.16) 100%);
-  border: 1px solid rgba(255,255,255,.45);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -1px 1px rgba(0,0,0,.10), 0 8px 20px -10px rgba(0,0,0,.6);
+  background: var(--plum);
+  border: 1px solid rgba(255,255,255,.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 1px rgba(0,0,0,.2), 0 8px 20px -10px rgba(0,0,0,.7);
   transition: transform .42s var(--ease-in-out), width .42s var(--ease-in-out), top .42s var(--ease-in-out), height .42s var(--ease-in-out);
 }
-.ind::after { content: ""; position: absolute; left: 8%; right: 8%; top: 1px; height: 46%; border-radius: 99px; background: linear-gradient(180deg, rgba(255,255,255,.48), rgba(255,255,255,0)); }
+.ind::after { content: ""; position: absolute; left: 8%; right: 8%; top: 1px; height: 46%; border-radius: 99px; background: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,0)); }
 .ind-quiet { background: color-mix(in oklab, var(--accent) 10%, var(--glass)); border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow); }
 .ind-quiet::after { display: none; }
 .ind-mast { background: linear-gradient(180deg, rgba(255,255,255,.34), rgba(255,255,255,.14)); border: 1px solid rgba(255,255,255,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 8px 22px -8px rgba(0,0,0,.6); }
