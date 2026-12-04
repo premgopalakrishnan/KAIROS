@@ -133,7 +133,7 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
     <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] items-stretch">
       <div className="flex flex-col gap-4 min-w-0">
         <section className="card p-4 md:p-5">
-          <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">Your freedom day</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
+          <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">What if</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
           {!g ? <p className="text-[13px] text-muted mt-2">Set your freedom number in Configure and the three dates appear here.</p> : (
             <>
               <FreedomBoard revised={revised} planned={fc?.planned ?? null} pace={fc?.now ?? null} today={today} pct={g.saved / g.amount} touched={!!touched} />
@@ -222,8 +222,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
         {open.map((w, i) => {
           const d = delay(w.amount);
           return (
-            <div key={w.id} className="wish-row rise" style={{ animationDelay: `${i * 30}ms` }}>
-              <span className="wish-rank">{w.priority ?? "·"}</span>
+            <motion.div key={w.id} layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ layout: { type: "spring", duration: 0.5, bounce: 0.15 }, delay: i * 0.03 }} className="wish-row">
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2"><span className="font-bold text-[14px] truncate">{w.name}</span><b className="num text-[14px] shrink-0"><Money v={w.amount} /></b></div>
                 <div className="flex flex-wrap gap-1.5 mt-1">
@@ -236,12 +235,12 @@ function WishList({ toast }: { toast: (m: string) => void }) {
                   <button className="chip h-7" onClick={() => remove(w.id)}><Trash2 size={13} /> Remove</button>
                 </div>
               </div>
-            </div>
+            </motion.div>
           );
         })}
         {!open.length && (
           <div className="wish-empty">
-            {[0, 1, 2].map((i) => <div key={i} className="wish-ghost" style={{ opacity: 1 - i * 0.28 }}><span className="wish-rank" style={{ background: "var(--line)" }}>{i + 1}</span><span className="ghost-bar" style={{ width: `${62 - i * 14}%` }} /><span className="ghost-bar ml-auto" style={{ width: "14%" }} /></div>)}
+            {[0, 1, 2].map((i) => <div key={i} className="wish-ghost" style={{ opacity: 1 - i * 0.28 }}><span className="ghost-bar" style={{ width: `${62 - i * 14}%` }} /><span className="ghost-bar ml-auto" style={{ width: "14%" }} /></div>)}
             <p className="text-[13px] text-muted text-center pt-2">Your wishes line up here, ranked by Kairos.<br />Add the thing you keep thinking about and see what it really costs.</p>
           </div>
         )}
@@ -460,12 +459,15 @@ function FlipPart({ v }: { v: string }) {
 function FreedomBoard({ revised, planned, pace, today, pct, touched }: { revised: Date | null; planned: Date | null; pace: Date | null; today: Date; pct: number; touched: boolean }) {
   const ref = planned ?? pace;
   const late = revised && ref ? Math.round((revised.getTime() - ref.getTime()) / 864e5) : 0;
-  const tone = late <= 15 && late >= -15 ? "#2E9A68" : late < 0 ? "#2E9A68" : late <= 180 ? "#D9A23A" : "#D0543F";
-  const status = !revised ? "NOT SET" : Math.abs(late) <= 15 ? "ON TIME" : late < 0 ? `EARLY BY ${span(-late).toUpperCase()}` : `DELAYED BY ${span(late).toUpperCase()}`;
+  const onTime = Math.abs(late) <= 15;
+  // how strongly the board leans green (ahead) or red (behind): 0 on time, up to 1 at a year either way
+  const lean = onTime ? 0 : Math.min(1, 0.5 + Math.abs(late) / 365 * 0.5);
+  const status = !revised ? "NOT SET" : onTime ? "ON TIME" : late < 0 ? `EARLY BY ${span(-late).toUpperCase()}` : `DELAYED BY ${span(late).toUpperCase()}`;
+  const kind = onTime ? "ontime" : late < 0 ? "early" : "late";
   const fmt = (d: Date | null) => (d ? `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleDateString("en-IN", { month: "short" }).toUpperCase()} ${d.getFullYear()}` : "-- --- ----");
   const away = revised ? span((revised.getTime() - today.getTime()) / 864e5) : "";
   return (
-    <div className="fb mt-3" style={{ ["--tone" as string]: tone }}>
+    <div className={`fb fb-${kind} mt-3`} style={{ ["--g" as string]: late < 0 ? lean : 0, ["--r" as string]: late > 0 ? lean : 0 }}>
       <div className="fb-top">
         <span className="fb-label">Freedom day{touched ? " · with your changes" : ""}</span>
         <span className="fb-status" aria-live="polite"><i />{status}</span>
@@ -474,7 +476,8 @@ function FreedomBoard({ revised, planned, pace, today, pct, touched }: { revised
         {fmt(revised).split("").map((ch, i) => ch === " " ? <span key={i} className="fb-gap" /> : <Flap key={i} ch={ch} delay={i * 35} />)}
       </div>
       <div className="fb-foot">
-        <span>{away ? `${away} away` : ""} · {Math.round(pct * 100)}% of the way there</span>
+        {away && <span className="fb-away">{away} away</span>}
+        <span className="fb-pct">{Math.round(pct * 100)}% of the way there</span>
       </div>
       <div className="fb-refs">
         <div><span>Agreed at setup</span><b>{planned ? fmtDate(planned) : "not agreed"}</b></div>
