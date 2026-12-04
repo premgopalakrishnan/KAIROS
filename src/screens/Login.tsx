@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
-import { ArrowRight, Hourglass, Mail, Sparkles, Wallet } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import { sb } from "@/lib/sb";
-import { Mark, Pills } from "@/ui/kit";
+import { Pills } from "@/ui/kit";
 
 type Mode = "signin" | "link";
 
@@ -40,12 +40,7 @@ export default function Login() {
         <div className="relative rise max-w-lg">
           <div className="text-[11px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/80 mb-4">Money, shown as time</div>
           <h1 className="text-[36px] md:text-[60px] font-extrabold tracking-tight leading-[1.02] text-white">A moment closer to <span className="gold-glass">your goal.</span></h1>
-          <p className="mt-5 text-[15px] leading-relaxed text-white/80 max-w-md hidden md:block">Every rupee you save is time bought back. Kairos shows what each spend costs in days of work, and how close each month brings you to the life you&apos;re working towards.</p>
-          <div className="hidden md:flex flex-wrap gap-2 mt-6 text-[12.5px] font-semibold text-white/90">
-            {[[<Hourglass key="a" size={14} />, "Time banked"], [<Wallet key="b" size={14} />, "Safe to spend today"], [<Sparkles key="c" size={14} />, "A coach that keeps you honest"]].map(([i, t], n) => (
-              <span key={n} className="hero-chip">{i}{t}</span>
-            ))}
-          </div>
+          <p className="mt-4 text-[15.5px] leading-relaxed text-white/85 max-w-md hidden md:block">Every rupee you save buys back time.<br />Kairos shows what each spend really costs: days of your life.</p>
         </div>
       </section>
 
