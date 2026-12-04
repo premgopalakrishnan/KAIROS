@@ -1,5 +1,6 @@
 "use client";
 import { useIsPhone } from "@/lib/phone";
+import { sharedAsk } from "@/lib/shared-ask";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Check, Gift, Plus, Sparkles, Trash2 } from "lucide-react";
@@ -126,9 +127,13 @@ function WishList({ toast }: { toast: (m: string) => void }) {
     if (!open.length) return;
     setRanking(true);
     try {
-      const r = await callFn<{ items: { id: string; priority: number; note: string }[] }>("chat", { mode: "wishes", facts: facts(k, ""), hide_amounts: eye,
-        wishes: open.map((w) => ({ id: w.id, name: w.name, cost: w.amount, days_of_work: Math.round(k.days(w.amount) ?? 0), freedom_delay_days: delay(w.amount) })) });
-      await Promise.all(r.items.map((it) => sb().from("wishes").update({ priority: it.priority, ai_note: it.note }).eq("id", it.id)));
+      // one ranking per set of wishes, saved as soon as it arrives even if you've left the page
+      await sharedAsk(`wishes:${open.map((w) => w.id).sort().join(",")}`, async () => {
+        const r = await callFn<{ items: { id: string; priority: number; note: string }[] }>("chat", { mode: "wishes", facts: facts(k, ""), hide_amounts: eye,
+          wishes: open.map((w) => ({ id: w.id, name: w.name, cost: w.amount, days_of_work: Math.round(k.days(w.amount) ?? 0), freedom_delay_days: delay(w.amount) })) });
+        await Promise.all(r.items.map((it) => sb().from("wishes").update({ priority: it.priority, ai_note: it.note }).eq("id", it.id)));
+        return r;
+      }, () => {});
       refresh(["wishes"]);
     } catch (e) { if (!quiet) toast((e as Error).message); }
     setRanking(false);

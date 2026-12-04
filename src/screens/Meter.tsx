@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { callFn } from "@/lib/sb";
+import { sharedAsk } from "@/lib/shared-ask";
 import { facts, Portrait } from "./Chat";
 import { moodFace, moodSay } from "@/lib/mood";
 import { ArrowRight, CalendarClock, Inbox, Lock, Repeat, Scissors, ShieldCheck, Sparkles, Target } from "lucide-react";
@@ -42,8 +43,11 @@ export function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void })
     }
     let live = true;
     setItems(null);
-    callFn<{ items?: Callout[]; text?: string }>("chat", { mode: "tip", facts: facts(k, ""), hide_amounts: eye })
-      .then((r) => { if (!live) return; const list = r.items?.length ? r.items : r.text ? [{ text: r.text }] : []; setItems(list); try { localStorage.setItem(key, JSON.stringify(list)); localStorage.setItem("kairos.says.last", JSON.stringify({ at: Date.now(), day: k.today, eye, items: list })); } catch {} })
+    // shared: if the request is already running (you left Home and came back), wait for that one instead of asking again
+    sharedAsk(`says:${key}:${nonce}`, () => callFn<{ items?: Callout[]; text?: string }>("chat", { mode: "tip", facts: facts(k, ""), hide_amounts: eye })
+      .then((r) => (r.items?.length ? r.items : r.text ? [{ text: r.text }] : []) as Callout[]),
+      (list) => { localStorage.setItem(key, JSON.stringify(list)); localStorage.setItem("kairos.says.last", JSON.stringify({ at: Date.now(), day: k.today, eye, items: list })); })
+      .then((list) => { if (live) setItems(list); })
       .catch(() => live && setFailed(true));
     return () => { live = false; };
   }, [key, nonce]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -49,7 +49,7 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
     <section className="card p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[15px] font-extrabold">Kairos&apos; personality</h2>
+          <h2 className="text-[15px] font-extrabold">Kairos, his personality</h2>
           <p className="text-[12.5px] text-muted">The money uncle behind Talk to Kairos, the Home callouts and the Plan review. Tune how he talks; what he knows stays the same.</p>
         </div>
         <div className="flex gap-2">
@@ -63,6 +63,7 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
         </label>
         <div className="block"><span className="label block">Language</span>
           <Pills size="sm" stretch className="mt-1 h-[44px]" value={p.mix} onChange={(v) => set("mix", v as Persona["mix"])} options={[{ value: "english", label: "English" }, { value: "hinglish", label: "Hinglish" }]} />
+          <span className="text-[11.5px] text-muted mt-1 block">{p.mix === "hinglish" ? "Indian English with a Hindi word or saying here and there: arre, bas, \"abhi bachche ho\"." : "Indian English the way an uncle talks it: \"Do one thing\", \"Listen to me\", no Hindi."}</span>
         </div>
         {slide("sarcasm", "Sarcasm", "straight talk", "dry as a papad")}
         {slide("bluntness", "Bluntness", "sly hints", "says it to your face")}

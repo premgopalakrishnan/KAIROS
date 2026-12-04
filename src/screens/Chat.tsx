@@ -11,6 +11,7 @@ import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
 import { timeToReach } from "@/engine/goal";
+import { monthRead } from "@/lib/insight";
 
 type Visual = { kind: "donut" | "bar" | "table"; dataset: string; title?: string };
 interface Msg { role: "user" | "assistant"; content: string; failed?: boolean; q?: string; mood?: string | null; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
@@ -31,6 +32,17 @@ function byMonth(k: Kairos) {
     saved_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "debit" && k.bucketOf(t) === "savings") })),
     income_vs_spend_by_month: months.map((m) => { const inc = tot(m, (t) => t.direction === "credit" && k.bucketOf(t) !== "transfer"), out = tot(m, spend); return { label: monthLabelS(m + "-01"), value: inc - out, note: `in ₹${inc.toLocaleString("en-IN")}, spent ₹${out.toLocaleString("en-IN")}` }; }),
   };
+}
+
+/** The read he gave on a Plan page today (saved when it arrived), trimmed to what he said. */
+function lastRead(k: Kairos, view: "month" | "next") {
+  try {
+    for (const eye of [0, 1]) {
+      const v = localStorage.getItem(`kairos.review.${view}.${k.today}.${eye}`);
+      if (v) { const r = JSON.parse(v) as { verdict: string; points?: { title: string; text: string }[] }; return { verdict: r.verdict, points: (r.points ?? []).map((p) => `${p.title}: ${p.text}`) }; }
+    }
+  } catch {}
+  return null;
 }
 
 /** One amount in the question (a purchase, usually): the only two time figures Kairos may quote for it, both from the engine. */
@@ -74,6 +86,10 @@ export function facts(k: Kairos, question: string) {
   return {
     goal: g ? { name: g.name, amount: g.input.amount, saved: Math.round(g.input.saved), progress_pct: Math.round(g.pct * 100), saving_pace_per_month: Math.round(g.input.pace), reach_at_pace: g.eta ? monthLabelS(g.eta) : "never at this pace", time_to_reach: timeLabel(g.months * 30), agreed_date: k.planDate ?? "not agreed", needed_per_month_for_date: g.need ? Math.round(g.need.perMonth) : null, gap_per_month: g.need ? Math.round(g.need.gap) : null, on_track: g.onTrack } : "no goal set yet",
     purchase: amt ? purchaseFacts(k, amt) : null,
+    // what he already told them on the Plan pages, so "Ask him next" continues the same thought
+    your_read_of_this_month: lastRead(k, "month"),
+    your_read_of_next_month: lastRead(k, "next"),
+    savings_moves_this_month: monthRead(k).levers.map((l) => ({ move: l.title, why: l.detail, rupees: l.monthly, every_month: !l.oneOff, freedom_sooner: l.oneOff ? `${timeLabel(l.days)} of work` : timeLabel(l.days) })),
     today: k.today,
     expected_income_monthly: k.income.value,
     bucket_targets_monthly: k.totals,
@@ -291,7 +307,8 @@ const softBar = (c: string) => `linear-gradient(90deg, ${soft(c, 38)}, ${soft(c,
 function VisualView({ v, k, q }: { v: Visual; k: Kairos; q: string }) {
   const { eye } = useStore();
   const [hv, setHv] = useState<number | null>(null);
-  const all = facts(k, q).datasets[v.dataset] ?? [];
+  // the chart's rows, worked out once per question rather than on every redraw
+  const all = useMemo(() => facts(k, q).datasets[v.dataset] ?? [], [k, q, v.dataset]);
   if (!all.length) return null;
   const money = (n: number) => (eye ? "₹••••" : `${n < 0 ? "−" : ""}₹${fmt(Math.abs(n))}`);
   const kind = v.kind === "donut" && all.some((r) => r.value < 0) ? "bar" : v.kind;

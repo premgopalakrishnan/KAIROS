@@ -2,6 +2,7 @@
 /* Plan › This month and Plan › Next month.
    Kairos reads the month first (in his own words, from engine numbers), then the page lays the same numbers out:
    money in, money out and what is kept; what is still to move; each line against its usual pace; and where to keep more. */
+import { sharedAsk } from "@/lib/shared-ask";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Equal, Minus, RefreshCw, Scissors, Sparkles } from "lucide-react";
 import { inr, monthLabel, monthName, timeLabel } from "@/engine/budget";
@@ -34,8 +35,12 @@ function KairosReview({ view, cacheKey, stamp, facts, fallback, title }: { view:
   useEffect(() => {
     if (!waitingNow) return;
     let live = true;
-    callFn<Review>("chat", { mode: "review", read: facts(), hide_amounts: eye })
-      .then((r) => { if (!live) return; if (!r?.verdict) throw new Error("empty"); const clean = { verdict: r.verdict, mood: r.mood, points: r.points ?? [], ask: r.ask ?? [], stamp }; setRev(clean); try { localStorage.setItem(key, JSON.stringify(clean)); } catch {} })
+    // shared: coming back to the page while he is still reading waits for the same answer, and it is saved even if you left
+    sharedAsk(`review:${key}`, () => callFn<Review>("chat", { mode: "review", read: facts(), hide_amounts: eye }).then((r) => {
+      if (!r?.verdict) throw new Error("empty");
+      return { verdict: r.verdict, mood: r.mood, points: r.points ?? [], ask: r.ask ?? [], stamp } as Review;
+    }), (clean) => localStorage.setItem(key, JSON.stringify(clean)))
+      .then((clean) => { if (live) setRev(clean); })
       .catch(() => live && setRev("fail"));
     return () => { live = false; };
   }, [waitingNow]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -271,7 +276,7 @@ export function MonthView() {
           bar={{ pct: m.keep.plan ? m.keep.movedSoFar / m.keep.plan : 0, color: "var(--t-savings)", label: m.keep.movedSoFar > 0 ? `${inr(m.keep.movedSoFar)} already moved to savings` : "nothing moved to savings yet this month" }} />
       </div>
 
-      {k.on("ai_read") && <KairosReview key={`month.${k.today}.${eye}`} view="month" title={`Kairos' read of ${name}`} cacheKey={`month.${k.today}`} stamp={k.txns.length} facts={() => reviewFacts(k, "month", m, null)} fallback={monthFallback(k, m)} />}
+      {k.on("ai_read") && <KairosReview key={`month.${k.today}.${eye}`} view="month" title={`Kairos on ${name}`} cacheKey={`month.${k.today}`} stamp={k.txns.length} facts={() => reviewFacts(k, "month", m, null)} fallback={monthFallback(k, m)} />}
 
       <IncomeBar title={`Where ${name}'s income is going`} note="Daily living is what you have spent plus your usual pace for the days left" total={m.income.end}
         parts={[{ key: "fixed", label: "Fixed", v: Math.max(m.out.fixedTarget, m.out.fixedPaid) }, { key: "living", label: "Daily living", v: m.out.livingHeading }, { key: "planned", label: "Planned extras", v: Math.max(m.out.plannedSpent, m.out.plannedTarget) }, { key: "savings", label: "You keep", v: Math.max(0, m.keep.end) }]} />
