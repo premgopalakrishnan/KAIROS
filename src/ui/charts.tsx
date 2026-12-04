@@ -1,6 +1,6 @@
 "use client";
 /* Small SVG charts in the Nidhi manner: soft gradients, rounded marks, values that animate in. */
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 export function Spark({ values, color = "var(--t-savings)", height = 44 }: { values: number[]; color?: string; height?: number }) {
   const id = useId().replace(/:/g, "");
@@ -19,8 +19,10 @@ export function Spark({ values, color = "var(--t-savings)", height = 44 }: { val
   );
 }
 
-export function Donut({ parts, size = 150, thickness = 20, center }: { parts: { label: string; value: number; color: string }[]; size?: number; thickness?: number; center?: React.ReactNode }) {
+export function Donut({ parts, size = 150, thickness = 20, center, fmt }: { parts: { label: string; value: number; color: string }[]; size?: number; thickness?: number; center?: React.ReactNode; fmt?: (n: number) => string }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => { const t = requestAnimationFrame(() => setDrawn(true)); return () => cancelAnimationFrame(t); }, []);
   const total = parts.reduce((s, p) => s + p.value, 0) || 1;
   const r = (size - thickness) / 2, c = 2 * Math.PI * r;
   let acc = 0;
@@ -29,11 +31,11 @@ export function Donut({ parts, size = 150, thickness = 20, center }: { parts: { 
       <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="color-mix(in oklab, var(--ink) 6%, transparent)" strokeWidth={thickness} />
         {parts.map((p, i) => {
-          const len = (p.value / total) * c;
+          const len = drawn ? (p.value / total) * c : 0;
           const el = (
             <circle key={p.label} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={p.color} strokeWidth={hover === i ? thickness + 4 : thickness}
               strokeDasharray={`${Math.max(0, len - 3)} ${c}`} strokeDashoffset={-acc} strokeLinecap="round"
-              style={{ transition: "stroke-dasharray .7s var(--ease-out), stroke-width .2s" }}
+              style={{ transition: "stroke-dasharray .8s var(--ease-out), stroke-dashoffset .8s var(--ease-out), stroke-width .2s, opacity .2s", opacity: hover === null || hover === i ? 1 : 0.35, cursor: "pointer" }}
               onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} />
           );
           acc += len;
@@ -41,7 +43,7 @@ export function Donut({ parts, size = 150, thickness = 20, center }: { parts: { 
         })}
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center pointer-events-none">
-        {hover !== null ? <div><div className="text-[11px] text-muted font-bold">{parts[hover].label}</div><div className="text-[15px] font-extrabold">{Math.round((parts[hover].value / total) * 100)}%</div></div> : center}
+        {hover !== null ? <div><div className="text-[11px] text-muted font-bold">{parts[hover].label}</div><div className="text-[15px] font-extrabold">{Math.round((parts[hover].value / total) * 100)}%</div>{fmt && <div className="text-[11px] font-bold text-ink2 num">{fmt(parts[hover].value)}</div>}</div> : center}
       </div>
     </div>
   );
@@ -60,8 +62,8 @@ export function DayBars({ days, pace, fmt }: { days: { day: string; value: numbe
           const over = d.value > pace;
           return (
             <div key={d.day} className="flex-1 h-full flex items-end relative" onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
-              {hover === i && <div className="absolute -top-1 left-1/2 -translate-x-1/2 -translate-y-full card px-2 py-1 text-[11px] font-bold whitespace-nowrap z-20">{fmt(d.value)}</div>}
-              <div className="w-full rounded-t-md" style={{ height: `${Math.max(2, (d.value / max) * 100)}%`, background: over ? "linear-gradient(180deg, var(--bad), color-mix(in oklab, var(--bad) 55%, #fff))" : "linear-gradient(180deg, var(--t-living), color-mix(in oklab, var(--t-living) 50%, #fff))", opacity: hover === null || hover === i ? 1 : 0.55, transformOrigin: "bottom", animation: `growY .5s var(--ease-out) ${i * 20}ms both`, transition: "opacity .15s" }} />
+              {hover === i && <div className="tip absolute -top-1 left-1/2 -translate-x-1/2 -translate-y-full px-2.5 py-1.5 text-[11px] whitespace-nowrap z-20"><div className="text-muted font-semibold">{new Date(d.day + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</div><div className="font-extrabold text-[13px] num">{fmt(d.value)}</div><div className={over ? "t-bad font-bold" : "t-ok font-bold"}>{over ? `${fmt(d.value - pace)} over share` : "within share"}</div></div>}
+              <div className="w-full rounded-t-md" style={{ height: `${Math.max(2, (d.value / max) * 100)}%`, background: over ? "linear-gradient(180deg, var(--bad), color-mix(in oklab, var(--bad) 55%, #fff))" : "linear-gradient(180deg, var(--t-living), color-mix(in oklab, var(--t-living) 50%, #fff))", opacity: hover === null || hover === i ? 1 : 0.55, transformOrigin: "bottom", animation: `growY .5s var(--ease-out) ${i * 20}ms both`, transition: "opacity .15s, height .5s var(--ease-out)" }} />
             </div>
           );
         })}
@@ -100,11 +102,19 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
         <div className="relative h-[230px] flex items-end gap-3 md:gap-5 px-1">
           {avg > 0 && <div className="absolute left-0 right-0 border-t-2 border-dashed pointer-events-none" style={{ bottom: `${(avg / max) * 100}%`, borderColor: "color-mix(in oklab, var(--accent) 55%, transparent)" }} />}
           {months.map((m, i) => (
-            <div key={m + i} className="flex-1 h-full flex flex-col justify-end items-center min-w-0" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <div key={m + i} className="relative flex-1 h-full flex flex-col justify-end items-center min-w-0 cursor-default" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+              {hover === i && totals[i] > 0 && (
+                <div className={`tip absolute z-30 top-0 px-3 py-2.5 text-[12px] w-[190px] ${i > months.length / 2 ? "right-[60%]" : "left-[60%]"}`}>
+                  <div className="flex justify-between font-extrabold text-[13px]"><span>{m}{partialLast && i === last ? " so far" : ""}</span><span className="num">{fmt(totals[i])}</span></div>
+                  {stacks.length > 1 && <div className="mt-1.5 space-y-1">{stacks.map((st, si) => (st.values[i] ?? 0) > 0 && (
+                    <div key={st.label} className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 min-w-0"><span className="w-2 h-2 rounded-[3px] shrink-0" style={{ background: colors[si % colors.length] }} /><span className="truncate">{st.label}</span></span><span className="num font-bold">{fmt(st.values[i] ?? 0)}</span></div>))}</div>}
+                  {avg > 0 && <div className="mt-1.5 pt-1.5 border-t border-[color:var(--glass-edge)] text-muted">{totals[i] >= avg ? `${fmt(totals[i] - avg)} above` : `${fmt(avg - totals[i])} below`} average</div>}
+                </div>
+              )}
               <div className="text-[12px] font-bold num mb-1 whitespace-nowrap">{fmt(totals[i])}</div>
               <div className={`w-full max-w-[64px] flex flex-col-reverse rounded-xl overflow-hidden transition-opacity ${partialLast && i === last ? "outline-2 outline-dashed outline-offset-[-2px]" : ""}`}
-                style={{ height: `${(totals[i] / max) * 100}%`, transformOrigin: "bottom", animation: `growY .55s var(--ease-out) ${i * 45}ms both`, outlineColor: "var(--accent)", opacity: hover === null || hover === i ? 1 : 0.6 }}>
-                {stacks.map((s, si) => <div key={s.label} style={{ height: totals[i] ? `${((s.values[i] ?? 0) / totals[i]) * 100}%` : 0, background: colors[si % colors.length], opacity: partialLast && i === last ? 0.55 : 1 }} title={`${s.label}: ${fmt(s.values[i] ?? 0)}`} />)}
+                style={{ height: `${(totals[i] / max) * 100}%`, transformOrigin: "bottom", animation: `growY .55s var(--ease-out) ${i * 45}ms both`, transition: "height .55s var(--ease-out), opacity .2s", outlineColor: "var(--accent)", opacity: hover === null || hover === i ? 1 : 0.5 }}>
+                {stacks.map((s, si) => <div key={s.label} style={{ height: totals[i] ? `${((s.values[i] ?? 0) / totals[i]) * 100}%` : 0, background: colors[si % colors.length], opacity: partialLast && i === last ? 0.55 : 1, transition: "height .55s var(--ease-out)" }} />)}
               </div>
               <div className="text-[12.5px] text-ink2 mt-2">{m}</div>
               <div className="h-6 mt-1">{partialLast && i === last ? <span className="text-[11.5px] text-muted">so far</span> : ch(i) !== null ? <span className={`pill ${ch(i)! > 0 ? "p-bad" : "p-ok"}`}>{ch(i)! > 0 ? "▲" : "▼"} {Math.abs(Math.round(ch(i)! * 100))}%</span> : null}</div>

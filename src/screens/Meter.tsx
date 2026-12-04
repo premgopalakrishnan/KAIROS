@@ -177,7 +177,7 @@ export function SliceCard({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         </div>
       ) : (
         <div className="flex flex-col sm:flex-row gap-4 items-center">
-          <Donut size={156} parts={parts} center={<div><div className="text-[11px] text-muted font-bold">Spent</div><div className="text-[16px] font-extrabold"><Money v={total} short /></div></div>} />
+          <Donut key={v} size={156} parts={parts} fmt={(n) => (eye ? "₹••" : "₹" + Math.round(n).toLocaleString("en-IN"))} center={<div><div className="text-[11px] text-muted font-bold">Spent</div><div className="text-[16px] font-extrabold"><Money v={total} short /></div></div>} />
           <div className="flex-1 w-full space-y-2">
             {parts.filter((p) => p.value > 0).map((p) => (
               <div key={p.label}>

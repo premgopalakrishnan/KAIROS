@@ -286,3 +286,13 @@ table.ledger tr:hover td { background: color-mix(in oklab, var(--accent) 5%, tra
 .notif-row { transition: background-color 160ms ease, transform 160ms var(--ease-out); }
 .notif-row:active { transform: scale(0.985); }
 @media (hover: hover) and (pointer: fine) { .notif-row:hover { background: color-mix(in oklab, var(--accent) 7%, transparent); } }
+
+/* hover cards on charts */
+.tip { border-radius: 12px; background: color-mix(in oklab, #fff 96%, transparent); border: 1px solid var(--glass-brd);
+  box-shadow: 0 14px 34px -16px rgba(50,20,50,.45); pointer-events: none; animation: tipin 140ms var(--ease-out) both; }
+@keyframes tipin { from { opacity: 0; transform: translateY(3px) scale(.98); } }
+.heat td.cell { transition: background-color .4s ease, transform .15s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .heat tr:hover td { background-image: linear-gradient(color-mix(in oklab, var(--accent) 6%, transparent), color-mix(in oklab, var(--accent) 6%, transparent)); } }
+button.tile { transition: transform 180ms var(--ease-out), box-shadow 220ms ease; }
+button.tile:active { transform: scale(0.985); }
+@media (hover: hover) and (pointer: fine) { button.tile:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -20px rgba(60,20,60,.55); } }

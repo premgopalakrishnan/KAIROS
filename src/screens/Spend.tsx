@@ -54,17 +54,26 @@ function Treemap({ rows, total, money }: { rows: { label: string; value: number 
     else { out.push({ ...list[0], x, y, w, h: h * f, c: PASTEL[ci % PASTEL.length] }); lay(list.slice(1), x, y + h * f, w, h * (1 - f), !vertical, ci + 1); }
   };
   lay(items, 0, 0, 100, 100, true, 0);
+  const [hv, setHv] = useState<string | null>(null);
+  const hb = out.find((b) => b.label === hv);
   return (
-    <div className="relative w-full h-[300px]">
+    <div className="relative w-full h-[300px]" onMouseLeave={() => setHv(null)}>
       {out.map((b) => (
-        <div key={b.label} className="absolute p-[3px]" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}>
-          <div className="w-full h-full rounded-2xl p-3 flex flex-col justify-end overflow-hidden" style={{ background: b.c, color: "#2A1530", animation: "rise .4s var(--ease-out) both" }}>
+        <div key={b.label} className="absolute p-[3px]" onMouseEnter={() => setHv(b.label)}
+          style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, transition: "left .5s var(--ease-out), top .5s var(--ease-out), width .5s var(--ease-out), height .5s var(--ease-out)" }}>
+          <div className="w-full h-full rounded-2xl p-3 flex flex-col justify-end overflow-hidden" style={{ background: b.c, color: "#2A1530", animation: "rise .4s var(--ease-out) both", opacity: hv && hv !== b.label ? 0.55 : 1, transform: hv === b.label ? "scale(1.015)" : undefined, transition: "opacity .2s, transform .2s var(--ease-out), background-color .4s" }}>
             {b.w > 20 && b.h > 34 && <div className="text-[13px] font-semibold truncate">{b.label}</div>}
             {b.w > 14 && b.h > 24 && <div className="text-[16px] font-extrabold num truncate">{money(b.value)}</div>}
             {b.w > 8 && b.h > 12 && <div className="text-[12px] font-bold opacity-80">{total ? ((b.value / total) * 100).toFixed(1) : 0}%</div>}
           </div>
         </div>
       ))}
+      {hb && (
+        <div className="tip absolute z-30 px-3 py-2 text-[12px]" style={{ left: `min(${hb.x + hb.w / 2}%, calc(100% - 200px))`, top: `${Math.max(0, hb.y + hb.h / 2 - 12)}%`, width: 190 }}>
+          <div className="font-extrabold text-[13px] truncate">{hb.label}</div>
+          <div className="flex justify-between mt-0.5"><span className="num font-bold">{money(hb.value)}</span><span className="text-muted">{total ? ((hb.value / total) * 100).toFixed(1) : 0}% of spend</span></div>
+        </div>
+      )}
     </div>
   );
 }
@@ -178,7 +187,7 @@ function HeatTable({ rows, months, money, onCell }: { rows: { label: string; val
   const max = Math.max(1, ...rows.flatMap((r) => r.values));
   return (
     <div className="overflow-x-auto -mx-1">
-      <table className="ledger min-w-[640px]">
+      <table className="ledger heat min-w-[640px]">
         <thead><tr><th>Name</th>{months.map((m) => <th key={m} className="text-right">{mon(m)} {m.slice(2, 4)}</th>)}<th className="text-right">Total</th></tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -187,7 +196,7 @@ function HeatTable({ rows, months, money, onCell }: { rows: { label: string; val
               {r.values.map((v, i) => {
                 const f = v / max;
                 return (
-                  <td key={i} onClick={() => v && onCell?.(r.label, months[i])} className={`text-right num text-[13px] font-semibold ${v && onCell ? "cursor-pointer" : ""}`}
+                  <td key={i} title={v ? `${r.label} · ${mon(months[i])} ${months[i].slice(0, 4)}: ${money(v)}` : undefined} onClick={() => v && onCell?.(r.label, months[i])} className={`cell text-right num text-[13px] font-semibold ${v && onCell ? "cursor-pointer" : ""}`}
                     style={{ background: v ? `color-mix(in oklab, #7C78C8 ${Math.round(8 + f * 62)}%, transparent)` : undefined, color: f > 0.55 ? "#fff" : undefined }}>
                     {v ? money(v) : <span className="text-muted">·</span>}
                   </td>
