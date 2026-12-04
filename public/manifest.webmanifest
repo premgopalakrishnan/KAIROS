@@ -1,14 +1,14 @@
 {
   "name": "Kairos",
   "short_name": "Kairos",
-  "description": "Every rupee, a moment closer.",
+  "description": "A moment closer to your goal. Money, shown as time.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#150B17",
-  "theme_color": "#150B17",
+  "background_color": "#F2ECF3",
+  "theme_color": "#321A35",
   "icons": [
     { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

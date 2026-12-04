@@ -1,9 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Fingerprint, FileUp, LogOut, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
-import { useModel } from "@/lib/model";
 import { callFn, sb } from "@/lib/sb";
 import { loadDemo } from "@/demo/load";
 import { importRows, readFile } from "@/lib/statement";
@@ -13,9 +12,8 @@ import { hashPin, hasPasskey, registerPasskey } from "./Lock";
 
 const COOLDOWN = 120;
 
-export default function Me({ toast, onReplan }: { toast: (m: string) => void; onReplan: () => void }) {
+export default function Me({ toast }: { toast: (m: string) => void }) {
   const { data, refresh, eye, setEye } = useStore();
-  const m = useModel()!;
   const p = data!.profile;
   const isDemo = p.role === "demo";
   const isAdmin = p.role === "admin";
@@ -43,7 +41,7 @@ export default function Me({ toast, onReplan }: { toast: (m: string) => void; on
     try {
       const rows = await readFile(f);
       const r = await importRows(rows, data!.transactions, data!.merchants, data!.categories, f.name);
-      toast(`${r.found} rows read · ${r.added} added · ${r.matched} already there${r.cleared ? ` · ${r.cleared} cleared from Sort` : ""}`);
+      toast(`${r.found} rows read · ${r.added} added · ${r.matched} already there${r.cleared ? ` · ${r.cleared} cleared from Clarify` : ""}`);
       refresh(["transactions"]);
     } catch (e) { toast((e as Error).message); }
     setBusy(null);
@@ -72,15 +70,7 @@ export default function Me({ toast, onReplan }: { toast: (m: string) => void; on
   };
 
   return (
-    <div className="space-y-4 max-w-[760px]">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[24px] font-bold">{p.name ?? "Me"}</h1>
-          <div className="text-muted text-[13px]">{data!.email} {isDemo && <span className="chip h-6 ml-1">demo login</span>}{isAdmin && <span className="chip h-6 ml-1">admin</span>}</div>
-        </div>
-        <button className="btn btn-ghost" onClick={() => sb().auth.signOut()}><LogOut size={16} /> Sign out</button>
-      </div>
-
+    <div className="space-y-4">
       <Section title={<span className="flex items-center gap-1.5"><Mail size={14} /> Mailboxes</span>}>
         {data!.mailboxes.length === 0 && <p className="text-[14px] text-ink2 mb-3">{isDemo ? "The demo inbox is connected by the Kairos team." : "Connect a mailbox and Kairos rebuilds your spending from bank, card and UPI alerts. Read-only, money mails only."}</p>}
         <div className="space-y-3">
@@ -101,17 +91,13 @@ export default function Me({ toast, onReplan }: { toast: (m: string) => void; on
       </Section>
 
       <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
-        <p className="text-[14px] text-ink2 mb-3">Missing alerts? Upload a statement (PDF, CSV or Excel). Kairos adds what&apos;s missing, skips duplicates (same amount, within 2 days) and clears matching items from Sort.</p>
+        <p className="text-[14px] text-ink2 mb-3">Missing alerts? Upload a statement (PDF, CSV or Excel). Kairos adds what&apos;s missing, skips duplicates (same amount, within 2 days) and clears matching items from Clarify.</p>
         <input ref={fileRef} type="file" accept=".pdf,.csv,.xlsx,.xls" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         <button className="btn btn-primary" disabled={busy === "statement"} onClick={() => fileRef.current?.click()}>{busy === "statement" ? "Reading…" : "Upload statement"}</button>
       </Section>
 
-      <Section title={<span className="flex items-center gap-1.5"><SlidersHorizontal size={14} /> Plan</span>}>
-        <p className="text-[14px] text-ink2">Plan v{m.plan?.version} is locked. Editing previews each change and saves a new version from this month.</p>
-        <div className="flex flex-wrap gap-2 mt-3">
-          <button className="btn btn-ghost" onClick={onReplan}>Edit plan</button>
-        </div>
-        <div className="mt-4 flex items-center justify-between">
+      <Section title={<span className="flex items-center gap-1.5"><SlidersHorizontal size={14} /> Privacy</span>}>
+        <div className="flex items-center justify-between">
           <span className="text-[14px]">Hide amounts by default</span>
           <Toggle on={!!p.eye_default} onChange={(v) => { update({ eye_default: v }); setEye(v); }} />
         </div>
@@ -189,7 +175,7 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
       </div>
       {/* cooldown: a thin bar that empties as the timer runs */}
       <div className="h-1 rounded-full bg-line mt-3 overflow-hidden">
-        <div className="h-full bg-gold rounded-full" style={{ width: `${(remaining / COOLDOWN) * 100}%`, transition: "width 1s linear" }} />
+        <div className="h-full rounded-full" style={{ background: "linear-gradient(90deg,#FBD873,#D99A1E)", width: `${(remaining / COOLDOWN) * 100}%`, transition: "width 1s linear" }} />
       </div>
       {mb.status !== "active" && <p className="text-[12px] t-warn mt-2">Access has expired. Remove and connect again.</p>}
     </div>
@@ -199,7 +185,7 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
 function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
     <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${on ? "bg-accent" : "bg-line"}`}>
-      <span className="block w-6 h-6 rounded-full bg-ink" style={{ transform: `translateX(${on ? 20 : 0}px)`, transition: "transform 200ms var(--ease-out)" }} />
+      <span className="block w-6 h-6 rounded-full bg-white shadow" style={{ transform: `translateX(${on ? 20 : 0}px)`, transition: "transform 200ms var(--ease-out)" }} />
     </button>
   );
 }

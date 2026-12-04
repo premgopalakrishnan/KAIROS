@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { bucketTotals, extraDays, freeDailyEarning, incomeStatus, inr, monthStatus, plannedPot, safeToSpendToday, suggestCover, timeBanked, timeLabel, type BudgetCategory } from "./budget";
+
+const cat = (id: string, bucket: string, t: number, extra: Partial<BudgetCategory> = {}): BudgetCategory => ({ id, name: id, bucket, monthly_target: t, annual_amount: null, due_month: null, due_day: null, ...extra });
+
+describe("time labels", () => {
+  it("picks the unit", () => {
+    expect(timeLabel(11)).toBe("11 days");
+    expect(timeLabel(1)).toBe("1 day");
+    expect(timeLabel(30)).toBe("4 weeks 2 days");
+    expect(timeLabel(132)).toBe("4 months 12 days");
+    expect(timeLabel(820)).toBe("2 years 3 months");
+    expect(timeLabel(365)).toBe("1 year");
+  });
+});
+
+describe("money as time", () => {
+  it("free daily earning and the phone", () => {
+    const fde = freeDailyEarning(145000, 63000).value;
+    expect(Math.round(fde)).toBe(2733);
+    expect(Math.round(extraDays(30000, fde).value!)).toBe(11);
+  });
+  it("planned extras park a twelfth", () => {
+    const cats = [cat("emi", "fixed", 63000), cat("fest", "planned", 0, { annual_amount: 36000, due_month: 10 }), cat("g", "living", 45000)];
+    expect(bucketTotals(cats)).toEqual({ fixed: 63000, savings: 0, planned: 3000, living: 45000 });
+    const pot = plannedPot(cats[1], "2026-12-04");
+    expect(pot.parked).toBe(6000); // Nov, Dec
+    expect(pot.monthsToNext).toBe(10);
+  });
+});
+
+describe("the month", () => {
+  const cats = [cat("groc", "living", 14000), cat("eat", "living", 6000), cat("fuel", "living", 7000), cat("shop", "living", 8000)];
+  const t = (id: string, cid: string, amt: number, d = "2026-12-20") => ({ id, txn_date: d, amount: amt, direction: "debit" as const, category_id: cid });
+  const txns = [t("1", "groc", 12000), t("2", "eat", 2000), t("3", "fuel", 2500), t("4", "shop", 13000)];
+  it("status and safe to spend", () => {
+    const s = monthStatus(cats, txns, "2026-12-20");
+    expect(s.buckets.living.spent).toBe(29500);
+    expect(s.lines.find((l) => l.cat.id === "shop")!.state).toBe("over");
+    expect(s.lines.find((l) => l.cat.id === "groc")!.state).toBe("near");
+    expect(safeToSpendToday(s.buckets.living, "2026-12-20").value).toBe(Math.floor((35000 - 29500) / 12));
+  });
+  it("cover comes from lines under pace, not from groceries", () => {
+    const s = monthStatus(cats, txns, "2026-12-20");
+    const c = suggestCover(s.lines.find((l) => l.cat.id === "shop")!, s.lines);
+    expect(c.need).toBe(5000);
+    expect(c.take.some((x) => x.id === "groc")).toBe(false);
+    expect(c.take.reduce((a, x) => a + x.amount, 0) + c.uncovered).toBe(5000);
+  });
+});
+
+describe("income and time banked", () => {
+  it("flags a late stream", () => {
+    const st = incomeStatus([{ id: "s", kind: "salary", label: "Salary", amount_monthly: 120000, payday: 1 }, { id: "r", kind: "rent", label: "Rent", amount_monthly: 25000, payday: 5 }],
+      [{ id: "x", txn_date: "2026-12-01", amount: 120000, direction: "credit", category_id: null, income_source_id: "s" }], "2026-12-07");
+    expect(st.map((x) => x.state)).toEqual(["received", "late"]);
+  });
+  it("banks time", () => {
+    const tb = timeBanked({ bankedStart: 180000, trackingSince: "2026-06-01", txns: [{ id: "1", txn_date: "2026-07-07", amount: 180000, direction: "debit", category_id: "sav" }], savingsIds: new Set(["sav"]), fde: 82000 / 30, today: "2026-12-04" });
+    expect(timeLabel(tb.days.value)).toBe("4 months 12 days");
+  });
+  it("formats rupees the Indian way", () => {
+    expect(inr(145000)).toBe("₹1,45,000");
+    expect(inr(-5000)).toBe("−₹5,000");
+  });
+});

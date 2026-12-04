@@ -2,15 +2,15 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Kairos — Every rupee, a moment closer.",
-  description: "Money measured in time. Save first, see one honest number, and watch your goals move closer.",
+  title: "Kairos · a moment closer to your goal",
+  description: "Money, shown as time. A budget that looks after itself, and time banked for every rupee you save.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/brand/icon-64.png", apple: "/brand/icon-180.png" },
-  appleWebApp: { capable: true, title: "Kairos", statusBarStyle: "black-translucent" },
+  icons: { icon: [{ url: "/brand/mark.svg", type: "image/svg+xml" }, { url: "/brand/icon-64.png", sizes: "64x64" }], apple: "/brand/icon-180.png" },
+  appleWebApp: { capable: true, title: "Kairos", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#150B17",
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#F2ECF3" }, { media: "(prefers-color-scheme: dark)", color: "#0B070D" }],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

@@ -28,10 +28,10 @@ export default function Root() {
 
 export function Splash({ line }: { line?: string }) {
   return (
-    <div className="min-h-dvh grid place-items-center grad-diag">
+    <div className="min-h-dvh grid place-items-center">
       <div className="flex flex-col items-center gap-4 rise">
-        <Mark size={84} progress={0.72} pulse />
-        <div className="serif text-[34px] leading-none">Kairos</div>
+        <Mark size={84} pulse />
+        <div className="text-[28px] font-extrabold tracking-tight leading-none">Kairos</div>
         {line && <div className="text-ink2 text-[14px]">{line}</div>}
       </div>
     </div>

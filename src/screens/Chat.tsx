@@ -2,46 +2,49 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue } from "motion/react";
 import { ArrowUp, X } from "lucide-react";
-import { fmt, monthKey, spanLabel, sumBy, isVariableSpend } from "@/engine/engine";
-import { useModel, type Model } from "@/lib/model";
+import { fmt } from "@/engine/engine";
+import { monthOf, timeLabel } from "@/engine/budget";
+import { useKairos, type Kairos } from "@/lib/kairos";
+import { greeting } from "@/lib/fmt";
 import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
 import { Mark } from "@/ui/kit";
 import { recordLine } from "./QuickAdd";
-import { fmtDate } from "./Home";
 
 type Visual = { kind: "bar" | "table"; dataset: string; title?: string };
 interface Msg { role: "user" | "assistant"; content: string; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
 
-const SUGGEST = ["Where am I leaking?", "How am I doing on my goals?", "Can I afford an iPhone for 80k?", "Spend by category this month", "What's due before payday?"];
+const SUGGEST = ["How am I doing this month?", "Can I afford a phone for 80k?", "Where is my money going?", "Online shopping this month", "Which category is over?"];
 
-/** Everything the assistant may quote. All numbers come from the money engine — the model never computes them. */
-function facts(m: Model, txns: ReturnType<typeof useStore>["data"] extends infer D ? D extends { transactions: infer T } ? T : never : never, question: string) {
-  const month = (txns as { txn_date: string; amount: number; direction: string; category_id: string | null; commitment_id: string | null; merchant_id: string | null; merchant_raw: string | null }[]);
-  const thisMonth = month.filter((t) => monthKey(t.txn_date) === m.month && t.direction === "debit" && m.bucketOf(t.category_id) !== "transfer");
+/** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
+function facts(k: Kairos, question: string) {
+  const thisMonth = k.txns.filter((t) => monthOf(t.txn_date) === k.month && t.direction === "debit" && k.bucketOf(t) !== "transfer");
+  const sum = (xs: typeof thisMonth, key: (t: (typeof thisMonth)[number]) => string) => {
+    const m = new Map<string, number>();
+    for (const t of xs) m.set(key(t), (m.get(key(t)) ?? 0) + t.amount);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value: Math.round(value) }));
+  };
   const amt = parseAmount(question);
   const datasets: Record<string, { label: string; value: number; note?: string }[]> = {
-    spend_by_category_this_month: sumBy(thisMonth as never[], m.categoryName as never, (t: { amount: number }) => t.amount).map((r) => ({ label: r.key, value: r.value })),
-    spend_by_store_this_month: sumBy(thisMonth as never[], m.merchantName as never, (t: { amount: number }) => t.amount).slice(0, 10).map((r) => ({ label: r.key, value: r.value })),
-    leaks: m.leaks.map((l) => ({ label: `${l.merchant} (${l.kind.replace("_", " ")})`, value: l.monthly, note: `${spanLabel(l.daysPerMonth)} of ${m.focus?.name} a month` })),
-    days_won_by_month: m.history.map((h) => ({ label: h.month, value: h.days ?? 0, note: `surplus ₹${fmt(h.surplus.value)}` })),
-    goals: m.goalStates.map((g) => ({ label: g.goal.name, value: g.saved, note: `target ₹${fmt(g.goal.target)}, arrives ${g.proj.arrival}, target date ${g.goal.target_date}, ${g.vsPlan !== null ? (g.vsPlan >= 0 ? spanLabel(g.vsPlan) + " ahead of plan" : spanLabel(g.vsPlan) + " behind plan") : ""}, saving ₹${fmt(g.monthly)}/month` })),
-    kitties: m.kitties.map((k) => ({ label: k.category?.name ?? "", value: k.spent, note: `limit ₹${fmt(k.kitty.monthly_limit)}, ${Math.round(k.pct * 100)}% used, ${k.state}` })),
-    upcoming_30_days: m.upcoming.map((u) => ({ label: `${u.label} on ${u.date}`, value: u.amount, note: u.kind })),
-    variable_spend_last_7_days: [{ label: "total", value: month.filter((t) => t.txn_date >= new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10) && isVariableSpend(t as never, m.bucketOf)).reduce((s, t) => s + t.amount, 0) }],
+    spend_by_category_this_month: sum(thisMonth, (t) => k.categoryName(t)),
+    spend_by_store_this_month: sum(thisMonth, (t) => k.merchantName(t)).slice(0, 10),
+    online_shopping_this_month: sum(thisMonth.filter((t) => t.online && /shop/i.test(k.categoryName(t))), (t) => k.merchantName(t)),
+    budget_vs_spent: k.status.lines.map((l) => ({ label: l.cat.name, value: Math.round(l.spent), note: `target ₹${Math.round(l.target)}, ${Math.round(l.pct * 100)}% used, ${l.state}, bucket ${l.bucket}` })),
+    income_this_month: k.inc.map((s) => ({ label: s.stream.label ?? s.stream.kind, value: s.received, note: `expected ₹${s.stream.amount_monthly} by day ${s.dueDay}, ${s.state}` })),
   };
   return {
-    today: m.today,
-    focus_goal: m.focus?.name,
-    focus_goal_monthly_saving: m.focusMonthly,
-    safe_to_spend_per_day: m.safe?.value,
-    days_to_payday: m.cycle.daysLeft,
-    payday: m.cycle.next,
-    this_month_days_won_on_focus: m.thisMonth?.days,
-    plan_split_monthly: m.split,
-    take_home: m.th,
-    what_if: amt ? { amount: amt, days_later_on_focus: m.costInDays(amt).value, days_of_safe_spend: m.safe?.value ? Math.round(amt / m.safe.value) : null } : null,
+    today: k.today,
+    expected_income_monthly: k.income.value,
+    bucket_targets_monthly: k.totals,
+    free_daily_earning: Math.round(k.fde.value),
+    time_banked: timeLabel(k.banked.days.value),
+    time_banked_this_month: timeLabel(k.banked.thisMonthDays),
+    saved_total: Math.round(k.banked.saved),
+    safe_to_spend_today: k.safe.value,
+    daily_living_left_this_month: Math.round(k.status.buckets.living.left),
+    alerts: k.alerts.map((a) => `${a.title}. ${a.body}`),
+    what_if: amt ? { amount: amt, extra_days_of_work: timeLabel(k.days(amt)), days_of_safe_spend: k.safe.value ? Math.round(amt / k.safe.value) : null } : null,
     datasets,
   };
 }
@@ -50,7 +53,7 @@ function facts(m: Model, txns: ReturnType<typeof useStore>["data"] extends infer
 const LOGLIKE = /\b(spent|paid|bought|gave|got paid|received|credited|salary)\b/i;
 
 export default function Chat() {
-  const m = useModel();
+  const k = useKairos();
   const { data, refresh, eye } = useStore();
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -66,15 +69,11 @@ export default function Chat() {
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
 
   const opening = useMemo(() => {
-    if (!m) return "";
-    const h = new Date(Date.now() + 330 * 60_000).getUTCHours();
-    const g = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-    const fs = m.goalStates.find((s) => s.goal.id === m.focus?.id);
-    const line = fs?.vsPlan != null ? `You're ${spanLabel(fs.vsPlan)} ${fs.vsPlan >= 0 ? "ahead" : "behind"} on ${m.focus?.name}.` : "";
-    return `${g}, ${data?.profile.name ?? ""}. ${line}`;
-  }, [m, data?.profile.name]);
+    if (!k) return "";
+    return `${greeting()}, ${data?.profile.name ?? ""}. You have ${timeLabel(k.banked.days.value)} banked, and ${k.safe.value ? "₹" + k.safe.value.toLocaleString("en-IN") : "nothing"} is safe to spend today.`;
+  }, [k, data?.profile.name]);
 
-  if (!m || !data) return null;
+  if (!k || !data) return null;
 
   const send = async (q: string) => {
     if (!q.trim() || busy) return;
@@ -82,7 +81,7 @@ export default function Chat() {
     setMsgs(next); setText(""); setBusy(true);
     try {
       if (LOGLIKE.test(q) && parseAmount(q) && !/\?$/.test(q.trim()) && !/afford|should|can i/i.test(q)) {
-        const r = await recordLine(q, { categories: data.categories, costInDays: (n) => m.costInDays(n).value, focusName: m.focus?.name });
+        const r = await recordLine(q, k);
         setMsgs([...next, { role: "assistant", content: r.reply }]);
         if (r.ok) refresh(["transactions"]);
       } else if (LOGLIKE.test(q) && !parseAmount(q)) {
@@ -91,7 +90,7 @@ export default function Chat() {
         const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"] }>("chat", {
           message: q,
           history: next.slice(-6, -1).map((mm) => ({ role: mm.role, content: mm.content })),
-          facts: facts(m, data.transactions as never, q),
+          facts: facts(k, q),
           hide_amounts: eye,
         });
         setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal }]);
@@ -109,7 +108,7 @@ export default function Chat() {
       {!open && (
         <motion.button
           aria-label="Ask Kairos"
-          className="fixed z-40 right-4 md:right-8 w-14 h-14 rounded-full grad-diag border border-line shadow-2xl grid place-items-center touch-none"
+          className="fixed z-40 right-4 md:right-8 w-14 h-14 rounded-[18px] glass grid place-items-center touch-none"
           style={{ x, y, bottom: "calc(92px + var(--safe-b))" }}
           drag dragMomentum={false} dragConstraints={{ left: -(typeof window !== "undefined" ? window.innerWidth - 90 : 300), right: 0, top: -(typeof window !== "undefined" ? window.innerHeight - 200 : 500), bottom: 60 }}
           onDragStart={() => { dragged.current = true; }}
@@ -118,7 +117,7 @@ export default function Chat() {
           whileTap={{ scale: 0.95 }}
           initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
         >
-          <Mark size={34} progress={0.72} />
+          <Mark size={40} />
         </motion.button>
       )}
 
@@ -130,16 +129,16 @@ export default function Chat() {
             transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
             style={{ transformOrigin: "bottom right" }}
           >
-            <div className="grad flex items-center justify-between px-4 h-14 shrink-0">
-              <div className="flex items-center gap-2"><Mark size={28} progress={0.72} /><b>Kairos</b></div>
+            <div className="mast flex items-center justify-between px-4 h-14 shrink-0">
+              <div className="flex items-center gap-2"><Mark size={28} /><b>Kairos</b></div>
               <button aria-label="Close" className="press w-9 h-9 grid place-items-center rounded-full bg-black/20" onClick={() => setOpen(false)}><X size={18} /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              <Bubble role="assistant"><span className="serif text-[20px]">{opening}</span></Bubble>
+              <Bubble role="assistant"><span className="font-semibold">{opening}</span></Bubble>
               {msgs.map((mm, i) => (
                 <Bubble key={i} role={mm.role}>
                   <div className="whitespace-pre-wrap">{mm.content}</div>
-                  {mm.visual && <VisualView v={mm.visual} m={m} txns={data.transactions as never} q={msgs[i - 1]?.content ?? ""} />}
+                  {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
                   {mm.proposal && <ProposalCard p={mm.proposal} />}
                 </Bubble>
               ))}
@@ -162,27 +161,27 @@ export default function Chat() {
 
 function Bubble({ role, children }: { role: "user" | "assistant"; children: React.ReactNode }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className={`max-w-[88%] text-[14px] leading-relaxed ${role === "user" ? "ml-auto bg-accent text-[#2a1230] rounded-2xl rounded-br-md px-3.5 py-2.5" : "card-soft rounded-2xl rounded-bl-md px-3.5 py-2.5"}`}>
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className={`max-w-[88%] text-[14px] leading-relaxed ${role === "user" ? "ml-auto btn-primary rounded-2xl rounded-br-md px-3.5 py-2.5" : "card-soft rounded-2xl rounded-bl-md px-3.5 py-2.5"}`}>
       {children}
     </motion.div>
   );
 }
 
-function VisualView({ v, m, txns, q }: { v: Visual; m: Model; txns: never; q: string }) {
+function VisualView({ v, k, q }: { v: Visual; k: Kairos; q: string }) {
   const { eye } = useStore();
-  const rows = (facts(m, txns, q).datasets[v.dataset] ?? []).slice(0, 10);
+  const rows = (facts(k, q).datasets[v.dataset] ?? []).slice(0, 10);
   if (!rows.length) return null;
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
   const money = (n: number) => (eye ? "₹••••" : `₹${fmt(n)}`);
-  const isDays = v.dataset === "days_won_by_month";
+  const isDays = false;
   return (
-    <div className="mt-3 rounded-xl bg-black/15 p-3">
+    <div className="mt-3 rounded-xl card-soft p-3">
       {v.title && <div className="text-[12px] font-bold text-ink2 mb-2">{v.title}</div>}
       {v.kind === "bar" ? (
         <div className="space-y-2">
           {rows.map((r) => (
             <div key={r.label}>
-              <div className="flex justify-between text-[12px]"><span className="truncate pr-2">{isDays ? fmtDate(r.label + "-01").replace(/^\d+ /, "") : r.label}</span><b>{isDays ? `${r.value >= 0 ? "+" : ""}${r.value}d` : money(r.value)}</b></div>
+              <div className="flex justify-between text-[12px]"><span className="truncate pr-2">{r.label}</span><b>{isDays ? `${r.value >= 0 ? "+" : ""}${r.value}d` : money(r.value)}</b></div>
               <div className="h-1.5 rounded-full bg-line mt-1 overflow-hidden"><motion.div className={`h-full rounded-full ${r.value < 0 ? "bg-bad" : "bg-accent"}`} style={{ originX: 0 }} initial={{ scaleX: 0 }} animate={{ scaleX: Math.abs(r.value) / max }} transition={{ duration: 0.5 }} /></div>
             </div>
           ))}
@@ -200,16 +199,15 @@ function ProposalCard({ p }: { p: NonNullable<Msg["proposal"]> }) {
   const { data, refresh } = useStore();
   const [done, setDone] = useState(false);
   const apply = async () => {
-    // kitty limit changes are the one kind of change chat may apply; plan changes go through Edit plan
-    for (const [cat, limit] of Object.entries(p.patch)) {
-      const c = data!.categories.find((x) => x.name === cat);
-      if (!c) continue;
-      await sb().from("kitties").upsert({ category_id: c.id, monthly_limit: limit }, { onConflict: "user_id,category_id" });
+    // budget target changes are the one kind of change chat may apply
+    for (const [cat, target] of Object.entries(p.patch)) {
+      const c = data!.categories.find((x) => x.user_id && x.name.toLowerCase() === cat.toLowerCase());
+      if (c) await sb().from("categories").update({ monthly_target: target }).eq("id", c.id);
     }
-    setDone(true); refresh(["kitties"]);
+    setDone(true); refresh(["categories"]);
   };
   return (
-    <div className="mt-3 rounded-xl border border-gold/50 p-3">
+    <div className="mt-3 tile tint-gold p-3">
       <div className="text-[13px] font-semibold">{p.label}</div>
       <button className="btn btn-primary h-9 mt-2" disabled={done} onClick={apply}>{done ? "Applied" : "Tap to apply"}</button>
     </div>

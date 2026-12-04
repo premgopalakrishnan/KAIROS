@@ -14,14 +14,15 @@ const com = (over: Partial<Commitment>): Commitment => ({
   id: Math.random().toString(), kind: "rent", option_type: null, label: "x", amount: 0, frequency: "monthly",
   due_day: 5, start_date: "2020-01-01", end_date: null, goal_id: null, growth_rate: null, counts_as: "fixed", ...over,
 });
+const extra = { user_id: null, sort: 0, monthly_target: 0, annual_amount: null, due_month: null, due_day: null, online_split: false };
 const cats: Category[] = [
-  { id: "food", name: "Food", bucket: "lifestyle", icon: null, color: null },
-  { id: "rent", name: "Rent", bucket: "fixed", icon: null, color: null },
-  { id: "groc", name: "Groceries", bucket: "living", icon: null, color: null },
+  { id: "food", name: "Food", bucket: "lifestyle", icon: null, color: null, ...extra },
+  { id: "rent", name: "Rent", bucket: "fixed", icon: null, color: null, ...extra },
+  { id: "groc", name: "Groceries", bucket: "living", icon: null, color: null, ...extra },
 ];
 const tx = (over: Partial<Transaction>): Transaction => ({
   id: Math.random().toString(), txn_date: "2026-12-02", amount: 100, direction: "debit", merchant_id: null,
-  merchant_raw: "Swiggy", category_id: "food", channel: "upi", online: true, source: "mail",
+  merchant_raw: "Swiggy", category_id: "food", channel: "upi", online: true, source: "mail", income_source_id: null,
   commitment_id: null, needs_sort: false, edited: false, is_demo: false, note: null, ...over,
 });
 

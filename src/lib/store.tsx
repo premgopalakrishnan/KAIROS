@@ -32,7 +32,7 @@ interface Store {
   patch: (fn: (d: Data) => Data) => void;
 }
 
-const Ctx = createContext<Store | null>(null);
+export const Ctx = createContext<Store | null>(null);
 
 const num = <T extends object>(rows: T[] | null, keys: (keyof T)[]): T[] =>
   (rows ?? []).map((r) => {
@@ -47,7 +47,7 @@ async function fetchAll(uid: string, email: string, only?: (keyof Data)[]): Prom
   const since = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
   const q = {
     profile: want("profile") ? c.from("profiles").select("*").eq("id", uid).single() : null,
-    incomes: want("incomes") ? c.from("income_sources").select("*").order("created_at") : null,
+    incomes: want("incomes") ? c.from("income_sources").select("*").order("sort").order("created_at") : null,
     goals: want("goals") ? c.from("goals").select("*").order("priority") : null,
     commitments: want("commitments") ? c.from("commitments").select("*").order("created_at") : null,
     categories: want("categories") ? c.from("categories").select("*").order("sort") : null,
@@ -67,10 +67,11 @@ async function fetchAll(uid: string, email: string, only?: (keyof Data)[]): Prom
     if (r.error) throw new Error(`${k}: ${r.error.message}`);
     out[k] = r.data;
   });
-  if (out.profile) out.profile = num([out.profile as Profile], ["cushion_months_now"])[0];
+  if (out.profile) out.profile = num([out.profile as Profile], ["cushion_months_now", "banked_start"])[0];
   if (out.incomes) out.incomes = num(out.incomes as IncomeSource[], ["amount_monthly"]);
   if (out.goals) out.goals = num(out.goals as Goal[], ["target", "already_saved", "growth_rate"]);
   if (out.commitments) out.commitments = num(out.commitments as Commitment[], ["amount", "growth_rate"]);
+  if (out.categories) out.categories = num(out.categories as Category[], ["monthly_target", "annual_amount", "due_month", "due_day"]);
   if (out.kitties) out.kitties = num(out.kitties as Kitty[], ["monthly_limit"]);
   if (out.transactions) out.transactions = num(out.transactions as Transaction[], ["amount"]);
   if (out.plans) {

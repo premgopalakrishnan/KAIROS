@@ -2,7 +2,7 @@
 
 export type Frequency = "monthly" | "quarterly" | "half_yearly" | "yearly" | "one_time";
 export type PushLevel = "comfortable" | "balanced" | "stretch";
-export type Bucket = "fixed" | "living" | "lifestyle" | "goals" | "income" | "transfer";
+export type Bucket = "fixed" | "savings" | "planned" | "living" | "lifestyle" | "goals" | "income" | "transfer";
 
 export interface Profile {
   id: string;
@@ -17,6 +17,9 @@ export interface Profile {
   onboarded: boolean;
   last_manual_scan_at: string | null;
   scan_interval_minutes: number;
+  banked_start: number;
+  tracking_since: string | null;
+  budget_month: string | null;
 }
 
 export interface IncomeSource {
@@ -26,6 +29,8 @@ export interface IncomeSource {
   amount_monthly: number;
   payday: number | null;
   varies: boolean;
+  match_hint?: string | null;
+  sort?: number;
 }
 
 export interface Goal {
@@ -61,6 +66,13 @@ export interface Category {
   bucket: Bucket;
   icon: string | null;
   color: string | null;
+  user_id: string | null;
+  sort: number;
+  monthly_target: number;
+  annual_amount: number | null;
+  due_month: number | null;
+  due_day: number | null;
+  online_split: boolean;
 }
 
 export interface Kitty {
@@ -81,6 +93,7 @@ export interface Transaction {
   online: boolean | null;
   source: string;
   commitment_id: string | null;
+  income_source_id: string | null;
   needs_sort: boolean;
   edited: boolean;
   is_demo: boolean;

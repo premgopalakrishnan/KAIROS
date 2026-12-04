@@ -39,10 +39,11 @@ async function unlockWithPasskey(uid: string) {
 
 export function useIdleLock(minutes: number, uid?: string) {
   const [locked, setLocked] = useState(false);
-  const last = useRef(Date.now());
+  const last = useRef(0);
   useEffect(() => {
     if (!uid) return;
     try { if (sessionStorage.getItem("kairos.locked") === "1") setLocked(true); } catch {}
+    last.current = Date.now();
     const bump = () => { last.current = Date.now(); };
     const evs = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"];
     evs.forEach((e) => addEventListener(e, bump, { passive: true }));
