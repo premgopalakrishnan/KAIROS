@@ -136,7 +136,7 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
           <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">What if</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
           {!g ? <p className="text-[13px] text-muted mt-2">Set your freedom number in Configure and the three dates appear here.</p> : (
             <>
-              <FreedomBoard revised={revised} planned={fc?.planned ?? null} pace={fc?.now ?? null} today={today} pct={g.saved / g.amount} touched={!!touched} />
+              <FreedomBoard revised={revised} planned={fc?.planned ?? null} pace={fc?.now ?? null} today={today} pct={Math.max(0, g.saved - buy) / g.amount} touched={!!touched} />
             </>
           )}
           <div className="grid gap-x-6 gap-y-3 md:grid-cols-2 mt-4">
@@ -477,7 +477,7 @@ function FreedomBoard({ revised, planned, pace, today, pct, touched }: { revised
       </div>
       <div className="fb-foot">
         {away && <span className="fb-away">{away} away</span>}
-        <span className="fb-pct">{Math.round(pct * 100)}% of the way there</span>
+        <span className="fb-pct">{pct > 0 && pct < 0.01 ? "<1" : Math.round(pct * 100)}% of your freedom fund saved</span>
       </div>
       <div className="fb-refs">
         <div><span>Agreed at setup</span><b>{planned ? fmtDate(planned) : "not agreed"}</b></div>
