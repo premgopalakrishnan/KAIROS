@@ -604,6 +604,7 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
 
 /* Kairos chat: formatted replies and app-drawn visuals (frosted, on the bubble) */
 .rich p + p, .rich p + ul, .rich ul + p { margin-top: 7px; }
+.rich p, .rich li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; text-wrap: pretty; }
 .rich-list { display: grid; gap: 4px; margin-top: 4px; } .rich-list li { position: relative; padding-left: 13px; }
 .rich-list li::before { content: ""; position: absolute; left: 1px; top: .6em; width: 5px; height: 5px; border-radius: 9px; background: #A5729B; }
 .viz { border-radius: 16px; padding: 12px 13px; background: color-mix(in oklab, #fff 62%, transparent); border: 1px solid var(--glass-edge);

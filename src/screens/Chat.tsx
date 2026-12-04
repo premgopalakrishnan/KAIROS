@@ -10,6 +10,7 @@ import { firstName } from "@/lib/fmt";
 import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
+import { timeToReach } from "@/engine/goal";
 
 type Visual = { kind: "donut" | "bar" | "table"; dataset: string; title?: string };
 interface Msg { role: "user" | "assistant"; content: string; failed?: boolean; q?: string; mood?: string | null; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
@@ -29,6 +30,25 @@ function byMonth(k: Kairos) {
     living_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "debit" && k.bucketOf(t) === "living") })),
     saved_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "debit" && k.bucketOf(t) === "savings") })),
     income_vs_spend_by_month: months.map((m) => { const inc = tot(m, (t) => t.direction === "credit" && k.bucketOf(t) !== "transfer"), out = tot(m, spend); return { label: monthLabelS(m + "-01"), value: inc - out, note: `in ₹${inc.toLocaleString("en-IN")}, spent ₹${out.toLocaleString("en-IN")}` }; }),
+  };
+}
+
+/** One amount in the question (a purchase, usually): the only two time figures Kairos may quote for it, both from the engine. */
+function purchaseFacts(k: Kairos, amt: number) {
+  const g = k.goal?.input;
+  const today = new Date(k.today + "T00:00:00");
+  const pace = Math.max(0, k.pace);
+  const before = g ? timeToReach(g.amount, g.saved, pace, k.growth, today) : null;
+  const after = g ? timeToReach(g.amount, Math.max(0, g.saved - amt), pace, k.growth, today) : null;
+  const later = before && after ? Math.round((after.date.getTime() - before.date.getTime()) / 864e5) : null;
+  return {
+    price: amt,
+    work_it_costs: timeLabel(k.days(amt)),
+    freedom_day_moves_later_by: later === null ? "unknown (no goal or no saving pace)" : later <= 0 ? "no change" : timeLabel(later),
+    freedom_day_if_bought: after ? after.date.toISOString().slice(0, 10) : null,
+    freedom_day_if_not: before ? before.date.toISOString().slice(0, 10) : null,
+    share_of_everything_saved_pct: g && g.saved > 0 ? Math.round((amt / g.saved) * 100) : null,
+    months_of_saving_it_equals: pace > 0 ? Math.round((amt / pace) * 10) / 10 : null,
   };
 }
 
@@ -53,7 +73,7 @@ export function facts(k: Kairos, question: string) {
   const g = k.goal;
   return {
     goal: g ? { name: g.name, amount: g.input.amount, saved: Math.round(g.input.saved), progress_pct: Math.round(g.pct * 100), saving_pace_per_month: Math.round(g.input.pace), reach_at_pace: g.eta ? monthLabelS(g.eta) : "never at this pace", time_to_reach: timeLabel(g.months * 30), agreed_date: k.planDate ?? "not agreed", needed_per_month_for_date: g.need ? Math.round(g.need.perMonth) : null, gap_per_month: g.need ? Math.round(g.need.gap) : null, on_track: g.onTrack } : "no goal set yet",
-    purchase_delay_on_goal: amt && g && g.input.pace ? timeLabel((amt / g.input.pace) * 30) : null,
+    purchase: amt ? purchaseFacts(k, amt) : null,
     today: k.today,
     expected_income_monthly: k.income.value,
     bucket_targets_monthly: k.totals,
@@ -64,7 +84,6 @@ export function facts(k: Kairos, question: string) {
     safe_to_spend_today: k.safe.value,
     daily_living_left_this_month: Math.round(k.status.buckets.living.left),
     alerts: k.alerts.map((a) => `${a.title}. ${a.body}`),
-    what_if: amt ? { amount: amt, extra_days_of_work: timeLabel(k.days(amt)), days_of_safe_spend: k.safe.value ? Math.round(amt / k.safe.value) : null } : null,
     datasets,
   };
 }
@@ -197,15 +216,15 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
           {showPast && (
             <motion.div key="past" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden space-y-3">
               {past.map((mm, i) => (
-                <Bubble key={"p" + i} role={mm.role} initial={me}><Rich text={mm.content} /></Bubble>
+                <Bubble key={"p" + i} role={mm.role} initial={me} face={mm.role === "assistant" ? moodFace(mm.mood ?? null) : undefined}><Rich text={mm.content} /></Bubble>
               ))}
               <div className="flex items-center gap-2 text-[11px] text-muted font-bold uppercase tracking-wide"><span className="h-px flex-1 bg-[color:var(--glass-edge)]" />today<span className="h-px flex-1 bg-[color:var(--glass-edge)]" /></div>
             </motion.div>
           )}
         </AnimatePresence>
-        <Bubble role="assistant"><span>{opening}</span></Bubble>
+        <Bubble role="assistant" face="neutral"><span>{opening}</span></Bubble>
         {msgs.map((mm, i) => (
-          <Bubble key={i} role={mm.role} initial={me}>
+          <Bubble key={i} role={mm.role} initial={me} face={mm.role === "assistant" ? (mm.failed ? "neutral" : moodFace(mm.mood ?? null)) : undefined}>
             {mm.role === "assistant" && moodSay(mm.mood) && <div className="mood-cap">{name} {moodSay(mm.mood)}</div>}
             {mm.role === "assistant" ? <Rich text={mm.content} /> : <div className="whitespace-pre-wrap">{mm.content}</div>}
             {mm.failed && <button className="chip h-7 mt-2" onClick={() => retry(i)}>Try again</button>}
@@ -227,7 +246,15 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
   );
 }
 
-function Bubble({ role, children, initial }: { role: "user" | "assistant"; children: React.ReactNode; initial?: string }) {
+function Bubble({ role, children, initial, face }: { role: "user" | "assistant"; children: React.ReactNode; initial?: string; face?: Face }) {
+  // Kairos' replies carry his own small face, showing the mood of that reply
+  if (role === "assistant" && face) return (
+    <div className="flex items-start gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/brand/kairos-${face}.webp`} alt="" width={32} height={32} className="w-8 h-8 rounded-full object-cover object-top shrink-0 mt-0.5 ring-2 ring-white shadow-sm" style={{ background: "#EADCE6" }} />
+      <Bubble role="assistant">{children}</Bubble>
+    </div>
+  );
   if (role === "user" && initial) return (
     <div className="flex items-end justify-end gap-2">
       <Bubble role="user">{children}</Bubble>
