@@ -2,48 +2,27 @@
 
 /* ---------- Kairos tokens: Nidhi's Plum Rose glass, light by default, dark follows the device ---------- */
 :root {
-  --bg: #F2ECF3;
-  --panel: #FFFFFF;
-  --soft: #F5EDF3;
-  --line: #E3D3DF;
-  --ink: #241226;
-  --ink2: #5B4458;
-  --muted: #7A6177;
-  --accent: #8B456F;
-  --accent-ink: #FFFFFF;
-  --accent-soft: #F1E3EC;
-  --mast: #321A35;
-  --ok: #2F7A45; --ok-bg: #E5F2E8;
-  --warn: #9A5B00; --warn-bg: #FDF1DC;
-  --bad: #B3261E; --bad-bg: #FBE9E7;
-  --gold: #E0A43A;
-  --t-fixed: #6E5BC7; --t-savings: #1B9A6C; --t-planned: #C9861A; --t-living: #C94F8F;
-  --glass: rgba(255,255,255,.58); --glass-2: rgba(255,255,255,.42); --glass-brd: rgba(255,255,255,.75);
-  --glass-edge: rgba(120,80,120,.14); --glass-hi: rgba(255,255,255,.9);
-  --shadow: 0 10px 30px -12px rgba(60,20,70,.22), 0 2px 6px -2px rgba(60,20,70,.08);
-  --sheen: linear-gradient(160deg, rgba(255,255,255,.60) 0%, rgba(255,255,255,.10) 26%, transparent 46%, transparent 72%, rgba(255,255,255,.14) 100%);
-  --orb1: rgba(196,120,170,.40); --orb2: rgba(120,140,235,.32); --orb3: rgba(240,180,120,.30); --orb4: rgba(90,190,170,.22);
-  --grad: linear-gradient(120deg, #4A2350, #321A35 60%, #26112A);
+  /* one theme: the deep plum of Nidhi's passkey screen, glass on top */
+  --bg: #1E0D22;
+  --page: radial-gradient(120% 80% at 0% 0%, #5E2A60 0%, transparent 55%), radial-gradient(90% 70% at 100% 100%, #3B1840 0%, transparent 60%), linear-gradient(160deg, #3A1A40 0%, #261029 50%, #170A1A 100%);
+  --panel: #3A1B40; --soft: rgba(255,255,255,.07); --line: rgba(255,255,255,.16);
+  --ink: #FBF2F8; --ink2: #EAD6E4; --muted: #CDB2C6;
+  --accent: #F6C9E2; --accent-ink: #2E1533; --accent-soft: rgba(246,201,226,.16);
+  --mast: #2A122E;
+  --ok: #9BE0AE; --ok-bg: rgba(80,190,120,.20); --warn: #FFD27A; --warn-bg: rgba(242,180,60,.20); --bad: #FF9A90; --bad-bg: rgba(255,100,90,.20);
+  --gold: #F6C76E;
+  --t-fixed: #ADA0FF; --t-savings: #5FD9AA; --t-planned: #F5BE5A; --t-living: #FF9CCB;
+  --glass: rgba(255,255,255,.065); --glass-2: rgba(255,255,255,.05); --glass-brd: rgba(255,255,255,.16);
+  --glass-edge: rgba(255,255,255,.08); --glass-hi: rgba(255,255,255,.18);
+  --shadow: 0 16px 40px -16px rgba(20,4,24,.65), 0 2px 8px -2px rgba(20,4,24,.35);
+  --sheen: linear-gradient(160deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.03) 30%, transparent 50%, transparent 75%, rgba(255,255,255,.05) 100%);
+  --orb1: rgba(170,80,150,.22); --orb2: rgba(100,70,200,.16); --orb3: rgba(220,150,80,.08); --orb4: rgba(50,150,130,.08);
+  --grad: linear-gradient(135deg, #8A4479, #5B2A5E 55%, #2E1533);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.25, 1);
   --radius: 18px;
   --safe-b: env(safe-area-inset-bottom, 0px);
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0B070D; --panel: #1F1121; --soft: #28162B; --line: #3A2540;
-    --ink: #F4EAF2; --ink2: #D6C2D2; --muted: #B39AAE;
-    --accent: #E2B4D3; --accent-ink: #2A1230; --accent-soft: #3A2140; --mast: #2A152D;
-    --ok: #8FD19E; --ok-bg: #16301E; --warn: #F2C26B; --warn-bg: #352512; --bad: #FF8A80; --bad-bg: #3B1714; --gold: #F2C26B;
-    --t-fixed: #9C8CF0; --t-savings: #3FC497; --t-planned: #E8B04A; --t-living: #E07FB0;
-    --glass: rgba(255,255,255,.06); --glass-2: rgba(255,255,255,.04); --glass-brd: rgba(255,255,255,.12);
-    --glass-edge: rgba(255,255,255,.06); --glass-hi: rgba(255,255,255,.14);
-    --shadow: 0 14px 40px -14px rgba(0,0,0,.7), 0 2px 8px -2px rgba(0,0,0,.4);
-    --sheen: linear-gradient(160deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.03) 30%, transparent 50%, transparent 75%, rgba(255,255,255,.05) 100%);
-    --orb1: rgba(150,60,130,.45); --orb2: rgba(70,80,200,.35); --orb3: rgba(190,110,40,.22); --orb4: rgba(30,140,120,.20);
-    color-scheme: dark;
-  }
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -64,7 +43,8 @@
   --font-serif: "Instrument Serif", Georgia, serif;
 }
 
-html, body { background: var(--bg); color: var(--ink); }
+html { background: var(--bg); }
+body { background: var(--page); background-attachment: fixed; background-color: var(--bg); color: var(--ink); min-height: 100dvh; }
 body {
   font-family: var(--font-sans); font-size: 14px; letter-spacing: -.003em;
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none;
@@ -118,7 +98,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 
 /* plum glass masthead, as in Nidhi */
 .mast {
-  background: linear-gradient(120deg, rgba(40,18,44,.88), rgba(64,28,70,.82) 60%, rgba(40,18,44,.88));
+  background: linear-gradient(135deg, rgba(36,14,40,.72), rgba(58,24,64,.62) 60%, rgba(30,12,34,.78));
   -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
   color: #F4EAF2; border-color: rgba(255,255,255,.10);
 }
@@ -134,15 +114,15 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: .45; pointer-events: none; }
 .btn-primary {
-  color: #fff;
-  background: linear-gradient(180deg, color-mix(in oklab, #8B456F 82%, #fff), #8B456F);
-  border: 1px solid rgba(255,255,255,.45);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 6px 18px -8px #8B456F;
+  color: #2E1533;
+  background: linear-gradient(180deg, #FFF6FB, #F3CBE2);
+  border: 1px solid rgba(255,255,255,.7);
+  box-shadow: inset 0 1px 0 #fff, 0 8px 22px -10px rgba(0,0,0,.55);
 }
 .btn-ghost { background: var(--glass-2); color: var(--ink); border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 var(--glass-hi); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .btn-quiet { color: var(--ink2); }
 @media (hover: hover) and (pointer: fine) {
-  .btn-primary:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 10px 22px -8px #8B456F; }
+  .btn-primary:hover { box-shadow: inset 0 1px 0 #fff, 0 12px 26px -10px rgba(0,0,0,.6); }
   .btn-ghost:hover { background: color-mix(in oklab, var(--accent) 8%, var(--glass)); }
 }
 .press { transition: transform 160ms var(--ease-out); }
@@ -155,7 +135,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
   transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .chip:active { transform: scale(0.97); }
-.chip[data-on="true"] { color: #fff; border-color: rgba(255,255,255,.5); background: linear-gradient(180deg, color-mix(in oklab, #8B456F 82%, #fff), #8B456F); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 4px 12px -6px #8B456F; }
+.chip[data-on="true"] { color: #2E1533; border-color: rgba(255,255,255,.7); background: linear-gradient(180deg, #FFF6FB, #F3CBE2); box-shadow: inset 0 1px 0 #fff, 0 4px 12px -6px rgba(0,0,0,.5); }
 
 .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 750; border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
 .p-ok { background: var(--ok-bg); color: var(--ok); } .p-warn { background: var(--warn-bg); color: var(--warn); } .p-bad { background: var(--bad-bg); color: var(--bad); } .p-mute { background: var(--soft); color: var(--muted); } .p-acc { background: var(--accent-soft); color: var(--accent); }
@@ -165,6 +145,8 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
   background: color-mix(in oklab, var(--ink) 4%, var(--glass)); border: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
   color: var(--ink); font-size: 16px; outline: none; transition: border-color 160ms ease, box-shadow 160ms ease;
 }
+.input::placeholder { color: color-mix(in oklab, var(--ink) 45%, transparent); }
+select.input option { background: #3A1B40; color: var(--ink); }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
 .input-sm { height: 38px; font-size: 14px; border-radius: 11px; padding: 0 10px; }
 .label { font-size: 11px; color: var(--muted); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
@@ -172,9 +154,9 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 /* the gradient glass indicator that slides under the selected pill (Nidhi ux-ind) */
 .ind {
   position: absolute; border-radius: 99px; pointer-events: none; z-index: 0;
-  background: linear-gradient(180deg, color-mix(in oklab, #8B456F 78%, rgba(255,255,255,.5)) 0%, color-mix(in oklab, #8B456F 92%, transparent) 50%, color-mix(in oklab, #8B456F 96%, #1a0a18) 100%);
-  border: 1px solid rgba(255,255,255,.5);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -1px 1px rgba(0,0,0,.10), 0 6px 18px -8px #8B456F;
+  background: linear-gradient(180deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.22) 55%, rgba(255,255,255,.16) 100%);
+  border: 1px solid rgba(255,255,255,.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -1px 1px rgba(0,0,0,.10), 0 8px 20px -10px rgba(0,0,0,.6);
   transition: transform .42s var(--ease-in-out), width .42s var(--ease-in-out), top .42s var(--ease-in-out), height .42s var(--ease-in-out);
 }
 .ind::after { content: ""; position: absolute; left: 8%; right: 8%; top: 1px; height: 46%; border-radius: 99px; background: linear-gradient(180deg, rgba(255,255,255,.48), rgba(255,255,255,0)); }

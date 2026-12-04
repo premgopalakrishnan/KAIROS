@@ -12,6 +12,22 @@ async function chunked(sb: SupabaseClient, table: string, rows: object[], size =
   }
 }
 
+const MONEY_TABLES = ["wishes", "transactions", "merchants", "plans", "kitties", "commitments", "goals", "chat_messages", "nudges", "month_closes", "statements", "scans", "income_sources", "categories"];
+
+/** Admin: wipe Kairos back to a blank first-run (logins and connected mailboxes stay), so anyone can go through setup again. */
+export async function resetKairos(sb: SupabaseClient) {
+  const { data: h } = await sb.from("households").select("id").order("created_at").limit(1).single();
+  if (!h) throw new Error("Household not found");
+  await sb.from("households").update({ focus_goal_id: null }).eq("id", h.id);
+  for (const t of MONEY_TABLES) {
+    const { error } = await sb.from(t).delete().eq("user_id", h.id);
+    if (error) throw new Error(`clear ${t}: ${error.message}`);
+  }
+  await sb.from("mailbox_connections").update({ last_scan_at: null }).eq("user_id", h.id);
+  const { error } = await sb.from("households").update({ name: "Kairos", onboarded: false, banked_start: 0, tracking_since: null, budget_month: null, wish_monthly: 0 }).eq("id", h.id);
+  if (error) throw new Error(error.message);
+}
+
 export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void) {
   const { data: h } = await sb.from("households").select("id").order("created_at").limit(1).single();
   const uid = h?.id as string | undefined;
@@ -23,7 +39,7 @@ export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void)
 
   onStep?.("Clearing old data");
   await sb.from("households").update({ focus_goal_id: null }).eq("id", uid);
-  for (const t of ["wishes", "transactions", "merchants", "plans", "kitties", "commitments", "goals", "chat_messages", "nudges", "month_closes", "statements", "scans", "income_sources", "categories"]) {
+  for (const t of MONEY_TABLES) {
     const { error } = await sb.from(t).delete().eq("user_id", uid);
     if (error) throw new Error(`clear ${t}: ${error.message}`);
   }

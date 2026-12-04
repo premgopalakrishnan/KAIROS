@@ -33,7 +33,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
   };
 
   return (
-    <div className="space-y-4 max-w-[860px]">
+    <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3 rise">
         <div>
           <div className="kicker">Signed in as {p.name || data!.email} · {data!.email.replace(/@kairos\.app$/, "")}{p.role === "admin" ? " · admin" : ""}</div>
@@ -77,7 +77,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
         <div className="flex h-8 rounded-xl overflow-hidden text-[11px] font-bold mt-3">
           {BUCKETS.map((b) => {
             const w = (k.totals[b] / Math.max(k.income.value, allocated, 1)) * 100;
-            return w > 0 ? <div key={b} className="flex items-center px-2 text-white truncate" style={{ width: `${w}%`, background: `color-mix(in oklab, var(--t-${b}) 82%, transparent)` }}>{w > 8 ? `${Math.round((k.totals[b] / (k.income.value || 1)) * 100)}%` : ""}</div> : null;
+            return w > 0 ? <div key={b} className="flex items-center px-2 text-[#2E1533] truncate" style={{ width: `${w}%`, background: `color-mix(in oklab, var(--t-${b}) 82%, transparent)` }}>{w > 8 ? `${Math.round((k.totals[b] / (k.income.value || 1)) * 100)}%` : ""}</div> : null;
           })}
         </div>
         <div className="grid gap-3 mt-4">

@@ -47,7 +47,7 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
         <div className="flex h-9 rounded-xl overflow-hidden text-[11.5px] font-bold">
           {BUCKETS.map((b) => {
             const w = k.income.value ? (k.totals[b] / Math.max(k.income.value, allocated)) * 100 : 25;
-            return w > 0 ? <div key={b} className="flex items-center px-2 text-white truncate" style={{ width: `${w}%`, background: `color-mix(in oklab, var(--t-${b}) 82%, transparent)` }}>{w > 9 ? `${BUCKET_LABEL[b].split(" ")[0]} ${Math.round((k.totals[b] / (k.income.value || 1)) * 100)}%` : ""}</div> : null;
+            return w > 0 ? <div key={b} className="flex items-center px-2 text-[#2E1533] truncate" style={{ width: `${w}%`, background: `color-mix(in oklab, var(--t-${b}) 82%, transparent)` }}>{w > 9 ? `${BUCKET_LABEL[b].split(" ")[0]} ${Math.round((k.totals[b] / (k.income.value || 1)) * 100)}%` : ""}</div> : null;
           })}
         </div>
       </div>

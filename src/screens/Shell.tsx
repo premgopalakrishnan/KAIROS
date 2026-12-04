@@ -28,6 +28,7 @@ export default function Shell() {
   const [route, setRoute] = useState<Route>("home");
   const [add, setAdd] = useState(false);
   const [bell, setBell] = useState(false);
+  const [skipSetup, setSkipSetup] = useState(false);
   const [seeding, setSeeding] = useState<string | null>(null);
   const toast = useToast();
   const lock = useIdleLock(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
@@ -58,7 +59,7 @@ export default function Shell() {
   if (error) return <Splash line={`Couldn't load: ${error}`} />;
   if (loading || !data || !k) return <Splash />;
   if (seeding) return <Splash line={seeding + "…"} />;
-  if (!data.hh.onboarded) {
+  if (!data.hh.onboarded && !skipSetup) {
     if (data.profile.role !== "admin") return <Waiting line="Kairos isn't set up yet. An admin finishes the first setup, then you're in." />;
     const sample = async () => {
       if (!confirm("Load the sample persona (Arjun, six months of history)? You can replace it later.")) return;
@@ -66,7 +67,7 @@ export default function Shell() {
       try { await loadDemo(sb(), setSeeding); await refresh(); } catch (e) { toast.show((e as Error).message); }
       setSeeding(null);
     };
-    return <Setup onDone={() => refresh()} onSample={sample} />;
+    return <Setup onDone={() => refresh()} onSample={sample} onSkip={() => { setSkipSetup(true); setRoute("settings"); }} />;
   }
 
   const nav = ([
@@ -114,7 +115,7 @@ export default function Shell() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1180px] px-4 md:px-7 pt-4 md:pt-7" style={{ paddingBottom: "calc(116px + var(--safe-b))" }}>
+        <main className="mx-auto max-w-[1360px] px-4 md:px-7 pt-4 md:pt-7" style={{ paddingBottom: "calc(116px + var(--safe-b))" }}>
           {view === "home" && <Home onGo={go} toast={toast.show} />}
           {view === "budget" && <Budget onGo={go} toast={toast.show} />}
           {view === "plan" && <Plan toast={toast.show} />}
@@ -139,7 +140,7 @@ function IconBtn({ label, onClick, children, dot }: { label: string; onClick: ()
   return (
     <button aria-label={label} onClick={onClick} className="press relative w-10 h-10 grid place-items-center rounded-full btn-ghost">
       {children}
-      {!!dot && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 grid place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: "var(--bad)" }}>{dot}</span>}
+      {!!dot && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 grid place-items-center rounded-full text-[10px] font-bold text-[#2E1533]" style={{ background: "var(--bad)" }}>{dot}</span>}
     </button>
   );
 }
@@ -166,7 +167,7 @@ function BottomNav({ items, route, onGo, onAdd }: { items: { r: Route; label: st
   const left = items.slice(0, 2), right = items.slice(2);
   const Btn = (i: (typeof items)[number]) => (
     <button key={i.r} data-k={i.r} onClick={() => onGo(i.r)} className={`relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold ${route === i.r ? "text-white" : "text-muted"}`}>
-      <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
+      <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-[#2E1533] font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
       {i.label}
     </button>
   );

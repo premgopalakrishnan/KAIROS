@@ -12,7 +12,7 @@ const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
 const LIVING: [string, number][] = [["Groceries", 0.3], ["Eating out", 0.13], ["Fuel and transport", 0.16], ["Shopping", 0.18], ["Health", 0.07], ["Entertainment and other", 0.16]];
 const round500 = (n: number) => Math.round(n / 500) * 500;
 
-export default function Setup({ onDone, onSample }: { onDone: () => void; onSample?: () => void }) {
+export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void; onSample?: () => void; onSkip?: () => void }) {
   const { data } = useStore();
   const [step, setStep] = useState(0);
   const [fullName, setFullName] = useState(data!.hh.name && data!.hh.name !== "Kairos" ? data!.hh.name : "");
@@ -36,6 +36,7 @@ export default function Setup({ onDone, onSample }: { onDone: () => void; onSamp
   };
 
   const finish = async () => {
+    if (busy) return;
     setBusy(true);
     const uid = data!.hh.id;
     const month1 = todayIST().slice(0, 7) + "-01";
@@ -44,24 +45,35 @@ export default function Setup({ onDone, onSample }: { onDone: () => void; onSamp
       ...(savings ?? []).filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), bucket: "savings", monthly_target: num(r.amount) })),
       ...(planned ?? []).filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), bucket: "planned", monthly_target: 0, annual_amount: num(r.amount), due_month: r.month ?? 12 })),
       ...(living ?? []).filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), bucket: "living", monthly_target: num(r.amount) })),
-    ].map((c, i) => ({ ...c, user_id: uid, sort: 100 + i }));
+    ]
+      // one line per name: the database keeps category names unique
+      .filter((c, i, all) => all.findIndex((x) => x.name.toLowerCase() === c.name.toLowerCase()) === i)
+      .map((c, i) => ({ ...c, user_id: uid, sort: 100 + i }));
     const streams = incomes.filter((r) => r.name.trim() && num(r.amount)).map((r, i) => ({ kind: r.kind ?? "other", label: r.name.trim(), amount_monthly: num(r.amount), payday: r.day ?? 1, varies: false, sort: i }));
+    // start clean, so pressing the button twice or re-running setup never doubles anything
+    await sb().from("income_sources").delete().eq("user_id", uid);
+    await sb().from("categories").delete().eq("user_id", uid);
     const e1 = (await sb().from("income_sources").insert(streams)).error;
     const e2 = (await sb().from("categories").insert(cats)).error;
     const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: num(saved), tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
     setBusy(false);
     const err = e1 ?? e2 ?? e3;
-    if (err) alert(err.message); else onDone();
+    if (err) alert(/duplicate|unique/i.test(err.message) ? "Two lines have the same name. Rename one and try again." : err.message); else onDone();
   };
 
   const steps = ["Income", "Fixed", "Your split"];
   return (
     <div className="min-h-dvh px-4 py-6 md:py-12">
-      <div className="mx-auto max-w-[640px] space-y-4">
+      <div className="mx-auto max-w-[1120px] space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5"><Mark size={34} /><span className="font-extrabold text-[18px]">Kairos</span></div>
-          <Pills size="sm" value={String(step)} onChange={(v) => Number(v) < step && setStep(Number(v))} options={steps.map((s, i) => ({ value: String(i), label: `${i + 1}. ${s}` }))} />
+          <div className="flex items-center gap-2">
+            <Pills size="sm" value={String(step)} onChange={(v) => Number(v) < step && setStep(Number(v))} options={steps.map((s, i) => ({ value: String(i), label: `${i + 1}. ${s}` }))} />
+            {onSkip && <button className="btn btn-ghost h-9 px-3 text-[13px]" onClick={onSkip}>Skip to Settings</button>}
+          </div>
         </div>
+        <div className="grid gap-4 lg:grid-cols-[1fr_340px] items-start">
+        <div className="space-y-4 min-w-0">
 
         {step === 0 && (
           <section className="card p-5 space-y-3 rise">
@@ -98,14 +110,29 @@ export default function Setup({ onDone, onSample }: { onDone: () => void; onSamp
               <h1 className="text-[24px] font-extrabold tracking-tight">Here&apos;s a split for the rest</h1>
               <p className="text-[14px] text-ink2">{inr(split.left)} is left after fixed commitments. Kairos suggests this; change any number. It stays the same each month, and on the 1st Kairos asks if you want to change it.</p>
             </div>
+            <div className="grid gap-3">
             <div className="tile tint-savings"><div className="font-extrabold text-[14px] mb-2">Savings and investments</div><Rows rows={savings} setRows={(r) => setSavings(r)} amountLabel="₹ a month" addLabel="Add" /></div>
             <div className="tile tint-planned"><div className="font-extrabold text-[14px]">Planned extras</div><div className="text-[12px] text-muted mb-2">Costs that don&apos;t come every month. Enter the yearly amount and the month it&apos;s due.</div><Rows rows={planned} setRows={(r) => setPlanned(r)} amountLabel="₹ a year" withMonth addLabel="Add" /></div>
             <div className="tile tint-living"><div className="font-extrabold text-[14px] mb-2">Daily living</div><Rows rows={living} setRows={(r) => setLiving(r)} amountLabel="₹ a month" addLabel="Add" /></div>
+            </div>
             <label className="block"><span className="label">Savings you already have (optional)</span><input className="input mt-1" inputMode="numeric" placeholder="₹0" value={saved} onChange={(e) => setSaved(e.target.value)} />
               <span className="text-[12px] text-muted">Counted in your time banked: {timeLabel(fde ? num(saved) / fde : 0)}.</span></label>
             <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(1)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy} onClick={finish}>{busy ? "Saving…" : "Start tracking"}</button></div>
           </section>
         )}
+        </div>
+        <aside className="card p-5 space-y-3 hidden lg:block sticky top-6">
+          <div className="kicker">Why Kairos asks</div>
+          <p className="text-[14px] text-ink2">Kairos turns money into time. Income minus fixed commitments, spread over 30 days, is your <b className="text-ink">free daily earning</b>.</p>
+          <div className="card-soft p-3 text-[13px] space-y-1.5">
+            <div className="flex justify-between"><span className="text-muted">Expected income</span><b>{inr(income)}</b></div>
+            <div className="flex justify-between"><span className="text-muted">Fixed commitments</span><b>{inr(fixedTotal)}</b></div>
+            <div className="flex justify-between"><span className="text-muted">Free daily earning</span><b>{inr(fde)}</b></div>
+          </div>
+          <p className="text-[13px] text-muted">{fde ? `A ₹30,000 phone would be ${timeLabel(extraDays(30000, fde).value)} of extra work.` : "Add income to see what a purchase costs in time."}</p>
+          <p className="text-[12px] text-muted">Everything here can be changed later in Settings.</p>
+        </aside>
+        </div>
       </div>
     </div>
   );

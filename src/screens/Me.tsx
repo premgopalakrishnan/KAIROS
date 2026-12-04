@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Bell, Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
-import { loadDemo } from "@/demo/load";
+import { loadDemo, resetKairos } from "@/demo/load";
 import { importRows, readFile } from "@/lib/statement";
 import { Pills, Section } from "@/ui/kit";
 import { hashPin, hasPasskey, registerPasskey } from "./Lock";
@@ -75,6 +75,12 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
     try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Sample data loaded"); } catch (e) { toast((e as Error).message); }
     setBusy(null);
   };
+  const startOver = async () => {
+    if (!confirm("Start over? Every budget line, income stream, transaction and wish is deleted, and the next admin to open Kairos goes through setup again. Logins and the connected mailbox stay.")) return;
+    setBusy("reset");
+    try { await resetKairos(sb()); await refresh(); toast("Kairos is blank again. Setup opens next."); } catch (e) { toast((e as Error).message); }
+    setBusy(null);
+  };
   const removeSample = async () => {
     if (!confirm("Remove all sample transactions? Real ones from mail and statements stay.")) return;
     await sb().from("transactions").delete().eq("is_demo", true).eq("user_id", data!.hh.id);
@@ -141,10 +147,11 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
       </Section>
 
       {isAdmin && (
-        <Section title="Sample data">
+        <Section title="Sample data and reset">
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><RotateCcw size={16} /> Load sample data (Arjun)</button>
             <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample transactions</button>
+            <button className="btn btn-ghost t-bad" disabled={busy === "reset"} onClick={startOver}><RotateCcw size={16} /> Start over (run setup again)</button>
           </div>
           <p className="text-[12px] text-muted mt-2">A made-up persona with six months of history, for demos. It is tagged, so it can be removed in one go.</p>
         </Section>
