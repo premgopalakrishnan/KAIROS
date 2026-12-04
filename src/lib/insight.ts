@@ -90,8 +90,10 @@ function levers(k: Kairos, lines: LineRead[]): Lever[] {
     const m = monthOf(t.txn_date), n = k.merchantName(t);
     if (m === k.month) cur.set(n, (cur.get(n) ?? 0) + t.amount); else if (prev.includes(m)) usual.set(n, (usual.get(n) ?? 0) + t.amount / 3);
   }
-  const hot = [...cur].map(([n, v]) => ({ n, over: v - (usual.get(n) ?? 0) * f, v })).filter((x) => x.over > 500 && usual.has(x.n)).sort((a, b) => b.over - a.over)[0];
-  if (hot) push({ id: "hot", title: `Give ${hot.n} a week off`, detail: `${inr(hot.v)} so far this month, ${inr(hot.over)} ahead of your usual pace there.`, monthly: Math.round(hot.over), oneOff: true, ask: `${hot.n} is running ahead of my usual pace this month. How bad is it, and what should I do for the rest of the month?` });
+  const hot = [...cur].map(([n, v]) => ({ n, over: v - (usual.get(n) ?? 0) * f, v, week: (usual.get(n) ?? 0) / 4.35 })).filter((x) => x.over > 500 && usual.has(x.n)).sort((a, b) => b.over - a.over)[0];
+  // money already spent can't be kept: the saving is what a week without it would have cost, from here on
+  const daysLeft = Math.max(0, 1 - k.status.dayFrac) * 30.4;
+  if (hot && hot.week >= 300 && daysLeft >= 7) push({ id: "hot", title: `Give ${hot.n} a week off`, detail: `${inr(hot.v)} so far this month, ${inr(hot.over)} ahead of your usual pace there. A week without it from today keeps about ${inr(hot.week)}.`, monthly: Math.round(hot.week), oneOff: true, ask: `${hot.n} is running ahead of my usual pace this month. What's already spent is gone; what should I do for the rest of the month?` });
   return out.filter((l) => l.monthly > 0).sort((a, b) => Number(!!a.oneOff) - Number(!!b.oneOff) || b.monthly - a.monthly).slice(0, 4);
 }
 

@@ -92,7 +92,7 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
 
   useEffect(() => {
     sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
-      .then(({ data: rows }) => { if ((rows ?? []).length) setShowPast(true); setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))); });
+      .then(({ data: rows }) => { setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))); });
   }, []);
   useEffect(() => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [msgs, busy, showPast, past.length]);
   const sendRef = useRef<(q: string) => void>(() => {});
@@ -104,11 +104,25 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
     window.addEventListener("kairos:ask", take);
     return () => window.removeEventListener("kairos:ask", take);
   }, [ready]);
+  // a different opener each visit, picked from what is actually going on this month
+  const [seed] = useState(() => Math.random());
   const opening = useMemo(() => {
     if (!k) return "";
     const nm = firstName(data?.hh.name) || data?.profile.name || "";
-    return `Welcome back${nm ? ", " + nm : ""}. I've got chai. You've got a money question. Go on.`;
-  }, [k, data?.hh.name, data?.profile.name]);
+    const you = nm ? `, ${nm}` : "";
+    const h = new Date().getHours();
+    const over = k.status.lines.filter((l) => l.bucket === "living" && l.state === "over").map((l) => l.cat.name);
+    const late = k.inc.filter((x) => x.state === "late").map((x) => x.stream.label ?? "income");
+    const pick = (xs: string[]) => xs[Math.floor(seed * xs.length) % xs.length];
+    const lines = [
+      ...(over.length ? [`Ah${you}. ${over[0]} is over its target and it's only day ${Number(k.today.slice(8))}. Sit. Let's talk before it gets worse.`, `${over[0]} has already gone past its budget${you}. I've been waiting for you. Ask away.`] : []),
+      ...(late.length ? [`${late[0]} hasn't landed yet${you}, and I'm already worried for you. What do you want to know?`] : []),
+      h < 11 ? `Good morning${you}. Early riser, careful spender? We'll see. Ask me anything about your money.` : h < 17 ? `Back again${you}? Either something good happened, or something expensive. Which one?` : h < 22 ? `Evening${you}. Chai's ready, and so is your ledger. Ask.` : `It's late${you}. Nothing good is ever bought after 10 PM. What's on your mind?`,
+      `Welcome back${you}. I've done the maths. You bring the questions.`,
+      `Arre${you}, come. Your money has stories to tell, and some of them are embarrassing.`,
+    ];
+    return pick(lines);
+  }, [k, data?.hh.name, data?.profile.name, seed]);
   if (!k || !data) return null;
 
   const send = async (q: string, base?: Msg[]) => {
@@ -159,7 +173,7 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
           <h2 className={`serif leading-none ${active ? "text-[22px]" : "text-[28px] md:text-[32px]"}`}>Talk to {name}</h2>
           <div className="text-[13px] text-muted mt-1.5 kh-sub" aria-live="polite">{busy && wait ? <span className="kh-line">{FACE_WORD[wait.face]}</span> : lastMood ? <span className="kh-line">{name} {moodSay(lastMood)}</span> : "AI money guide"}</div>
         </div>
-        {past.length > 0 && <div className="self-end pb-3 pr-3 shrink-0"><button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button></div>}
+        {past.length > 0 && <div className="self-end pb-3 pr-3 shrink-0"><button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide history" : `History (${Math.ceil(past.length / 2)})`}</button></div>}
       </div>
       <div ref={scroller} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 scroll-soft">
         <AnimatePresence initial={false}>
@@ -173,11 +187,6 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
           )}
         </AnimatePresence>
         <Bubble role="assistant"><span>{opening}</span></Bubble>
-        {/* suggested questions: wrapped rows inside the chat window, no sideways scrolling */}
-        {(() => { const left = chips.filter((c) => !msgs.some((m) => m.role === "user" && m.content === c)).slice(0, 6); return left.length > 0 && (
-          <div className="flex flex-wrap gap-2 pl-1" aria-label="Suggested questions">
-            {left.map((c) => <button key={c} type="button" className="chip h-8" disabled={busy} onClick={() => send(c)}>{c}</button>)}
-          </div>); })()}
         {msgs.map((mm, i) => (
           <Bubble key={i} role={mm.role} initial={me}>
             {mm.role === "assistant" && moodSay(mm.mood) && <div className="mood-cap">{name} {moodSay(mm.mood)}</div>}
@@ -189,6 +198,10 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
         ))}
         <div aria-live="polite" className="min-h-0">{busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><span className="w-2 h-2 rounded-full think-dot" style={{ background: "#A5729B" }} /><span key={line} className="kh-line">{wait ? wait.lines[line] : `${name} is thinking…`}</span></div>}</div>
       </div>
+      {/* suggestions: centred above the input, gone for good once the first question of this visit is asked */}
+      {msgs.length === 0 && !showPast && <div className="px-3 pb-3 flex flex-wrap justify-center gap-2 shrink-0" aria-label="Suggested questions">
+        {chips.slice(0, 6).map((c) => <button key={c} type="button" className="chip h-8" disabled={busy} onClick={() => send(c)}>{c}</button>)}
+      </div>}
       <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input ref={inputRef} aria-label={`Ask ${name}`} className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />
         <button aria-label="Send" className="btn btn-primary w-12 p-0 shrink-0" disabled={!text.trim() || busy}><ArrowUp size={18} /></button>
