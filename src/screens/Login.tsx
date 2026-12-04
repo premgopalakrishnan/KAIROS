@@ -30,8 +30,8 @@ export default function Login() {
   };
 
   return (
-    <main className="min-h-dvh grid md:grid-cols-[1.05fr_1fr] p-3 gap-3">
-      <section className="mast rounded-[26px] relative overflow-hidden flex flex-col justify-between p-7 md:p-12 min-h-[44dvh]">
+    <main className="scene-dark min-h-dvh grid md:grid-cols-[1.05fr_1fr] p-3 gap-3">
+      <section className="glass rounded-[26px] relative overflow-hidden flex flex-col justify-between p-7 md:p-12 min-h-[44dvh]">
         <div className="flex items-center gap-3"><Mark size={44} /><div><div className="font-extrabold text-[20px] tracking-tight leading-none">Kairos</div><div className="text-[12px] opacity-75 mt-1">Hackathon Batch 30</div></div></div>
         <div className="rise max-w-md">
           <h1 className="text-[38px] md:text-[54px] font-extrabold tracking-tight leading-[1.02]">A moment closer to <span style={{ color: "#F2C26B" }}>your goal.</span></h1>

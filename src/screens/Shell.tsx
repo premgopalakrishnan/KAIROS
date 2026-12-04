@@ -84,25 +84,31 @@ export default function Shell() {
   const view: Route = allowed(route) ? route : "home";
 
   return (
-    <div className="min-h-dvh md:flex">
-      {/* desktop: glass side menu */}
-      <aside className="hidden md:flex md:flex-col w-[236px] shrink-0 sticky top-0 h-dvh p-3">
-        <div className="glass h-full flex flex-col p-3 rounded-[22px]">
-          <div className="flex items-center gap-2.5 px-2 py-2 mb-3">
-            <Mark size={36} />
-            <div><div className="font-extrabold text-[18px] leading-none tracking-tight">Kairos</div><div className="text-[11px] text-muted mt-1">a moment closer to your goal</div></div>
+    <div className="min-h-dvh">
+      {/* desktop: Nidhi-style dark plum masthead with the menu as pills */}
+      <header className="masthead hidden md:block sticky top-0 z-30">
+        <div className="mx-auto max-w-[1360px] px-7 pt-4 pb-3">
+          <div className="flex items-center gap-5">
+            <div className="flex items-center gap-3 min-w-0">
+              <Mark size={44} />
+              <div className="min-w-0">
+                <div className="leading-none"><span className="font-extrabold text-[24px] tracking-tight">Kairos</span> <span className="serif text-[22px] opacity-90">time desk</span></div>
+                <div className="text-[12.5px] text-muted mt-1 truncate">Money shown as time · <b className="text-ink2">a moment closer to your goal</b></div>
+              </div>
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              {addOn && <button className="btn btn-primary h-10" onClick={() => setAdd(true)}><Plus size={17} /> Quick add</button>}
+              {bellOn && <button className="btn btn-ghost h-10" onClick={() => setBell(true)}><Bell size={16} /> {alertsN > 0 ? <span className="pill" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }}>{alertsN}</span> : "Alerts"}</button>}
+              <IconBtn label={eye ? "Show amounts" : "Hide amounts"} onClick={() => setEye(!eye)}>{eye ? <EyeOff size={17} /> : <Eye size={17} />}</IconBtn>
+            </div>
           </div>
-          <RailNav items={[...nav, { r: "settings", label: "Settings", icon: <Settings2 size={19} /> }]} route={view} onGo={go} />
-          {addOn && <button className="btn btn-primary mt-4" onClick={() => setAdd(true)}><Plus size={18} /> Quick add</button>}
-          <div className="mt-auto space-y-2">
-            {bellOn && <button className="btn btn-ghost w-full h-10" onClick={() => setBell(true)}><Bell size={16} /> Notifications {alertsN > 0 && <span className="pill p-bad">{alertsN}</span>}</button>}
-            <button className="btn btn-ghost w-full h-10" onClick={() => setEye(!eye)}>{eye ? <EyeOff size={16} /> : <Eye size={16} />} {eye ? "Amounts hidden" : "Hide amounts"}</button>
-            <div className="text-[11px] text-muted px-2 pt-1">Hackathon Batch 30</div>
+          <div className="flex justify-center mt-3">
+            <MastNav items={[...nav, { r: "settings", label: "Settings", icon: <Settings2 size={16} /> }]} route={view} onGo={go} />
           </div>
         </div>
-      </aside>
+      </header>
 
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0">
         {/* phone: glass top bar */}
         <header className="md:hidden sticky top-0 z-30 px-3 pt-2">
           <div className="glass flex items-center justify-between px-3 h-14 rounded-[18px]">
@@ -115,7 +121,7 @@ export default function Shell() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1360px] px-4 md:px-7 pt-4 md:pt-7" style={{ paddingBottom: "calc(116px + var(--safe-b))" }}>
+        <main className="mx-auto max-w-[1360px] px-4 md:px-7 pt-4 md:pt-6" style={{ paddingBottom: "calc(116px + var(--safe-b))" }}>
           {view === "home" && <Home onGo={go} toast={toast.show} />}
           {view === "budget" && <Budget onGo={go} toast={toast.show} />}
           {view === "plan" && <Plan toast={toast.show} />}
@@ -145,17 +151,17 @@ function IconBtn({ label, onClick, children, dot }: { label: string; onClick: ()
   );
 }
 
-/* Pointer-following highlight on the side menu */
-function RailNav({ items, route, onGo }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void }) {
-  const f = useFollow<HTMLDivElement>(route, "y");
+/* The menu as one glass pill bar in the masthead; a light glass pill slides under the choice and follows the pointer (Nidhi) */
+function MastNav({ items, route, onGo }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void }) {
+  const f = useFollow<HTMLDivElement>(route, "x");
   return (
-    <div ref={f.ref} className="relative flex flex-col gap-1" onPointerLeave={f.leave}>
-      {f.hl && <span className="absolute left-0 right-0 rounded-xl ind-quiet" style={{ top: 0, height: f.hl.s, transform: `translateY(${f.hl.p}px)`, transition: "transform 260ms var(--ease-out), height 260ms var(--ease-out)" }} />}
+    <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center gap-1 p-1.5 rounded-full" style={{ background: "rgba(255,255,255,.07)", border: "1px solid rgba(255,255,255,.14)" }}>
+      {f.hl && <span className="ind-mast absolute rounded-full" style={{ top: 6, bottom: 6, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, transition: "transform 300ms var(--ease-out), width 300ms var(--ease-out)" }} />}
       {items.map((i) => (
         <button key={i.r} data-k={i.r} onPointerEnter={f.enter} onClick={() => onGo(i.r)}
-          className={`relative z-10 flex items-center gap-3 h-11 px-3 rounded-xl text-[14px] font-bold ${route === i.r ? "text-ink" : "text-muted"}`}>
-          <span className={route === i.r ? "t-acc" : ""}>{i.icon}</span>{i.label}
-          {!!i.badge && <span className="ml-auto pill p-acc">{i.badge}</span>}
+          className={`relative z-10 flex items-center gap-2 h-10 px-4 rounded-full text-[14.5px] font-semibold whitespace-nowrap transition-colors ${route === i.r ? "text-white" : "text-[#D9C8D7] hover:text-white"}`}>
+          {i.label}
+          {!!i.badge && <span className="pill" style={{ background: "#E9C3DD", color: "#3A2340" }}>{i.badge}</span>}
         </button>
       ))}
     </div>

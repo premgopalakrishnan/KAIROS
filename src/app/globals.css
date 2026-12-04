@@ -2,32 +2,56 @@
 
 /* ---------- Kairos tokens: Nidhi's Plum Rose glass, light by default, dark follows the device ---------- */
 :root {
-  /* one theme: the backdrop of Nidhi's PIN screen (near-black plum with soft plum, indigo and warm glows), white type, frosted glass */
+  /* Nidhi money desk: light pastel field, white frosted cards, plum ink, a dark plum masthead */
+  --bg: #F1ECF2;
+  --page:
+    radial-gradient(45% 55% at 0% 30%, rgba(232,196,222,.75) 0%, rgba(232,196,222,0) 70%),
+    radial-gradient(40% 50% at 100% 20%, rgba(214,212,240,.80) 0%, rgba(214,212,240,0) 70%),
+    radial-gradient(50% 45% at 100% 100%, rgba(244,218,206,.85) 0%, rgba(244,218,206,0) 70%),
+    #F1ECF2;
+  --panel: #FFFFFF; --soft: #F5EEF4; --line: #E6DAE4;
+  --ink: #2A1530; --ink2: #4E3A54; --muted: #7B6680;
+  --accent: #6E3A66; --accent-ink: #FFFFFF; --accent-soft: #F1E4EE;
+  --mast: #3A2340;
+  --ok: #2F7A45; --ok-bg: #E3F2E7; --warn: #8A5600; --warn-bg: #FBEFD8; --bad: #B3261E; --bad-bg: #FBE7E4;
+  --gold: #B07A12;
+  --t-fixed: #6E5BC7; --t-savings: #1B9A6C; --t-planned: #C9861A; --t-living: #C24F8B;
+  --glass: rgba(255,255,255,.72); --glass-2: rgba(255,255,255,.55); --glass-brd: rgba(255,255,255,.9);
+  --glass-edge: rgba(110,60,110,.10); --glass-hi: rgba(255,255,255,.95);
+  --shadow: 0 12px 34px -16px rgba(70,30,80,.25), 0 2px 6px -2px rgba(70,30,80,.08);
+  --sheen: linear-gradient(160deg, rgba(255,255,255,.7) 0%, rgba(255,255,255,.15) 26%, transparent 46%);
+  --orb1: rgba(0,0,0,0); --orb2: rgba(0,0,0,0); --orb3: rgba(0,0,0,0); --orb4: rgba(0,0,0,0);
+  --plum: linear-gradient(180deg, #8E5A86 0%, #6E3A66 50%, #552A50 100%);
+  --mast-bg: linear-gradient(180deg, #2F1B33 0%, #3D2643 45%, #4A3050 100%);
+  --grad: linear-gradient(135deg, #4A2846, #2A1730 60%, #1B0E1E);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.25, 1);
+  --radius: 20px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}
+/* the dark PIN-screen scene: login and lock */
+.scene-dark {
   --bg: #1B0E1E;
   --page:
     radial-gradient(55% 45% at 12% 14%, #54324D 0%, rgba(84,50,77,0) 70%),
     radial-gradient(50% 45% at 92% 30%, #343157 0%, rgba(52,49,87,0) 70%),
     radial-gradient(60% 40% at 50% 100%, #3F2A2D 0%, rgba(63,42,45,0) 70%),
     #1B0E1E;
-  --panel: #241626; --soft: rgba(255,255,255,.06); --line: rgba(255,255,255,.14);
-  --ink: #F6EEF5; --ink2: #DDCFDB; --muted: #AE9CAC;
-  --accent: #E7B8D6; --accent-ink: #FFFFFF; --accent-soft: rgba(231,184,214,.14);
-  --mast: #1B0E1E;
-  --ok: #8FDCA6; --ok-bg: rgba(70,180,110,.18); --warn: #F5CB78; --warn-bg: rgba(240,180,60,.16); --bad: #FF9389; --bad-bg: rgba(255,100,90,.16);
-  --gold: #F2C26B;
-  --t-fixed: #A99BFF; --t-savings: #5FD3A6; --t-planned: #F0B95A; --t-living: #F28EC1;
+  --ink: #F6EEF5; --ink2: #DDCFDB; --muted: #AE9CAC; --accent: #E7B8D6; --accent-soft: rgba(231,184,214,.14);
   --glass: rgba(255,255,255,.07); --glass-2: rgba(255,255,255,.05); --glass-brd: rgba(255,255,255,.14);
-  --glass-edge: rgba(255,255,255,.06); --glass-hi: rgba(255,255,255,.12);
-  --shadow: 0 18px 44px -18px rgba(0,0,0,.75), 0 2px 8px -2px rgba(0,0,0,.4);
-  --sheen: linear-gradient(160deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 30%, transparent 50%, transparent 75%, rgba(255,255,255,.04) 100%);
-  --orb1: rgba(0,0,0,0); --orb2: rgba(0,0,0,0); --orb3: rgba(0,0,0,0); --orb4: rgba(0,0,0,0);
-  --plum: linear-gradient(180deg, #9A6290 0%, #74406C 48%, #57294F 100%);
-  --grad: linear-gradient(135deg, #4A2846, #2A1730 60%, #1B0E1E);
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.25, 1);
-  --radius: 18px;
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  color-scheme: dark;
+  --glass-edge: rgba(255,255,255,.06); --glass-hi: rgba(255,255,255,.12); --line: rgba(255,255,255,.14);
+  --shadow: 0 18px 44px -18px rgba(0,0,0,.75);
+  --sheen: linear-gradient(160deg, rgba(255,255,255,.10) 0%, transparent 40%);
+  --bad: #FF9389; --ok: #8FDCA6;
+  background: var(--page); color: var(--ink); color-scheme: dark;
+}
+/* the Nidhi masthead band: dark plum, white type */
+.masthead {
+  background: var(--mast-bg); color: #F6EEF5;
+  --ink: #F6EEF5; --ink2: #E2D3E0; --muted: #BBA8BA;
+  --glass: rgba(255,255,255,.08); --glass-2: rgba(255,255,255,.07); --glass-brd: rgba(255,255,255,.16); --glass-hi: rgba(255,255,255,.12); --glass-edge: rgba(255,255,255,.05);
+  box-shadow: 0 10px 30px -18px rgba(40,10,50,.6);
 }
 
 @theme inline {
@@ -103,7 +127,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 
 /* plum glass masthead, as in Nidhi */
 .mast {
-  background: linear-gradient(135deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
+  background: var(--mast-bg);
   -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
   color: #F4EAF2; border-color: rgba(255,255,255,.10);
 }
@@ -127,7 +151,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 .btn-ghost { background: var(--glass-2); color: var(--ink); border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 var(--glass-hi); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .btn-quiet { color: var(--ink2); }
 @media (hover: hover) and (pointer: fine) {
-  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-primary:hover { filter: brightness(1.06); }
   .btn-ghost:hover { background: color-mix(in oklab, var(--accent) 8%, var(--glass)); }
 }
 .press { transition: transform 160ms var(--ease-out); }
@@ -151,7 +175,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
   color: var(--ink); font-size: 16px; outline: none; transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 .input::placeholder { color: color-mix(in oklab, var(--ink) 45%, transparent); }
-select.input option { background: #241626; color: var(--ink); }
+
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
 .input-sm { height: 38px; font-size: 14px; border-radius: 11px; padding: 0 10px; }
 .label { font-size: 11px; color: var(--muted); font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
@@ -167,7 +191,7 @@ select.input option { background: #241626; color: var(--ink); }
 .ind::after { content: ""; position: absolute; left: 8%; right: 8%; top: 1px; height: 46%; border-radius: 99px; background: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,0)); }
 .ind-quiet { background: color-mix(in oklab, var(--accent) 10%, var(--glass)); border: 1px solid var(--glass-brd); box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow); }
 .ind-quiet::after { display: none; }
-.ind-mast { background: linear-gradient(180deg, rgba(255,255,255,.34), rgba(255,255,255,.14)); border: 1px solid rgba(255,255,255,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 8px 22px -8px rgba(0,0,0,.6); }
+.ind-mast { background: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,.10)); border: 1px solid rgba(255,255,255,.34); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 8px 22px -8px rgba(0,0,0,.6); }
 
 /* bars */
 .bar { height: 8px; border-radius: 99px; background: color-mix(in oklab, var(--accent) 10%, transparent); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.08); }
