@@ -97,7 +97,7 @@ async function fetchAll(uid: string, email: string, only?: (keyof Data)[]): Prom
     out.profile = { ...me, ...money, id: me.id, name: me.name, role: me.role } as Profile;
     out.hh = { id: hid as string, name: (hname as string) ?? "", onboarded: !!money.onboarded };
   }
-  if (out.profile) out.profile = num([out.profile as Profile], ["cushion_months_now", "banked_start", "wish_monthly", "goal_amount"])[0];
+  if (out.profile) out.profile = num([out.profile as Profile], ["cushion_months_now", "banked_start", "wish_monthly", "goal_amount", "growth_rate"])[0];
   if (out.incomes) out.incomes = num(out.incomes as IncomeSource[], ["amount_monthly"]);
   if (out.goals) out.goals = num(out.goals as Goal[], ["target", "already_saved", "growth_rate"]);
   if (out.commitments) out.commitments = num(out.commitments as Commitment[], ["amount", "growth_rate"]);

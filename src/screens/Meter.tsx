@@ -37,7 +37,7 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         <Panel title="Saved and earned" color={WIN} rows={[
           { label: "Saved this month", v: P.saved, sub: P.savingsPlan ? `of ${inr(P.savingsPlan)} planned · ${timeLabel(k.days(P.saved))} of life bought back` : `${timeLabel(k.days(P.saved))} of life bought back`, pct: P.savingsPlan ? P.saved / P.savingsPlan : null },
           { label: "Income received", v: P.incomeIn, sub: `of ${inr(P.incomeExp)} expected this month`, pct: P.incomeExp ? P.incomeIn / P.incomeExp : null },
-          { label: "Saved in all", v: P.banked, sub: `${timeLabel(k.banked.days.value)} banked · grows to ${inr(Math.round(futureValue(P.banked, 0, 60)))} in 5 years at 11%`, pct: null },
+          { label: "Saved in all", v: P.banked, sub: `${timeLabel(k.banked.days.value)} banked · grows to ${inr(Math.round(futureValue(P.banked, 0, 60, k.growth)))} in 5 years at ${Math.round(k.growth * 1000) / 10}%`, pct: null },
         ]} onClick={() => onGo("plan")} />
         <div className="order-first lg:order-none">
           <svg viewBox="0 0 320 186" className="w-full max-w-[360px] mx-auto block" role="img" aria-label={m.line}>

@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Money } from "@/ui/kit";
 import { GoalCard, GoalCoach } from "./Goal";
+import { futureValue } from "@/engine/goal";
 import Me from "./Me";
 
 const KINDS = [["salary", "Salary"], ["rent", "Rent"], ["business", "Business"], ["freelance", "Freelance"], ["interest", "Interest"], ["dividend", "Dividend"], ["other", "Other"]] as const;
@@ -41,6 +42,8 @@ export default function Configure({ toast }: { toast: (m: string) => void }) {
       </header>
 
       <ProfileCard toast={toast} />
+
+      <GrowthCard toast={toast} />
 
       {k.on("goal") && <div><GoalCard onCoach={() => setCoach(true)} /><GoalCoach open={coach} onClose={() => setCoach(false)} toast={toast} /></div>}
 
@@ -143,6 +146,29 @@ function StreamRow({ s, toast }: { s: IncomeSource; toast: (m: string) => void }
       </select>
       <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove" onClick={remove}><Trash2 size={14} /></button>
     </div>
+  );
+}
+
+/* how fast savings are assumed to grow: drives the goal date and every "what it becomes" figure */
+function GrowthCard({ toast }: { toast: (m: string) => void }) {
+  const k = useKairos()!;
+  const { data, refresh } = useStore();
+  const [v, setV] = useState(Math.round(k.growth * 1000) / 10);
+  const save = async () => {
+    const { error } = await sb().from("households").update({ growth_rate: v / 100 }).eq("id", data!.hh.id);
+    if (error) toast(error.message); else { toast(`Savings growth set to ${v}% a year`); refresh(["profile"]); }
+  };
+  const five = futureValue(k.banked.saved, k.goalBase.pace, 60, v / 100);
+  return (
+    <section className="card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div><h2 className="text-[15px] font-extrabold">Expected growth on savings</h2>
+          <p className="text-[12.5px] text-muted">Used for your goal date and for what your savings become. 11% is a long-run equity average; go lower if most of it sits in FDs or cash.</p></div>
+        <span className="text-[22px] font-extrabold num shrink-0">{v}%</span>
+      </div>
+      <input type="range" className="slider mt-3" min={0} max={20} step={0.5} value={v} onChange={(e) => setV(Number(e.target.value))} onPointerUp={save} onKeyUp={save} aria-label="Expected growth a year" />
+      <div className="text-[12.5px] text-ink2 mt-2">At {v}%, what you have plus what you save today becomes <b className="text-ink">{inr(Math.round(five))}</b> in 5 years.</div>
+    </section>
   );
 }
 

@@ -103,10 +103,11 @@ export function buildKairos(data: Data, today = todayIST()) {
   const on = (key: string) => !modOff.has(key);
   const wishes = wishStatus(data.wishes ?? [], data.profile.wish_monthly ?? 0, fde.value);
   const pace = savingPace(txns, savingsIds, today, totals.savings);
-  const goalIn = { amount: Number(data.profile.goal_amount) || 0, saved: banked.saved, pace, income: income.value, living: totals.living };
+  const growth = data.profile.growth_rate ?? 0.11;
+  const goalIn = { amount: Number(data.profile.goal_amount) || 0, saved: banked.saved, pace, income: income.value, living: totals.living, rate: growth };
   const goal = goalIn.amount ? { name: data.profile.goal_name || "My goal", date: data.profile.goal_date ?? null, input: goalIn, ...goalStatus(goalIn, today, data.profile.goal_date ?? null) } : null;
   return {
-    on, wishes, bankedHistory, daily, pace, goal, goalBase: goalIn,
+    on, wishes, bankedHistory, daily, pace, goal, goalBase: goalIn, growth,
     today, month, lines, nudges: nudges.filter((n) => n.kind !== "income_ack"), unread, snapshot, system, streams, txns, catById,
     income, totals, fde, status, safe, inc, banked, clarify, alerts, needsMonthConfirm, incomeThisMonth,
     days, categoryName, bucketOf,
