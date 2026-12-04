@@ -82,10 +82,10 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
               <input className="input mt-1" placeholder="e.g. Arjun Mehta" value={fullName} onChange={(e) => setFullName(e.target.value)} />
               <span className="text-[12px] text-muted">Kairos greets you by this name. You can change it any time in Configure.</span></label>
             <div>
-              <h1 className="text-[24px] font-extrabold tracking-tight">What do you want to reach?</h1>
-              <p className="text-[14px] text-ink2">Your financial goal, as one amount. The money that would make you free. Kairos works out how long it takes once it knows what comes in and goes out.</p>
+              <h1 className="text-[24px] font-extrabold tracking-tight">{fullName.trim() ? `${fullName.trim().split(/\s+/)[0]}, h` : "H"}ow much would give you financial freedom?</h1>
+              <p className="text-[14px] text-ink2">Picture the day work becomes a choice, not a need. What amount gets you there? Dream it, then put a number on it. Kairos will show you the road and how soon you can reach it.</p>
             </div>
-            <label className="block"><span className="label">Goal amount</span>
+            <label className="block"><span className="label">My freedom number</span>
               <input className="input mt-1 text-[20px] font-extrabold" inputMode="numeric" placeholder="₹ e.g. 5,00,00,000" value={goalAmt ? "₹" + num(goalAmt).toLocaleString("en-IN") : ""} onChange={(e) => setGoalAmt(e.target.value.replace(/[^\d]/g, ""))} />
               {num(goalAmt) >= 1e5 && <span className="text-[12.5px] text-muted">{num(goalAmt) >= 1e7 ? `${(num(goalAmt) / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 2 })} crore` : `${(num(goalAmt) / 1e5).toLocaleString("en-IN", { maximumFractionDigits: 2 })} lakh`}</span>}</label>
             <label className="block"><span className="label">Call it</span>
