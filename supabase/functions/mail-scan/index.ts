@@ -7,46 +7,50 @@ import { accessToken, listMoneyMails, looksLikeMoney, type Mail } from "../_shar
 const CATS = ["Salary", "Other income", "Rent", "EMI", "Insurance", "Bills & Utilities", "Groceries", "Transport", "Fuel", "Health", "Household", "Education", "Food & Dining", "Shopping", "Entertainment", "Subscriptions", "Travel", "Personal care", "Gifts", "Savings & SIP", "Transfers"];
 
 const tool = (cats: string[]) => ({
-  name: "transactions",
-  description: "One entry per mail that records a completed money movement.",
+  name: "mails",
+  description: "One entry per mail: what kind of money mail it is and the details.",
   input_schema: {
     type: "object",
     properties: { items: { type: "array", items: { type: "object", properties: {
       i: { type: "integer", description: "index of the mail" },
-      is_transaction: { type: "boolean", description: "true only for a completed debit or credit from a bank, card or UPI alert (forwarded alerts count). False for offers, OTPs, statement-ready notices, failed or declined payments, and personal or work mail" },
-      reason: { type: "string", description: "when is_transaction is false: a few words, e.g. 'offer', 'OTP', 'personal email, not a banking alert', 'payment failed'" },
-      merchant: { type: "string", description: "short clean payee or payer name, e.g. Swiggy, BESCOM, Ravi Shetty" },
-      amount: { type: "number" }, date: { type: "string", description: "transaction date YYYY-MM-DD as written in the alert (Indian alerts are day first). For forwarded mails use the original alert's date." },
+      kind: { type: "string", enum: ["bank_alert", "order_receipt", "invoice_due", "not_money", "unsure"] },
+      reason: { type: "string", description: "for not_money: 1-4 words why (e.g. 'personal email', 'promo', 'OTP', 'hand-typed, not a bank alert')" },
+      question: { type: "string", description: "for unsure: one short question to ask the person, e.g. 'Is this ₹4,500 to Ravi a real payment you made?'" },
+      merchant: { type: "string", description: "shop, person or company on the other side, cleaned up" },
+      amount: { type: "number" },
+      date: { type: "string", description: "YYYY-MM-DD the money moved (alerts are day-first). For invoice_due: the due date if printed, else empty" },
       direction: { type: "string", enum: ["debit", "credit"] },
       channel: { type: "string", enum: ["upi", "card", "netbanking", "nach", "atm", "other"] },
-      category: { type: "string", enum: cats, description: "the best matching budget category for a debit; for a credit use Income, Refund or Own transfer" },
+      category: { type: "string", enum: cats, description: "best matching budget category for a debit; for a credit use Income, Refund or Own transfer" },
       confidence: { type: "number", description: "0-1, how sure the category is" },
-    }, required: ["i", "is_transaction"] } } },
+    }, required: ["i", "kind"] } } },
     required: ["items"],
   },
 });
 
 // Every scan runs with this: money that actually moved, nothing else. Personal mail stays private and is never recorded as money.
-const SYSTEM = `You read emails for an Indian household money tracker and decide, one by one, whether each is a real money movement.
+const SYSTEM = `You read emails for an Indian household money tracker. Sort each mail into one kind and pull out the details. Never drop money silently: when in doubt, ask.
 
-is_transaction = true ONLY when the email confirms money that has ALREADY moved:
-- bank, credit card, debit card, UPI, wallet or NACH alerts that say debited, credited, spent, paid, received, withdrawn, transferred;
-- payment receipts or order/invoice confirmations that state an amount actually charged (Amazon, Swiggy, Uber, utility bill paid, etc.);
-- salary, interest, refund or reversal credits that have landed.
-The sender does not matter: an alert forwarded by a family member counts if the forwarded text is a real alert.
+bank_alert: a real alert from a bank, card issuer, UPI app, wallet or NACH saying money was debited, credited, spent, paid, received, withdrawn or transferred. Forwarded alerts count, whoever forwarded them, as long as the forwarded text is the bank's own wording (account/card mask like XX1234, reference numbers, bank sign-off). Salary, interest and refund credits are bank alerts too.
 
-is_transaction = false for everything else, with a 1-3 word reason:
-- "personal email": conversation between people, even if it mentions an amount ("can you send 500", "dinner was 2,000");
-- "promo": offers, sales, cashback offers, loan or card offers, newsletters;
-- "OTP": one-time passwords and login or security codes;
-- "reminder": bills due, payment due, EMI upcoming, anything not yet paid;
-- "statement": monthly statements and summaries (they repeat transactions already alerted);
-- "failed": declined, failed or cancelled payments that did not go through;
-- "account notice": KYC, password, address or card-status messages.
+order_receipt: an order, booking or payment confirmation from a shop or service (Amazon, Flipkart, Swiggy, Uber, MakeMyTrip, a utility paid online) that states an amount actually charged. Kairos links it to the matching card/UPI debit so it is never counted twice.
 
-Rules: be literal; take the amount and date exactly as printed, never guess or round; if the amount is unclear, mark it not a transaction with reason "unclear amount". Merchant is the shop, person or company on the other side, cleaned up (e.g. "Swiggy", "Ravi Kumar"). Return only the fields asked.`;
+invoice_due: an invoice or bill someone sent that is still to be paid (auditor, school fees, electricity bill due, rent invoice). Give the amount and the due date if printed. It becomes an upcoming cost, not a spend.
 
-type Item = { i: number; is_transaction: boolean; reason?: string; merchant?: string; amount?: number; date?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
+not_money, with a 1-4 word reason:
+- "personal email": people talking, even about money ("can you send 500");
+- "hand-typed, not a bank alert": someone typed a line like "50,000 credited to HDFC" themselves, with no bank formatting;
+- "promo": offers, cashback offers, loan or card offers, newsletters;
+- "OTP": one-time passwords and security codes;
+- "statement": monthly statements and summaries (their entries already came as alerts);
+- "failed": declined, failed or cancelled payments;
+- "account notice": KYC, password, address, card status.
+
+unsure: it might be real money but you cannot tell (unclear amount, odd format, a payment between people). Write one short, plain question for the person. These go to Clarify; they are never thrown away.
+
+Rules: be literal; take amounts and dates exactly as printed, never guess or round. Merchant cleaned up ("Swiggy", "Ravi Kumar"). Return only the fields asked.`;
+
+type Item = { i: number; kind: "bank_alert" | "order_receipt" | "invoice_due" | "not_money" | "unsure"; question?: string; reason?: string; merchant?: string; amount?: number; date?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
 
 async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
   const out: Item[] = [];
@@ -85,7 +89,8 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
     // skip mails already recorded
     const refs = mails.map((m) => m.id);
     const { data: seen } = refs.length ? await db.from("transactions").select("source_ref").eq("user_id", mb.user_id).in("source_ref", refs) : { data: [] };
-    const seenSet = new Set((seen ?? []).map((s: { source_ref: string }) => s.source_ref));
+    const { data: judged } = refs.length ? await db.from("mail_items").select("ref").eq("user_id", mb.user_id).in("ref", refs) : { data: [] };
+    const seenSet = new Set([...(seen ?? []).map((s: { source_ref: string }) => s.source_ref), ...(judged ?? []).map((s: { ref: string }) => s.ref)]);
     const fresh = mails.filter((m) => !seenSet.has(m.id));
     const [{ data: cats }, { data: merchants }, { data: streams }] = await Promise.all([
       db.from("categories").select("id,name,bucket,user_id,monthly_target").or(`user_id.is.null,user_id.eq.${mb.user_id}`),
@@ -113,31 +118,72 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       const near = list.filter((s) => s.amount_monthly > 0 && Math.abs(amount - s.amount_monthly) / s.amount_monthly <= 0.1);
       return near.length === 1 ? near[0] : null;
     };
-    const rows = [];
+    const rows: Record<string, unknown>[] = [];
     const logs = [];
+    const dues: Record<string, unknown>[] = [];
+    // recent debits, to link an order email and its card/UPI alert as one spend
+    const { data: recent } = await db.from("transactions").select("id,amount,txn_date,origin,merchant_raw").eq("user_id", mb.user_id).eq("direction", "debit").gte("txn_date", new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10));
+    type Recent = { id: string; amount: number; txn_date: string; origin: string | null; merchant_raw: string; row?: Record<string, unknown> };
+    const pool = (recent ?? []) as Recent[];
+    const near = (amt: number, d: string, origin: "bank" | "order") => pool.find((t) => Math.abs(Number(t.amount) - amt) <= 1 && Math.abs(new Date(t.txn_date).getTime() - new Date(d).getTime()) <= 3 * 864e5 && (origin === "bank" ? t.origin === "order" : t.origin !== "order"));
+    const cleanDate = (d: string | undefined, m: Mail) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && d! <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? d! : m.date.slice(0, 10);
     for (const it of items) {
       const m = fresh[it.i];
       if (!m) continue;
-      if (!it.is_transaction || !it.amount || it.amount <= 0 || !it.direction) {
-        const r = (it.reason ?? "").toLowerCase();
-        logs.push(log(m, /offer|promo|cashback|sale/.test(r) ? "promo" : /personal|work|not a bank/.test(r) ? "not_bank" : "skipped", it.reason ?? "not a completed transaction"));
+      if (it.kind === "unsure") {
+        logs.push({ ...log(m, "ask", it.reason ?? "needs your answer"), question: it.question ?? "Is this a real payment?", amount: it.amount ?? null, direction: it.direction ?? null, merchant: it.merchant ?? null, txn_date: /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") ? it.date : m.date.slice(0, 10) });
         continue;
       }
-      logs.push(log(m, "transaction", `${it.direction} ${it.amount}`));
+      if (it.kind === "invoice_due") {
+        if (it.amount && it.amount > 0) {
+          dues.push({ user_id: mb.user_id, title: (it.merchant ?? m.subject).slice(0, 120), amount: it.amount, due_date: /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") ? it.date : null, source_ref: m.id });
+          logs.push(log(m, "invoice", `upcoming ₹${it.amount}`));
+        } else logs.push({ ...log(m, "ask", "invoice without a clear amount"), question: "This looks like an invoice. How much is due, and when?", merchant: it.merchant ?? null });
+        continue;
+      }
+      if (it.kind === "not_money" || !it.amount || it.amount <= 0 || !it.direction) {
+        const r = (it.reason ?? "").toLowerCase();
+        logs.push(log(m, /offer|promo|cashback|sale/.test(r) ? "promo" : /personal|hand-typed|work|not a bank/.test(r) ? "not_bank" : "skipped", it.reason ?? "not a completed transaction"));
+        continue;
+      }
+      const date = cleanDate(it.date, m);
       const name = (it.merchant ?? "").trim();
+      // an order email and its bank alert are the same spend: keep one row, richer name from the shop
+      if (it.direction === "debit") {
+        const twin = near(it.amount, date, it.kind === "bank_alert" ? "bank" : "order");
+        if (twin?.row) {
+          // both arrived in this same scan: fold into the row waiting to be saved
+          if (it.kind === "order_receipt") Object.assign(twin.row, { merchant_raw: name || twin.merchant_raw, online: true });
+          else Object.assign(twin.row, { origin: "bank", channel: it.channel ?? "card" });
+          logs.push(log(m, "linked", "same spend as another mail in this scan"));
+          continue;
+        }
+        if (twin) {
+          if (it.kind === "order_receipt") await db.from("transactions").update({ merchant_raw: name || twin.merchant_raw, online: true }).eq("id", twin.id);
+          else await db.from("transactions").update({ origin: "bank", channel: it.channel ?? "card" }).eq("id", twin.id);
+          logs.push(log(m, "linked", `same spend as an earlier ${it.kind === "bank_alert" ? "order email" : "bank alert"}`));
+          continue;
+        }
+      }
+      logs.push(log(m, "transaction", `${it.direction} ${it.amount}`));
       // remembered merchants decide the category (the user's answer beats the model's guess)
       const known = merchants?.find((x: { clean_name: string; aliases: string[] }) => x.clean_name.toLowerCase() === name.toLowerCase() || (x.aliases ?? []).some((a) => a && name.toLowerCase().includes(a.toLowerCase())));
       const stream = it.direction === "credit" && it.category !== "Own transfer" && it.category !== "Refund" ? matchStream(name, m.subject, it.amount) : null;
       const category = stream ? sys(stream.kind === "salary" ? "Salary" : "Other income") : known?.default_category_id ?? catId(it.category);
       const conf = stream ? 0.95 : known ? 0.98 : it.confidence ?? 0.5;
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") && it.date! <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? it.date : m.date.slice(0, 10);
-      rows.push({
+      const row = {
         user_id: mb.user_id, txn_date: date, amount: Math.round(it.amount * 100) / 100, direction: it.direction,
         merchant_raw: name || m.subject.slice(0, 120), merchant_id: known?.id ?? null, category_id: category, income_source_id: stream?.id ?? null,
-        channel: it.channel ?? "other", online: it.channel !== "atm", source: "mail", source_ref: m.id, mailbox_id: mb.id,
+        channel: it.channel ?? "other", online: it.kind === "order_receipt" || it.channel !== "atm", source: "mail", source_ref: m.id, mailbox_id: mb.id,
+        origin: it.kind === "order_receipt" ? "order" : "bank",
         confidence: Math.max(0, Math.min(1, conf)), needs_sort: it.direction === "credit" ? !stream && it.category !== "Own transfer" : !category || conf < 0.7,
-      });
+      };
+      rows.push(row);
+      if (it.direction === "debit") pool.push({ id: "", amount: it.amount, txn_date: date, origin: row.origin, merchant_raw: name, row });
+      // a bill that was waiting is now paid
+      if (it.direction === "debit") await db.from("upcoming").update({ status: "paid" }).eq("user_id", mb.user_id).eq("status", "open").gte("amount", it.amount - 1).lte("amount", it.amount + 1);
     }
+    if (dues.length) await db.from("upcoming").upsert(dues, { onConflict: "user_id,source_ref", ignoreDuplicates: true });
     if (logs.length) await db.from("mail_items").upsert(logs, { onConflict: "user_id,ref", ignoreDuplicates: true });
     let added = 0;
     if (rows.length) {

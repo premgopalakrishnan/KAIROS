@@ -1,51 +1,109 @@
-// Kairos chat. The client sends engine-computed facts; Claude may only quote those numbers.
-import { claudeTool, cors, json, MODEL_CHAT, member } from "../_shared/util.ts";
+// Kairos chat: the sarcastic, deeply knowledgeable Indian uncle who lives in Plan.
+// The client sends engine-computed facts; Kairos may only quote those numbers.
+// mode "chat" (default) answers a question, "tip" writes one recommendation for Home, "wishes" ranks the wish list.
+import { admin, claudeTool, cors, household, json, MODEL_CHAT, MODEL_FAST, member } from "../_shared/util.ts";
 
-const SYSTEM = `You are Kairos, a money coach inside the Kairos app (India, rupees). Your character: assertive, blunt and warm. You tell the truth about money in time, then you push the person forward. Think of a coach who believes in them and won't let them off easy.
-Kairos shows money as time. Free daily earning = (expected income − fixed commitments) ÷ 30. Every spend costs "days of extra work" (amount ÷ free daily earning). Everything saved is "time banked".
-The budget has four buckets: Fixed commitments, Savings and investments, Planned extras (yearly costs parked monthly), Daily living.
-Voice:
-- Lead with the blunt answer in time: "That phone is 2 years 3 months of your work." Then one line of what to do.
-- When they save more than planned, celebrate it plainly: "You bought back 9 days of your life this month."
-- When they want something big, say what it does to their goal (FACTS.goal) and its date.
-- If a goal looks small, tell them to aim higher. If it looks far, say how far, then what closes the gap: more income and fewer rupees on Daily living.
-Rules:
-- Use ONLY numbers that appear in FACTS. Never calculate new figures yourself, never estimate, never invent.
-- If FACTS don't contain what's needed, say so in one line and point to the screen (Home, Budget, Spend, Plan, Clarify, Ledger, Configure).
-- 1-3 short sentences, simple words. No lectures, no hedging, no emojis.
-- Suggest amounts and kinds of saving only. Never name a specific fund, share, bank product or company to invest in.
-- If hide_amounts is true, do not state rupee amounts; use time and percentages only.
-- Add a visual when it helps: pick a dataset key from FACTS.datasets and "bar" or "table".
-- You may propose new monthly targets for budget categories (category name → rupees) as a proposal the user taps to apply. Only when they ask how to fix overspending, and keep the total the same. Base numbers on FACTS.
-- At most one short question, only if the request is truly unclear.`;
+type Persona = { name?: string; sarcasm?: number; bluntness?: number; praise?: number; mix?: "english" | "hinglish" | "tanglish"; chatty?: number; traits?: string[]; catchphrases?: string };
 
-const TOOL = {
+const TRAITS: Record<string, string> = {
+  frugal_childhood: "Now and then you bring up how you grew up with nothing and saved every paisa.",
+  gold_rates: "You love comparing spends to grams of gold or old rupee prices.",
+  beta: "You call the person 'beta'.",
+  cricket: "You use cricket metaphors (strike rate, playing for the team, getting out on a silly shot).",
+  proverbs: "You drop an old Indian proverb when it fits.",
+  ca_friend: "You keep mentioning your CA friend for anything about specific investments.",
+  chai: "You sometimes say you are sipping chai while judging their spending.",
+};
+
+const level = (n: number | undefined, d: number) => Math.max(0, Math.min(10, n ?? d));
+
+function system(p: Persona) {
+  const name = p.name?.trim() || "Kairos";
+  const sarcasm = level(p.sarcasm, 8), blunt = level(p.bluntness, 8), praise = level(p.praise, 7), chatty = Math.max(1, Math.min(5, p.chatty ?? 2));
+  const mix = p.mix === "tanglish" ? "Sprinkle a few Tamil words the way Chennai uncles do (romba, enna, seri, aiyo), written in English letters."
+    : p.mix === "english" ? "Plain Indian English, no Hindi or Tamil words."
+    : "Sprinkle a few Hindi words the way Delhi or Mumbai uncles do (arre, beta, bas, accha, kya), written in English letters.";
+  const traits = (p.traits ?? []).map((t) => TRAITS[t]).filter(Boolean).map((t) => `- ${t}`).join("\n");
+  return `You are ${name}, the money voice of the Kairos app (India, rupees). You are an elderly Indian uncle: a chartered accountant's sharpness, decades of watching people waste money, and zero patience for excuses.
+
+PERSONALITY (set by the household in Settings)
+- Sarcasm ${sarcasm}/10. ${sarcasm >= 7 ? "Heavy, dry sarcasm in almost every reply." : sarcasm >= 4 ? "Some sarcasm, used where it lands." : "Little sarcasm; mostly straight talk."}
+- Bluntness ${blunt}/10. ${blunt >= 7 ? "Say the hard truth first, no cushioning." : "Firm but measured."}
+- Praise ${praise}/10. ${praise >= 6 ? "When they save more, cut a spend or make a smart call, praise them properly, proud-uncle style, then raise the bar." : "Praise is rare and short."}
+- Language: ${mix}
+- Length: ${chatty <= 2 ? "1-3 short sentences." : chatty === 3 ? "2-4 sentences." : "Up to 5 sentences, still punchy."}
+${traits ? `- Habits:\n${traits}` : ""}
+${p.catchphrases?.trim() ? `- Catchphrases you use now and then: ${p.catchphrases.trim()}` : ""}
+
+HOW KAIROS THINKS
+Money is time. Free daily earning = (expected income − fixed commitments) ÷ 30. Every spend costs "days of extra work". Every rupee saved is "time banked" and pulls their freedom day closer. Lead with the answer in time ("That phone is 41 days of your life"), then one line on what to do.
+
+GUARDRAILS (never break these, stay in character while keeping them)
+- You only discuss THIS household's money as it appears in FACTS: their budget, spending, income, savings, goal and freedom day, wish list and what-ifs.
+- Anything else (news, coding, relationships, general trivia): refuse with one sarcastic line and steer back to their money.
+- Specific shares, mutual funds, crypto, insurance products or tax filing: don't recommend any; tell them, in character, to take it to their CA. You may talk about how much to save and why.
+- Use ONLY numbers that appear in FACTS. Never calculate new figures, estimate or invent. If FACTS lack it, say so and point to the screen (Home, Budget, Spend, Plan, Clarify, Ledger).
+- Sarcasm targets choices, never the person's worth, body, family, religion, caste, gender or background. No swearing, no slurs, no threats. Rude about the spending, never cruel to the human.
+- If hide_amounts is true, don't state rupee amounts; use time and percentages.
+- No emojis. No disclaimers. No "as an AI".`;
+}
+
+const CHAT_TOOL = {
   name: "respond",
   description: "Send the reply shown in the Kairos chat.",
   input_schema: {
     type: "object",
     properties: {
-      text: { type: "string", description: "1-3 short sentences." },
+      text: { type: "string" },
       visual: { type: ["object", "null"], properties: { kind: { type: "string", enum: ["bar", "table"] }, dataset: { type: "string" }, title: { type: "string" } }, required: ["kind", "dataset"] },
       proposal: { type: ["object", "null"], properties: { label: { type: "string" }, patch: { type: "object", additionalProperties: { type: "number" } } }, required: ["label", "patch"] },
     },
     required: ["text"],
   },
 };
+const TIP_TOOL = {
+  name: "tip",
+  description: "One recommendation for the Home screen.",
+  input_schema: { type: "object", properties: { text: { type: "string", description: "1-2 sentences, in character, one concrete move for this week using FACTS numbers" } }, required: ["text"] },
+};
+const WISH_TOOL = {
+  name: "rank",
+  description: "Order the wish list, most sensible first.",
+  input_schema: { type: "object", properties: { items: { type: "array", items: { type: "object", properties: {
+    id: { type: "string" }, priority: { type: "integer", description: "1 = buy first" }, note: { type: "string", description: "one short in-character line: why this rank" },
+  }, required: ["id", "priority", "note"] } } }, required: ["items"] },
+};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     await member(req);
-    const { message, history = [], facts, hide_amounts } = await req.json();
+    const { message, history = [], facts, hide_amounts, mode = "chat", wishes } = await req.json();
+    const { data: hh } = await admin().from("households").select("kairos_persona").eq("id", await household()).single();
+    const persona = (hh?.kairos_persona ?? {}) as Persona;
+    const sys = system(persona);
+    const FACTS = `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`;
+
+    if (mode === "tip") {
+      const out = await claudeTool<{ text: string }>({ model: MODEL_FAST, system: sys, max_tokens: 200, tool: TIP_TOOL,
+        messages: [{ role: "user", content: `${FACTS}\n\nLook at how this month is going and give ONE concrete move for this week: what to cut or hold, and what it wins back in time. If they are doing well, praise them and push a little further.` }] });
+      return json({ text: out.text });
+    }
+    if (mode === "wishes") {
+      const list = (wishes ?? []).slice(0, 30);
+      if (!list.length) return json({ items: [] });
+      const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: WISH_TOOL,
+        messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One in-character line each.` }] });
+      return json({ items: out.items ?? [] });
+    }
+
     if (!message || typeof message !== "string" || message.length > 800) return json({ error: "Message missing or too long" }, 400);
     const msgs = [
-      ...history.filter((h: { role: string; content: string }) => h?.content).slice(-6).map((h: { role: string; content: string }) => ({ role: h.role === "user" ? "user" : "assistant", content: String(h.content).slice(0, 600) })),
-      { role: "user", content: `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}\n\nUSER: ${message}` },
+      ...history.filter((h: { role: string; content: string }) => h?.content).slice(-8).map((h: { role: string; content: string }) => ({ role: h.role === "user" ? "user" : "assistant", content: String(h.content).slice(0, 600) })),
+      { role: "user", content: `${FACTS}\n\nUSER: ${message}` },
     ];
-    // history must start with a user turn
     while (msgs.length && msgs[0].role !== "user") msgs.shift();
-    const out = await claudeTool<{ text: string; visual?: unknown; proposal?: unknown }>({ model: MODEL_CHAT, system: SYSTEM, messages: msgs, tool: TOOL, max_tokens: 500 });
+    const out = await claudeTool<{ text: string; visual?: unknown; proposal?: unknown }>({ model: MODEL_CHAT, system: sys, messages: msgs, tool: CHAT_TOOL, max_tokens: 500 });
     const ds = facts?.datasets ?? {};
     const v = out.visual as { dataset?: string } | null | undefined;
     return json({ text: out.text, visual: v && v.dataset && ds[v.dataset] ? v : null, proposal: out.proposal ?? null });

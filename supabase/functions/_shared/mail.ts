@@ -111,7 +111,7 @@ export async function listMoneyMails(provider: "gmail" | "outlook", token: strin
 /** Does the text look like a money alert? An amount and a debit/credit word, anywhere in the subject or body. */
 export function looksLikeMoney(m: Mail) {
   const money = /(₹|rs\.?|inr)\s?[\d,]+(\.\d+)?/i;
-  const verb = /debited|credited|spent|paid|payment|transaction|upi|withdrawn|purchase|received|txn/i;
+  const verb = /debited|credited|spent|paid|payment|transaction|upi|withdrawn|purchase|received|txn|invoice|due|order|bill|amount/i;
   const t = m.subject + " " + m.text;
   return money.test(t) && verb.test(t);
 }
