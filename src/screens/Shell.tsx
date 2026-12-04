@@ -93,24 +93,22 @@ export default function Shell() {
     <div className="min-h-dvh">
       {/* desktop: Nidhi-style dark plum masthead with the menu as pills */}
       <header className="masthead hidden md:block sticky top-0 z-30">
-        <div className="mx-auto max-w-[1360px] px-7 pt-4 pb-3">
-          <div className="flex items-center gap-5">
-            <div className="flex items-center gap-3 min-w-0">
-              <Mark size={44} />
-              <div className="min-w-0">
-                <div className="leading-none"><span className="font-extrabold text-[24px] tracking-tight">Kairos</span> <span className="serif text-[22px] opacity-90">time desk</span></div>
-                <div className="text-[12.5px] text-muted mt-1 truncate">Money shown as time · <b className="text-ink2">a moment closer to your goal</b></div>
-              </div>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              {addOn && <button className="btn btn-primary h-10" onClick={() => setAdd(true)}><Plus size={17} /> Quick add</button>}
-              {bellOn && <button aria-label="Notifications" className="btn btn-ghost h-10" onClick={() => setBell(true)}><Bell size={16} /> {alertsN > 0 ? <span className="pill" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }}>{alertsN}</span> : "Alerts"}</button>}
-              <IconBtn label={eye ? "Show amounts" : "Hide amounts"} onClick={() => setEye(!eye)}>{eye ? <EyeOff size={17} /> : <Eye size={17} />}</IconBtn>
-              <AccountMenu toast={toast.show} onSettings={() => go("settings")} />
+        <div className="mx-auto max-w-[1360px] px-6 py-2.5 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+            <Mark size={34} />
+            <div className="min-w-0 leading-none">
+              <div><span className="font-extrabold text-[19px] tracking-tight">Kairos</span> <span className="serif text-[17px] opacity-85">time desk</span></div>
+              <div className="text-[11px] opacity-60 mt-0.5 hidden 2xl:block">Money shown as time</div>
             </div>
           </div>
-          <div className="flex justify-center mt-3">
+          <div className="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 flex justify-center min-w-0">
             <MastNav items={[...nav, { r: "configure", label: "Configure", icon: <Sliders size={16} /> }, { r: "settings", label: "Settings", icon: <Settings2 size={16} /> }]} route={view} onGo={go} />
+          </div>
+          <div className="order-2 xl:order-3 ml-auto flex items-center gap-1.5 shrink-0">
+            {addOn && <button className="mast-add" onClick={() => setAdd(true)}><Plus size={15} strokeWidth={2.5} /> Add</button>}
+            {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={16} /></IconBtn>}
+            <IconBtn label={eye ? "Show amounts" : "Hide amounts"} onClick={() => setEye(!eye)}>{eye ? <EyeOff size={16} /> : <Eye size={16} />}</IconBtn>
+            <AccountMenu toast={toast.show} onSettings={() => go("settings")} />
           </div>
         </div>
       </header>
@@ -155,7 +153,7 @@ export default function Shell() {
 
 function IconBtn({ label, onClick, children, dot }: { label: string; onClick: () => void; children: React.ReactNode; dot?: number }) {
   return (
-    <button aria-label={label} onClick={onClick} className="press relative w-10 h-10 grid place-items-center rounded-full btn-ghost">
+    <button aria-label={label} onClick={onClick} className="press icon-btn relative w-9 h-9 grid place-items-center rounded-full">
       {children}
       {!!dot && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 grid place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: "var(--bad)" }}>{dot}</span>}
     </button>
@@ -166,13 +164,13 @@ function IconBtn({ label, onClick, children, dot }: { label: string; onClick: ()
 function MastNav({ items, route, onGo }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void }) {
   const f = useFollow<HTMLDivElement>(route, "x");
   return (
-    <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center gap-1 p-1.5 rounded-full" style={{ background: "rgba(255,255,255,.07)", border: "1px solid rgba(255,255,255,.14)" }}>
-      {f.hl && <span className="ind-mast absolute rounded-full" style={{ top: 6, bottom: 6, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, transition: "transform 300ms var(--ease-out), width 300ms var(--ease-out)" }} />}
+    <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center gap-0.5 p-1 rounded-full max-w-full overflow-x-auto no-scrollbar" style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.12)" }}>
+      {f.hl && <span className="ind-mast absolute rounded-full" style={{ top: 4, bottom: 4, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, transition: "transform 300ms var(--ease-out), width 300ms var(--ease-out)" }} />}
       {items.map((i) => (
         <button key={i.r} data-k={i.r} onPointerEnter={f.enter} onClick={() => onGo(i.r)}
-          className={`relative z-10 flex items-center gap-2 h-10 px-4 rounded-full text-[14.5px] font-semibold whitespace-nowrap transition-colors ${route === i.r ? "text-white" : "text-[#D9C8D7] hover:text-white"}`}>
+          className={`relative z-10 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13.5px] font-semibold whitespace-nowrap transition-colors ${route === i.r ? "text-white" : "text-[#D9C8D7] hover:text-white"}`}>
           {i.label}
-          {!!i.badge && <span className="pill" style={{ background: "#E9C3DD", color: "#3A2340" }}>{i.badge}</span>}
+          {!!i.badge && <span className="min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full text-[10.5px] font-bold" style={{ background: "#E9C3DD", color: "#3A2340" }}>{i.badge}</span>}
         </button>
       ))}
     </div>

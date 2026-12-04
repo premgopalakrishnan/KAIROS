@@ -310,3 +310,16 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 @media (max-width: 767px) { .acct-menu { left: auto; width: 270px; } }
 .menu-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; font-size: 14px; font-weight: 600; text-align: left; transition: background-color 150ms ease; }
 .menu-item:hover { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+/* compact masthead controls */
+.mast-add { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 13px 0 10px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff;
+  background: var(--plum); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); transition: transform 160ms var(--ease-out), filter 160ms ease; }
+.mast-add:hover { filter: brightness(1.08); } .mast-add:active { transform: scale(0.97); }
+.masthead .icon-btn { color: #F6EEF5; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); transition: background-color 150ms ease; }
+.masthead .icon-btn:hover { background: rgba(255,255,255,.14); }
+.icon-btn { background: var(--glass-2); border: 1px solid var(--glass-brd); }
+.masthead .acct { height: 36px; padding: 0 10px 0 3px; }
+.masthead .acct-av { width: 30px; height: 30px; font-size: 11.5px; }
+/* menus and panels never inherit the masthead's white text */
+.notif { color: var(--ink); }
+.notif .text-muted { color: var(--muted); }
+@media (min-width: 768px) { .notif { top: 58px; } }

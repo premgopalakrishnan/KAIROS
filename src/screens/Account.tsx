@@ -1,6 +1,7 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { KeyRound, LogOut, Settings2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
@@ -29,7 +30,7 @@ export function AccountMenu({ toast, onSettings, compact = false }: { toast: (m:
         <span className="acct-av">{initials}</span>
         {!compact && <span className="text-left leading-tight hidden lg:block"><span className="block text-[13px] font-bold max-w-[120px] truncate">{name}</span><span className="block text-[11px] opacity-70">{role}</span></span>}
       </button>
-      <AnimatePresence>
+      {typeof document !== "undefined" && createPortal(<AnimatePresence>
         {open && (
           <>
             <motion.div key="s" className="fixed inset-0 z-[60]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
@@ -47,7 +48,7 @@ export function AccountMenu({ toast, onSettings, compact = false }: { toast: (m:
             </motion.div>
           </>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
       <ChangePassword toast={toast} trigger={false} open={pw} onClose={() => setPw(false)} />
     </>
   );
