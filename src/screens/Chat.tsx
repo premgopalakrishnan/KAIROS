@@ -11,7 +11,7 @@ import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
 
 type Visual = { kind: "bar" | "table"; dataset: string; title?: string };
-interface Msg { role: "user" | "assistant"; content: string; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
+interface Msg { role: "user" | "assistant"; content: string; failed?: boolean; q?: string; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
 
 
 /** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
@@ -52,10 +52,10 @@ export function facts(k: Kairos, question: string) {
   };
 }
 
-const SUGGEST_UNCLE = ["How did I do this month?", "Can I buy the top thing on my wish list?", "Where am I wasting money?", "How do I reach freedom sooner?"];
 
 /* Kairos lives here, in Plan: always open, one running thread. "Welcome back" each visit; the earlier thread opens on a tap. */
-export function KairosPanel() {
+export type Scenario = { changed: boolean; summary: Record<string, unknown> } | null;
+export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Scenario; topWish?: { name: string; amount: number } | null }) {
   const k = useKairos();
   const { data, eye } = useStore();
   const persona = (data?.profile as { kairos_persona?: { name?: string } } | undefined)?.kairos_persona;
@@ -67,6 +67,8 @@ export function KairosPanel() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [nod, setNod] = useState(0);
 
   useEffect(() => {
     sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
@@ -89,34 +91,44 @@ export function KairosPanel() {
   }, [k, data?.hh.name, data?.profile.name]);
   if (!k || !data) return null;
 
-  const send = async (q: string) => {
+  const send = async (q: string, base?: Msg[]) => {
     if (!q.trim() || busy) return;
-    const next: Msg[] = [...msgs, { role: "user", content: q }];
+    const next: Msg[] = [...(base ?? msgs), { role: "user", content: q }];
     setMsgs(next); setText(""); setBusy(true);
     try {
-      const history = [...past.slice(-6), ...next.slice(0, -1)].slice(-8).map((m) => ({ role: m.role, content: m.content }));
-      const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"] }>("chat", { message: q, history, facts: facts(k, q), hide_amounts: eye });
+      const history = [...past.slice(-6), ...next.slice(0, -1)].filter((m) => !m.failed).slice(-8).map((m) => ({ role: m.role, content: m.content }));
+      const f = { ...facts(k, q), what_if: scenario?.changed ? scenario.summary : scenario ? { ...scenario.summary, note: "no sliders moved" } : null };
+      const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"] }>("chat", { message: q, history, facts: f, hide_amounts: eye });
       setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal }]);
+      setNod((n) => n + 1);
       sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal } }]).then(() => {});
-    } catch (e) {
-      setMsgs([...next, { role: "assistant", content: `Even I need a moment. (${(e as Error).message})` }]);
+    } catch {
+      setMsgs([...next, { role: "assistant", content: "That didn't go through. Check your connection and try again.", failed: true, q }]);
     }
     setBusy(false);
   };
   sendRef.current = send;
-
+  const retry = (i: number) => { const m = msgs[i]; if (m?.q) send(m.q, msgs.slice(0, i - 1)); };
+  const chips = [
+    "How did I do this month?",
+    scenario?.changed ? "Show me what changed" : null,
+    topWish && topWish.amount > 0 ? "Can I afford my top wish?" : null,
+  ].filter(Boolean) as string[];
+  if (chips.length < 2) chips.push("What's safe to spend?");
+  const fill = (c: string) => { setText(c); requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(c.length, c.length); }); };
+  const active = msgs.length > 0 || showPast;
 
   return (
-    <section className="card kairos-panel flex flex-col overflow-hidden h-full">
-      <div className="kairos-head shrink-0">
-        <div className={`uncle-art ${busy ? "uncle-think" : ""}`} aria-hidden><span className="uncle-glow" /><img src="/brand/kairos-uncle.webp" alt="" width={236} height={190} /></div>
-        <div className="min-w-0 flex-1 self-center py-4">
-          <div className="serif text-[26px] md:text-[30px] leading-none">Talk to {name}</div>
-          <div className="text-[13px] text-muted mt-1.5">{busy ? <span className="uncle-status">thinking it over…</span> : "Your money uncle · blunt, sarcastic, usually right"}</div>
+    <section className="card kairos-panel flex flex-col overflow-hidden h-full" aria-label={`Talk to ${name}`}>
+      <div className={`kairos-head shrink-0 ${active ? "kh-compact" : "kh-hero"}`}>
+        {active
+          ? <img key={"c" + nod} className="kairos-portrait kp-compact" data-motion={nod ? "nod" : "greet"} data-n={nod} src="/brand/kairos-uncle-compact.webp" alt="" width={96} height={96} />
+          : <img key="h" className="kairos-portrait kp-hero" data-motion="greet" src="/brand/kairos-uncle-hero.webp" alt="" width={240} height={240} />}
+        <div className="min-w-0 flex-1 self-center">
+          <h2 className={`serif leading-none ${active ? "text-[22px]" : "text-[28px] md:text-[32px]"}`}>Talk to {name}</h2>
+          <div className="text-[13px] text-muted mt-1.5">AI money guide</div>
         </div>
-        <div className="flex flex-col items-end justify-end gap-2 py-3 pr-3 shrink-0">
-          {past.length > 0 && <button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button>}
-        </div>
+        {past.length > 0 && <div className="self-end pb-3 pr-3 shrink-0"><button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button></div>}
       </div>
       <div ref={scroller} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[260px]">
         <AnimatePresence initial={false}>
@@ -133,19 +145,18 @@ export function KairosPanel() {
         {msgs.map((mm, i) => (
           <Bubble key={i} role={mm.role} initial={me}>
             <div className="whitespace-pre-wrap">{mm.content}</div>
+            {mm.failed && <button className="chip h-7 mt-2" onClick={() => retry(i)}>Try again</button>}
             {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
             {mm.proposal && <ProposalCard p={mm.proposal} />}
           </Bubble>
         ))}
-        {busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><motion.span className="w-2 h-2 rounded-full" style={{ background: "#A5729B" }} animate={{ opacity: [0.35, 1, 0.35], scale: [0.9, 1.1, 0.9] }} transition={{ repeat: Infinity, duration: 1.2 }} />{name} is thinking…</div>}
+        <div aria-live="polite" className="min-h-0">{busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><span className="w-2 h-2 rounded-full think-dot" style={{ background: "#A5729B" }} />{name} is thinking…</div>}</div>
       </div>
-      {msgs.length === 0 && (
-        <div className="px-3 pb-1 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
-          {SUGGEST_UNCLE.map((s) => <button key={s} className="chip shrink-0" onClick={() => send(s)}>{s}</button>)}
-        </div>
-      )}
+      <div className="px-3 pt-2 pb-1 flex flex-wrap gap-2 shrink-0" aria-label="Suggested questions">
+        {chips.slice(0, 3).map((c) => <button key={c} type="button" className="chip h-8" onClick={() => fill(c)}>{c}</button>)}
+      </div>
       <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-        <input className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />
+        <input ref={inputRef} aria-label={`Ask ${name}`} className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />
         <button aria-label="Send" className="btn btn-primary w-12 p-0 shrink-0" disabled={!text.trim() || busy}><ArrowUp size={18} /></button>
       </form>
     </section>

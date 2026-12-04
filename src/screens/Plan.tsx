@@ -108,6 +108,7 @@ function Cuts({ k, basis }: { k: Kairos; basis: "month" | "trend" }) {
 /* ---------- what-if: the date agreed at setup, the date you're heading for, and the date your changes would give ---------- */
 function WhatIf({ toast }: { toast: (m: string) => void }) {
   const k = useKairos()!;
+  const { data } = useStore();
   const [save, setSave] = useState(0), [income, setIncome] = useState(0), [trim, setTrim] = useState(0), [buy, setBuy] = useState(0);
   const m = timeMeter(k);
   const fc = freedomClock(k, m.days);
@@ -117,20 +118,16 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
   const extra = save + income + Math.round((trim / 100) * k.totals.living);
   const changed = g ? timeToReach(g.amount, Math.max(0, g.saved - buy), Math.max(0, k.pace) + extra, k.growth, today) : null;
   const revised = fc?.now && base && changed ? new Date(fc.now.getTime() + (changed.date.getTime() - base.date.getTime())) : changed?.date ?? null;
-  const refD = fc?.planned ?? fc?.now ?? null;
-  const late = revised && refD ? (revised.getTime() - refD.getTime()) / 864e5 : 0;
-  const tone = late <= 0 ? "#2E9A68" : late <= 180 ? "#D9A23A" : "#D0543F";
-  const dates = [
-    { key: "plan", label: "Agreed at setup", d: fc?.planned ?? null, tone: "var(--muted)" },
-    { key: "now", label: "At today's pace", d: fc?.now ?? null, tone: "#BA7517" },
-    { key: "new", label: "With your changes", d: revised, tone },
-  ];
-  const valid = dates.filter((x) => x.d) as { key: string; label: string; d: Date; tone: string }[];
-  const t0 = today.getTime(), end = Math.max(...valid.map((x) => x.d.getTime()), t0 + 864e5);
-  const pos = (d: Date) => Math.max(1, Math.min(99, ((d.getTime() - t0) / (end - t0)) * 86));
   const diff = (a: Date | null, b: Date | null) => (a && b ? Math.round((a.getTime() - b.getTime()) / 864e5) : 0);
   const vsNow = diff(revised, fc?.now ?? null), vsPlan = diff(revised, fc?.planned ?? null);
   const touched = save || income || trim || buy;
+  const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+  const scenario = g ? { changed: !!touched, summary: {
+    sliders: { save_more_per_month: save, extra_income_per_month: income, trim_daily_living_pct: trim, trim_daily_living_amount: Math.round((trim / 100) * k.totals.living), one_off_purchase_today: buy },
+    agreed_freedom_date: iso(fc?.planned ?? null), freedom_date_at_todays_pace: iso(fc?.now ?? null), freedom_date_with_these_changes: iso(revised),
+    days_vs_todays_pace: vsNow, days_vs_agreed: fc?.planned ? vsPlan : null, assumption: `growth ${Math.round(k.growth * 1000) / 10}% a year; changes kept up every month`,
+  } } : null;
+  const top = (data?.wishes ?? []).filter((w) => !w.bought_at).sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999))[0];
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] items-stretch">
@@ -139,32 +136,7 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
           <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">Your freedom day</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
           {!g ? <p className="text-[13px] text-muted mt-2">Set your freedom number in Configure and the three dates appear here.</p> : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
-                {dates.map((x) => (
-                  <div key={x.key} className={`fd-card ${x.key === "new" ? "fd-new" : ""}`} style={{ ["--c" as string]: x.tone }}>
-                    <div className="text-[10.5px] font-extrabold uppercase tracking-wide" style={{ color: x.tone }}>{x.label}</div>
-                    <div className="text-[19px] md:text-[20px] font-extrabold leading-tight mt-1">{x.d ? <FlipDate d={x.d} /> : "—"}</div>
-                    <div className="text-[11.5px] text-muted mt-0.5">{x.d ? `${span((x.d.getTime() - t0) / 864e5)} from today` : x.key === "plan" ? "not agreed yet" : "no saving yet"}</div>
-                  </div>
-                ))}
-              </div>
-              {(() => {
-                return (
-                  <div className="fd-track mt-8" aria-hidden>
-                    <div className="fd-rail"><div className="fd-run" style={{ width: revised ? `${pos(revised)}%` : "0%", background: `linear-gradient(90deg, color-mix(in oklab, ${tone} 55%, transparent), ${tone})` }} /></div>
-                    {fc?.planned && <span className="fd-flag" style={{ left: `${pos(fc.planned)}%` }}><i>agreed</i></span>}
-                    {fc?.now && <span className="fd-mark fd-now" style={{ left: `${pos(fc.now)}%`, ["--c" as string]: "#BA7517" }} />}
-                    {revised && <span className="fd-mark fd-new" style={{ left: `${pos(revised)}%`, ["--c" as string]: tone }} />}
-                    <div className="flex justify-between text-[11px] font-bold text-muted mt-3"><span>today · {Math.round((g.saved / g.amount) * 100)}% there</span><span style={{ color: tone }}>{late <= 0 ? "on or ahead of plan" : late <= 180 ? "slipping" : "well past the plan"}</span></div>
-                  </div>
-                );
-              })()}
-              <div className="flex flex-wrap gap-2 mt-1">
-                {touched ? <>
-                  <span className="pill" style={{ background: `color-mix(in oklab, ${vsNow <= 0 ? "#2E9A68" : "#D0543F"} 14%, transparent)`, color: vsNow <= 0 ? "#2E9A68" : "#D0543F" }}>{vsNow <= 0 ? "▼" : "▲"} {span(vsNow)} {vsNow <= 0 ? "sooner" : "later"} than today&apos;s pace</span>
-                  {fc?.planned && <span className="pill p-mute">{span(vsPlan)} {vsPlan <= 0 ? "ahead of" : "behind"} the agreed date</span>}
-                </> : <span className="text-[12.5px] text-muted">Move a lever and watch the last date: green when you beat the agreed date, amber when it slips, red when it runs well past.</span>}
-              </div>
+              <FreedomBoard revised={revised} planned={fc?.planned ?? null} pace={fc?.now ?? null} today={today} pct={g.saved / g.amount} touched={!!touched} />
             </>
           )}
           <div className="grid gap-x-6 gap-y-3 md:grid-cols-2 mt-4">
@@ -177,7 +149,7 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
         </section>
         {k.on("wishlist") && <WishList toast={toast} />}
       </div>
-      <div className="relative h-[620px] lg:h-auto min-h-0"><div className="lg:absolute lg:inset-0 h-full"><KairosPanel /></div></div>
+      <div className="relative h-[620px] lg:h-auto min-h-0"><div className="lg:absolute lg:inset-0 h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>
     </div>
   );
 }
@@ -479,6 +451,59 @@ function FlipPart({ v }: { v: string }) {
           variants={{ in: (k: number) => ({ y: k > 0 ? "70%" : "-70%", rotateX: k > 0 ? -80 : 80, opacity: 0, filter: "blur(2px)" }), on: { y: "0%", rotateX: 0, opacity: 1, filter: "blur(0px)" }, out: (k: number) => ({ y: k > 0 ? "-70%" : "70%", rotateX: k > 0 ? 80 : -80, opacity: 0, filter: "blur(2px)" }) }}
           initial="in" animate="on" exit="out" transition={t}>{v}</motion.span>
       </AnimatePresence>
+    </span>
+  );
+}
+
+/* the freedom day as a departure board: the new date in big split-flap letters that cascade when it moves,
+   a status like a flight ("on time", "early by 3 months", "delayed by 8 months"), and the two reference dates below */
+function FreedomBoard({ revised, planned, pace, today, pct, touched }: { revised: Date | null; planned: Date | null; pace: Date | null; today: Date; pct: number; touched: boolean }) {
+  const ref = planned ?? pace;
+  const late = revised && ref ? Math.round((revised.getTime() - ref.getTime()) / 864e5) : 0;
+  const tone = late <= 15 && late >= -15 ? "#2E9A68" : late < 0 ? "#2E9A68" : late <= 180 ? "#D9A23A" : "#D0543F";
+  const status = !revised ? "NOT SET" : Math.abs(late) <= 15 ? "ON TIME" : late < 0 ? `EARLY BY ${span(-late).toUpperCase()}` : `DELAYED BY ${span(late).toUpperCase()}`;
+  const fmt = (d: Date | null) => (d ? `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleDateString("en-IN", { month: "short" }).toUpperCase()} ${d.getFullYear()}` : "-- --- ----");
+  const away = revised ? span((revised.getTime() - today.getTime()) / 864e5) : "";
+  return (
+    <div className="fb mt-3" style={{ ["--tone" as string]: tone }}>
+      <div className="fb-top">
+        <span className="fb-label">Freedom day{touched ? " · with your changes" : ""}</span>
+        <span className="fb-status" aria-live="polite"><i />{status}</span>
+      </div>
+      <div className="fb-row" aria-label={revised ? `Freedom day ${revised.toDateString()}` : "Freedom day not set"}>
+        {fmt(revised).split("").map((ch, i) => ch === " " ? <span key={i} className="fb-gap" /> : <Flap key={i} ch={ch} delay={i * 35} />)}
+      </div>
+      <div className="fb-foot">
+        <span>{away ? `${away} away` : ""} · {Math.round(pct * 100)}% of the way there</span>
+      </div>
+      <div className="fb-refs">
+        <div><span>Agreed at setup</span><b>{planned ? fmtDate(planned) : "not agreed"}</b></div>
+        <div><span>At today&apos;s pace</span><b>{pace ? fmtDate(pace) : "no saving yet"}</b></div>
+      </div>
+    </div>
+  );
+}
+
+function Flap({ ch, delay }: { ch: string; delay: number }) {
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState(ch);
+  const [prev, setPrev] = useState(ch);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (ch === shown) return;
+    const t = setTimeout(() => { setPrev(shown); setShown(ch); setN((x) => x + 1); }, reduce ? 0 : delay);
+    return () => clearTimeout(t);
+  }, [ch]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <span className="flap">
+      <span className="flap-half flap-t"><span>{shown}</span></span>
+      <span className="flap-half flap-b"><span>{shown}</span></span>
+      {n > 0 && !reduce && (
+        <>
+          <span key={"a" + n} className="flap-half flap-t flap-fold"><span>{prev}</span></span>
+          <span key={"b" + n} className="flap-half flap-b flap-drop"><span>{shown}</span></span>
+        </>
+      )}
     </span>
   );
 }
