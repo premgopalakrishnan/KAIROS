@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Bell, Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, Database, Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { loadDemo, resetKairos } from "@/demo/load";
@@ -72,9 +72,9 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
   const updateHh = async (patch: Record<string, unknown>) => { await sb().from("households").update(patch).eq("id", data!.hh.id); refresh(["profile"]); };
 
   const resetDemo = async () => {
-    if (!confirm("Load the sample persona (Arjun)? This replaces all of Kairos's money data for every login. Connected mailboxes stay.")) return;
+    if (!confirm("Load dummy data? Everything in Kairos (name, budget, income, transactions, goal) is replaced with a made-up person, Arjun, with six months of history. Logins and the connected mailbox stay.")) return;
     setBusy("reset");
-    try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Sample data loaded"); } catch (e) { toast((e as Error).message); }
+    try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Dummy data loaded: Arjun, six months of history"); } catch (e) { toast((e as Error).message); }
     setBusy(null);
   };
   const fill = async () => {
@@ -157,12 +157,12 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
       {isAdmin && (
         <Section title="Sample data and reset">
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary" disabled={busy === "fill"} onClick={fill}><RotateCcw size={16} /> {busy === "fill" ? "Filling…" : "Fill 6 months of sample history for this budget"}</button>
-            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><RotateCcw size={16} /> Replace everything with Arjun</button>
+            <button className="btn btn-primary" disabled={busy === "reset"} onClick={resetDemo}><Database size={16} /> {busy === "reset" ? "Loading…" : "Load dummy data"}</button>
+            <button className="btn btn-ghost" disabled={busy === "fill"} onClick={fill}><RotateCcw size={16} /> {busy === "fill" ? "Filling…" : "Fill history around my own budget"}</button>
             <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample transactions</button>
             <button className="btn btn-ghost t-bad" disabled={busy === "reset"} onClick={startOver}><RotateCcw size={16} /> Start over (run setup again)</button>
           </div>
-          <p className="text-[12px] text-muted mt-2"><b>Fill history</b> keeps your setup and adds six months of made-up Indian transactions around it (salary, EMIs, SIPs, Blinkit, Swiggy, Amazon, Myntra…). <b>Arjun</b> replaces everything with a ready-made person. <b>Start over</b> wipes the money data so you can record setup from scratch. Sample rows are tagged, so they can be removed in one go.</p>
+          <p className="text-[12px] text-muted mt-2"><b>Load dummy data</b> replaces everything with a made-up person, Arjun: salary, rent received, freelance, MF payout and interest coming in; house rent, home and car EMI, SIPs, taxes, bills, groceries, fuel, eating out and online shopping going out, six months deep. Nothing real is shown. <b>Fill history</b> keeps your setup and adds six months of made-up Indian transactions around it (salary, EMIs, SIPs, Blinkit, Swiggy, Amazon, Myntra…). <b>Start over</b> wipes the money data so you can record setup from scratch. Sample rows are tagged, so they can be removed in one go.</p>
         </Section>
       )}
     </div>

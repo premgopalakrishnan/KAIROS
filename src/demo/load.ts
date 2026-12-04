@@ -56,7 +56,7 @@ export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void)
   const streams = p.streams.map((s, i) => {
     const id = crypto.randomUUID();
     streamId[s.key] = id;
-    return { id, user_id: uid, kind: s.kind, label: s.label, amount_monthly: s.amount_monthly, payday: s.payday, varies: false, match_hint: s.match_hint, sort: i };
+    return { id, user_id: uid, kind: s.kind, label: s.label, amount_monthly: s.amount_monthly, payday: s.payday, varies: s.key === "freelance", match_hint: s.match_hint, sort: i };
   });
   await chunked(sb, "categories", cats);
   await chunked(sb, "income_sources", streams);
