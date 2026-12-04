@@ -389,3 +389,17 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 @keyframes swapin { from { opacity: 0; transform: translateY(4px); filter: blur(2px); } }
 .hero-img { -webkit-mask-image: radial-gradient(70% 62% at 50% 48%, #000 40%, transparent 100%); mask-image: radial-gradient(70% 62% at 50% 48%, #000 40%, transparent 100%); }
 @media (prefers-reduced-motion: reduce) { .fold, .btn-swap { transition: none; animation: none; } }
+/* phone sign-in: full-bleed image, card as dark frosted glass over it */
+@media (max-width: 767px) {
+  .auth-main { background: #22071F; }
+  .auth-main .auth-card { background: rgba(40,14,38,.55); border: 1px solid rgba(255,255,255,.14); color: #F6EEF5;
+    -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%);
+    box-shadow: 0 24px 60px -24px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.12);
+    --ink: #F6EEF5; --ink2: #E2D3E0; --muted: #BBA8BA; --glass: rgba(255,255,255,.08); --glass-brd: rgba(255,255,255,.16); }
+  .auth-main .auth-label { color: #E2D3E0; }
+  .auth-main .auth-input { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); color: #fff; box-shadow: none; }
+  .auth-main .auth-input:focus { border-color: #E9C98A; box-shadow: 0 0 0 4px rgba(233,201,138,.18); }
+  .auth-main .auth-btn { background: linear-gradient(180deg, #F2D08A 0%, #D9A54F 100%); color: #2A0F2A; }
+}
+.hero-img { transform: translate(-50%,-50%); }
+@media (max-width: 767px) { .hero-img { height: 118%; } }

@@ -30,24 +30,29 @@ export default function Login() {
   };
 
   return (
-    <main className="min-h-dvh grid md:grid-cols-[1.05fr_1fr] p-3 gap-3">
-      <section className="auth-hero rounded-[26px] relative overflow-hidden flex flex-col p-7 md:p-12 min-h-[62dvh] md:min-h-0 md:h-[calc(100dvh-24px)]">
+    <main className="auth-main relative min-h-dvh md:grid md:grid-cols-[1.05fr_1fr] md:p-3 md:gap-3">
+      <section className="auth-hero absolute inset-0 md:relative md:inset-auto md:rounded-[26px] overflow-hidden flex flex-col p-6 md:p-12 md:h-[calc(100dvh-24px)]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/lockup-dark.png" alt="Kairos" className="relative z-10 h-[46px] w-auto self-start" />
         {/* the image sits in its own space, so the words below never cover the coins */}
-        <div className="relative flex-1 min-h-[200px] -mx-7 md:-mx-12 my-2">
+        <div className="relative h-[44dvh] md:h-auto md:flex-1 md:min-h-[200px] -mx-6 md:-mx-12 md:my-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/hero.webp" alt="" aria-hidden className="hero-img absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-full w-auto max-w-none hero-drift" />
+          <img src="/brand/hero.webp" alt="" aria-hidden className="hero-img absolute left-1/2 top-1/2 h-full w-auto max-w-none hero-drift" />
         </div>
-        <div className="relative rise max-w-lg shrink-0">
+        <div className="relative rise max-w-lg shrink-0 hidden md:block">
           <div className="text-[11px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/80 mb-4">Money, shown as time</div>
           <h1 className="text-[36px] md:text-[60px] font-extrabold tracking-tight leading-[1.02] text-white">A moment closer to <span className="gold-glass">your goal.</span></h1>
           <p className="mt-4 text-[15.5px] leading-relaxed text-white/85 max-w-md hidden md:block">Every rupee you save buys back time.<br />Kairos shows what each spend really costs: days of your life.</p>
         </div>
       </section>
 
-      <section className="flex items-center justify-center p-4 md:p-10">
-        <div className="auth-card w-full max-w-[380px] p-7 rise">
+      <section className="relative z-10 min-h-dvh md:min-h-0 flex flex-col justify-end md:items-center md:justify-center px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[52dvh] md:p-10">
+        {/* phone: the promise sits on the image, the card floats over it as dark glass */}
+        <div className="md:hidden px-2 mb-4 rise">
+          <div className="text-[10.5px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/85 mb-2">Money, shown as time</div>
+          <h1 className="text-[32px] font-extrabold tracking-tight leading-[1.04] text-white">A moment closer to <span className="gold-glass">your goal.</span></h1>
+        </div>
+        <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
           <h2 className="text-[24px] font-extrabold tracking-tight">Welcome back</h2>
           <p className="text-muted text-[13px] mt-1">Sign in with the login an admin gave you.</p>
           <div className="mt-5"><Pills size="sm" stretch className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
