@@ -23,7 +23,7 @@ export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void)
 
   onStep?.("Clearing old data");
   await sb.from("profiles").update({ focus_goal_id: null }).eq("id", uid);
-  for (const t of ["transactions", "merchants", "plans", "kitties", "commitments", "goals", "chat_messages", "nudges", "month_closes", "statements", "scans", "income_sources", "categories"]) {
+  for (const t of ["wishes", "transactions", "merchants", "plans", "kitties", "commitments", "goals", "chat_messages", "nudges", "month_closes", "statements", "scans", "income_sources", "categories"]) {
     const { error } = await sb.from(t).delete().eq("user_id", uid);
     if (error) throw new Error(`clear ${t}: ${error.message}`);
   }
@@ -54,6 +54,7 @@ export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void)
   const lineCats = cats.map((c) => ({ ...c, monthly_target: Number(c.monthly_target) }));
   const txnsForEngine = p.txns.map((t, i) => ({ id: String(i), txn_date: t.txn_date, amount: t.amount, direction: t.direction, category_id: t.line ? lineId[t.line] : null }));
   await chunked(sb, "nudges", demoNudges(today(), lineCats, txnsForEngine, 120000).map((n) => ({ ...n, user_id: uid })));
+  await chunked(sb, "wishes", p.wishes.map((w) => ({ ...w, user_id: uid })));
   const { error } = await sb.from("profiles").update(p.profile).eq("id", uid);
   if (error) throw new Error("profile: " + error.message);
   return { transactions: p.txns.length };

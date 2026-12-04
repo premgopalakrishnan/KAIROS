@@ -15,6 +15,8 @@ const COOLDOWN = 120;
 export default function Me({ toast }: { toast: (m: string) => void }) {
   const { data, refresh, eye, setEye } = useStore();
   const p = data!.profile;
+  const off = new Set((data!.modules ?? []).filter((x) => !x.enabled).map((x) => x.key));
+  const on = (key: string) => !off.has(key);
   const isDemo = p.role === "demo";
   const isAdmin = p.role === "admin";
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
 
   return (
     <div className="space-y-4">
-      <Section title={<span className="flex items-center gap-1.5"><Mail size={14} /> Mailboxes</span>}>
+      {on("mailboxes") && <Section title={<span className="flex items-center gap-1.5"><Mail size={14} /> Mailboxes</span>}>
         {data!.mailboxes.length === 0 && <p className="text-[14px] text-ink2 mb-3">{isDemo ? "The demo inbox is connected by the Kairos team." : "Connect a mailbox and Kairos rebuilds your spending from bank, card and UPI alerts. Read-only, money mails only."}</p>}
         <div className="space-y-3">
           {data!.mailboxes.map((mb) => <MailboxRow key={mb.id} mb={mb} lastManual={p.last_manual_scan_at} interval={p.scan_interval_minutes} toast={toast} />)}
@@ -88,13 +90,13 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
           <Pills size="sm" value={String(p.scan_interval_minutes)} onChange={(v) => update({ scan_interval_minutes: Number(v) })}
             options={[{ value: "60", label: "Hourly" }, { value: "360", label: "Every 6 h" }, { value: "720", label: "Twice a day" }, { value: "1440", label: "Daily" }]} />
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
+      {on("statement") && <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
         <p className="text-[14px] text-ink2 mb-3">Missing alerts? Upload a statement (PDF, CSV or Excel). Kairos adds what&apos;s missing, skips duplicates (same amount, within 2 days) and clears matching items from Clarify.</p>
         <input ref={fileRef} type="file" accept=".pdf,.csv,.xlsx,.xls" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         <button className="btn btn-primary" disabled={busy === "statement"} onClick={() => fileRef.current?.click()}>{busy === "statement" ? "Reading…" : "Upload statement"}</button>
-      </Section>
+      </Section>}
 
       <Section title={<span className="flex items-center gap-1.5"><SlidersHorizontal size={14} /> Privacy</span>}>
         <div className="flex items-center justify-between">
@@ -182,7 +184,7 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
   );
 }
 
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
     <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${on ? "bg-accent" : "bg-line"}`}>
       <span className="block w-6 h-6 rounded-full bg-white shadow" style={{ transform: `translateX(${on ? 20 : 0}px)`, transition: "transform 200ms var(--ease-out)" }} />

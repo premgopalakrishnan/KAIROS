@@ -23,7 +23,7 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
           <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Budget</h1>
         </div>
         <div className="flex gap-2">
-          <button className="btn btn-ghost h-10" onClick={() => setRealloc(true)}><ArrowLeftRight size={16} /> Reallocate</button>
+          {k.on("cover") && <button className="btn btn-ghost h-10" onClick={() => setRealloc(true)}><ArrowLeftRight size={16} /> Reallocate</button>}
           <button className="btn btn-ghost h-10" onClick={() => onGo("settings")}><Settings2 size={16} /> Edit targets</button>
         </div>
       </header>
@@ -62,7 +62,7 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
               </div>
               <div className="mt-2 divide-y divide-[color:var(--glass-edge)]">
                 {x.lines.length === 0 && <p className="text-[13px] text-muted py-2">No lines yet. Add them in Settings.</p>}
-                {x.lines.map((l) => <LineRow key={l.cat.id} l={l} today={k.today} days={k.days} onCover={() => setCover(l.cat.id)} />)}
+                {x.lines.map((l) => <LineRow key={l.cat.id} l={l} today={k.today} days={k.days} onCover={k.on("cover") ? () => setCover(l.cat.id) : null} />)}
               </div>
             </section>
           );
@@ -75,7 +75,7 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
   );
 }
 
-function LineRow({ l, today, days, onCover }: { l: LineStatus; today: string; days: (n: number) => number | null; onCover: () => void }) {
+function LineRow({ l, today, days, onCover }: { l: LineStatus; today: string; days: (n: number) => number | null; onCover: (() => void) | null }) {
   const over = l.state === "over";
   const pot = l.bucket === "planned" ? plannedPot(l.cat, today) : null;
   return (
@@ -96,7 +96,7 @@ function LineRow({ l, today, days, onCover }: { l: LineStatus; today: string; da
       {over && l.bucket === "living" && (
         <div className="flex items-center justify-between gap-2 mt-1.5">
           <span className="text-[12px] t-bad font-semibold">{inr(l.spent - l.target)} over · {timeLabel(days(l.spent - l.target))} of extra work</span>
-          <button className="chip h-7" data-on="true" onClick={onCover}>Cover it</button>
+          {onCover && <button className="chip h-7" data-on="true" onClick={onCover}>Cover it</button>}
         </div>
       )}
       {!over && l.bucket === "living" && l.target > 0 && <div className="text-[11.5px] text-muted mt-1">{inr(Math.max(0, l.left))} left</div>}

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, Plus, ReceiptText, Settings2, Wallet } from "lucide-react";
+import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, Plus, ReceiptText, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
 import { loadDemo } from "@/demo/load";
@@ -12,13 +12,14 @@ import Budget from "./Budget";
 import Clarify from "./Clarify";
 import Ledger from "./Ledger";
 import Settings from "./Settings";
+import Plan from "./Plan";
 import QuickAdd from "./QuickAdd";
 import Chat from "./Chat";
 import Lock, { useIdleLock } from "./Lock";
 import Setup from "./Setup";
 import Notifications from "./Notifications";
 
-export type Route = "home" | "budget" | "clarify" | "ledger" | "settings";
+export type Route = "home" | "budget" | "plan" | "clarify" | "ledger" | "settings";
 
 export default function Shell() {
   const { data, loading, error, refresh, eye, setEye } = useStore();
@@ -65,13 +66,18 @@ export default function Shell() {
   if (seeding) return <Splash line={seeding + "…"} />;
   if (!data.profile.onboarded && data.profile.role !== "demo") return <Setup onDone={() => refresh()} />;
 
-  const nav: { r: Route; label: string; icon: React.ReactNode; badge?: number }[] = [
+  const nav = ([
     { r: "home", label: "Home", icon: <HomeIcon size={19} /> },
-    { r: "budget", label: "Budget", icon: <Wallet size={19} /> },
-    { r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length },
-    { r: "ledger", label: "Ledger", icon: <ReceiptText size={19} /> },
-  ];
+    { r: "budget", label: "Budget", icon: <Wallet size={19} />, mod: "budget" },
+    { r: "plan", label: "Plan", icon: <SlidersHorizontal size={19} />, mod: "plan" },
+    { r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length, mod: "clarify" },
+    { r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
+  ] as { r: Route; label: string; icon: React.ReactNode; badge?: number; mod?: string }[]).filter((n) => !n.mod || k.on(n.mod));
+  const bellOn = k.on("notifications");
+  const addOn = k.on("quick_add");
   const alertsN = k.alerts.length + k.unread.length;
+  const allowed = (r: Route) => r === "home" || r === "settings" || nav.some((n) => n.r === r);
+  const view: Route = allowed(route) ? route : "home";
 
   return (
     <div className="min-h-dvh md:flex">
@@ -82,10 +88,10 @@ export default function Shell() {
             <Mark size={36} />
             <div><div className="font-extrabold text-[18px] leading-none tracking-tight">Kairos</div><div className="text-[11px] text-muted mt-1">a moment closer to your goal</div></div>
           </div>
-          <RailNav items={[...nav, { r: "settings", label: "Settings", icon: <Settings2 size={19} /> }]} route={route} onGo={go} />
-          <button className="btn btn-primary mt-4" onClick={() => setAdd(true)}><Plus size={18} /> Quick add</button>
+          <RailNav items={[...nav, { r: "settings", label: "Settings", icon: <Settings2 size={19} /> }]} route={view} onGo={go} />
+          {addOn && <button className="btn btn-primary mt-4" onClick={() => setAdd(true)}><Plus size={18} /> Quick add</button>}
           <div className="mt-auto space-y-2">
-            <button className="btn btn-ghost w-full h-10" onClick={() => setBell(true)}><Bell size={16} /> Notifications {alertsN > 0 && <span className="pill p-bad">{alertsN}</span>}</button>
+            {bellOn && <button className="btn btn-ghost w-full h-10" onClick={() => setBell(true)}><Bell size={16} /> Notifications {alertsN > 0 && <span className="pill p-bad">{alertsN}</span>}</button>}
             <button className="btn btn-ghost w-full h-10" onClick={() => setEye(!eye)}>{eye ? <EyeOff size={16} /> : <Eye size={16} />} {eye ? "Amounts hidden" : "Hide amounts"}</button>
             <div className="text-[11px] text-muted px-2 pt-1">Hackathon Batch 30</div>
           </div>
@@ -98,7 +104,7 @@ export default function Shell() {
           <div className="glass flex items-center justify-between px-3 h-14 rounded-[18px]">
             <div className="flex items-center gap-2"><Mark size={30} /><span className="font-extrabold tracking-tight">Kairos</span></div>
             <div className="flex items-center gap-1.5">
-              <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={18} /></IconBtn>
+              {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={18} /></IconBtn>}
               <IconBtn label="Hide amounts" onClick={() => setEye(!eye)}>{eye ? <EyeOff size={18} /> : <Eye size={18} />}</IconBtn>
               <IconBtn label="Settings" onClick={() => go("settings")}><Settings2 size={18} /></IconBtn>
             </div>
@@ -106,19 +112,20 @@ export default function Shell() {
         </header>
 
         <main className="mx-auto max-w-[1180px] px-4 md:px-7 pt-4 md:pt-7" style={{ paddingBottom: "calc(116px + var(--safe-b))" }}>
-          {route === "home" && <Home onGo={go} toast={toast.show} />}
-          {route === "budget" && <Budget onGo={go} toast={toast.show} />}
-          {route === "clarify" && <Clarify toast={toast.show} />}
-          {route === "ledger" && <Ledger toast={toast.show} />}
-          {route === "settings" && <Settings toast={toast.show} />}
+          {view === "home" && <Home onGo={go} toast={toast.show} />}
+          {view === "budget" && <Budget onGo={go} toast={toast.show} />}
+          {view === "plan" && <Plan toast={toast.show} />}
+          {view === "clarify" && <Clarify toast={toast.show} />}
+          {view === "ledger" && <Ledger toast={toast.show} />}
+          {view === "settings" && <Settings toast={toast.show} />}
         </main>
       </div>
 
-      <BottomNav items={nav} route={route} onGo={go} onAdd={() => setAdd(true)} />
+      <BottomNav items={nav} route={view} onGo={go} onAdd={addOn ? () => setAdd(true) : null} />
 
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
       <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
-      <Chat />
+      {k.on("chat") && <Chat />}
       <Toast msg={toast.msg} />
       {lock.locked && <Lock onUnlock={lock.unlock} />}
     </div>
@@ -151,11 +158,11 @@ function RailNav({ items, route, onGo }: { items: { r: Route; label: string; ico
   );
 }
 
-function BottomNav({ items, route, onGo, onAdd }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void; onAdd: () => void }) {
+function BottomNav({ items, route, onGo, onAdd }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void; onAdd: (() => void) | null }) {
   const f = useFollow<HTMLDivElement>(route, "x");
   const left = items.slice(0, 2), right = items.slice(2);
   const Btn = (i: (typeof items)[number]) => (
-    <button key={i.r} data-k={i.r} onClick={() => onGo(i.r)} className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-0.5 h-14 text-[11px] font-bold ${route === i.r ? "text-white" : "text-muted"}`}>
+    <button key={i.r} data-k={i.r} onClick={() => onGo(i.r)} className={`relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold ${route === i.r ? "text-white" : "text-muted"}`}>
       <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
       {i.label}
     </button>
@@ -166,7 +173,7 @@ function BottomNav({ items, route, onGo, onAdd }: { items: { r: Route; label: st
       <div ref={f.ref} className="relative flex items-center px-1">
         {f.hl && active && <span className="ind" style={{ top: 6, height: 52, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, borderRadius: 16 }} />}
         {left.map(Btn)}
-        <button aria-label="Quick add" onClick={onAdd} className="press relative z-10 mx-1 w-12 h-12 rounded-full grid place-items-center btn-primary"><Plus size={22} /></button>
+        {onAdd && <button aria-label="Quick add" onClick={onAdd} className="press relative z-10 mx-1 w-12 h-12 shrink-0 rounded-full grid place-items-center btn-primary"><Plus size={22} /></button>}
         {right.map(Btn)}
       </div>
     </nav>

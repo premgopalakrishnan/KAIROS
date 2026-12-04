@@ -136,7 +136,12 @@ export function buildPersona2(today: string) {
   }
   txns.sort((a, b) => a.txn_date.localeCompare(b.txn_date));
   return {
-    profile: { name: "Arjun", payday: 1, banked_start: 180000, tracking_since: trackingSince, budget_month: first(today, 1), onboarded: true },
+    profile: { name: "Arjun", payday: 1, banked_start: 180000, tracking_since: trackingSince, budget_month: first(today, 1), onboarded: true, wish_monthly: 6000 },
+    wishes: [
+      { name: "Noise-cancelling headphones", amount: 5500, priority: 1 },
+      { name: "Coorg weekend", amount: 18000, priority: 2 },
+      { name: "New phone", amount: 80000, priority: 3 },
+    ],
     lines: LINES, streams: STREAMS, txns,
   };
 }

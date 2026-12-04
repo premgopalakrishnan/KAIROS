@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import {
   billsDue, bucketTotals, expectedIncome, extraDays, freeDailyEarning, incomeStatus, isBudgetBucket, monthOf, monthStatus,
-  safeToSpendToday, suggestCover, timeBanked, type BudgetCategory, type LineStatus,
+  safeToSpendToday, suggestCover, timeBanked, wishStatus, type BudgetCategory, type LineStatus,
 } from "@/engine/budget";
 import type { Category, Transaction } from "@/engine/types";
 import { useStore, type Data } from "./store";
@@ -96,7 +96,11 @@ export function buildKairos(data: Data, today = todayIST()) {
   const order: Alert["kind"][] = ["new_month", "over", "unknown_credit", "late_income", "bill_due", "near", "clarify"];
   alerts.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const unread = nudges.filter((n) => !n.read_at && n.kind !== "income_ack");
+  const modOff = new Set((data.modules ?? []).filter((m) => !m.enabled).map((m) => m.key));
+  const on = (key: string) => !modOff.has(key);
+  const wishes = wishStatus(data.wishes ?? [], data.profile.wish_monthly ?? 0, fde.value);
   return {
+    on, wishes,
     today, month, lines, nudges: nudges.filter((n) => n.kind !== "income_ack"), unread, snapshot, system, streams, txns, catById,
     income, totals, fde, status, safe, inc, banked, clarify, alerts, needsMonthConfirm, incomeThisMonth,
     days, categoryName, bucketOf,

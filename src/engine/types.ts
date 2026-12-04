@@ -20,6 +20,7 @@ export interface Profile {
   banked_start: number;
   tracking_since: string | null;
   budget_month: string | null;
+  wish_monthly: number;
 }
 
 export interface IncomeSource {

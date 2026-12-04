@@ -82,12 +82,12 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
         <section className="space-y-2">
           <div className="kicker flex items-center gap-1.5 px-1"><Bell size={13} /> Needs you</div>
           <div className="grid gap-2 md:grid-cols-2 stagger">
-            {k.alerts.slice(0, 4).map((a) => <AlertCard key={a.id} a={a} onKeep={keepSplit} onGo={onGo} onCover={(id) => setCover(id)} onAck={ack} />)}
+            {k.alerts.slice(0, 4).map((a) => <AlertCard cover={k.on("cover")} key={a.id} a={a} onKeep={keepSplit} onGo={onGo} onCover={(id) => setCover(id)} onAck={ack} />)}
           </div>
         </section>
       )}
 
-      <div className="grid gap-3 md:grid-cols-[1.6fr_1fr]">
+      <div className={`grid gap-3 ${k.on("time_calc") ? "md:grid-cols-[1.6fr_1fr]" : ""}`}>
         {/* the four buckets */}
         <section className="card p-4">
           <div className="flex items-center justify-between mb-3">
@@ -112,7 +112,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
           </div>
         </section>
 
-        <TimeCalc k={k} />
+        {k.on("time_calc") && <TimeCalc k={k} />}
       </div>
 
       <section className="card p-4">
@@ -156,7 +156,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
   );
 }
 
-function AlertCard({ a, onKeep, onGo, onCover, onAck }: { a: Alert; onKeep: () => void; onGo: (r: Route) => void; onCover: (id: string) => void; onAck: (a: Alert, answer: string) => void }) {
+function AlertCard({ a, cover, onKeep, onGo, onCover, onAck }: { a: Alert; cover: boolean; onKeep: () => void; onGo: (r: Route) => void; onCover: (id: string) => void; onAck: (a: Alert, answer: string) => void }) {
   const tone = a.tone === "bad" ? "tint-bad" : a.tone === "warn" ? "tint-warn" : "";
   return (
     <div className={`tile ${tone}`}>
@@ -164,7 +164,7 @@ function AlertCard({ a, onKeep, onGo, onCover, onAck }: { a: Alert; onKeep: () =
       <div className="text-[13px] text-ink2 mt-0.5">{a.body}</div>
       <div className="flex flex-wrap gap-1.5 mt-2.5">
         {a.kind === "new_month" && <><button className="chip" data-on="true" onClick={onKeep}>Same split</button><button className="chip" onClick={() => onGo("settings")}>Change it</button></>}
-        {a.kind === "over" && <><button className="chip" data-on="true" onClick={() => onCover(a.lineId!)}>Cover it</button><button className="chip" onClick={() => onGo("budget")}>See budget</button></>}
+        {a.kind === "over" && <>{cover && <button className="chip" data-on="true" onClick={() => onCover(a.lineId!)}>Cover it</button>}<button className="chip" onClick={() => onGo("budget")}>See budget</button></>}
         {a.kind === "near" && <button className="chip" onClick={() => onGo("budget")}>See category</button>}
         {a.kind === "late_income" && ["Coming late", "Not this month", "Amount changed"].map((x) => <button key={x} className="chip" onClick={() => onAck(a, x)}>{x}</button>)}
         {a.kind === "bill_due" && <button className="chip" onClick={() => onGo("budget")}>See budget</button>}

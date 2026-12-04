@@ -18,7 +18,7 @@ interface Msg { role: "user" | "assistant"; content: string; visual?: Visual | n
 const SUGGEST = ["How am I doing this month?", "Can I afford a phone for 80k?", "Where is my money going?", "Online shopping this month", "Which category is over?"];
 
 /** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
-function facts(k: Kairos, question: string) {
+export function facts(k: Kairos, question: string) {
   const thisMonth = k.txns.filter((t) => monthOf(t.txn_date) === k.month && t.direction === "debit" && k.bucketOf(t) !== "transfer");
   const sum = (xs: typeof thisMonth, key: (t: (typeof thisMonth)[number]) => string) => {
     const m = new Map<string, number>();

@@ -294,3 +294,43 @@ export function billsDue(cats: BudgetCategory[], txns: Txn[], today: string, wit
   const d = dayOfMonth(today);
   return s.lines.filter((l) => (l.bucket === "fixed" || l.bucket === "savings") && l.cat.due_day && l.cat.due_day >= d && l.cat.due_day - d <= within && l.spent < l.target * 0.99);
 }
+
+/* ---------- plan: what-if ---------- */
+export interface WhatIf { extraSave: number; extraIncome: number; trimPct: number; purchase: number; months: number }
+/**
+ * Time banked month by month, as things are and with the changes.
+ * Extra income is assumed to be saved; trimming Daily living moves that share into savings; a purchase comes out of savings today.
+ */
+export function projectPlan(base: { saved: number; monthlySave: number; income: number; fixed: number; living: number }, w: WhatIf) {
+  const fde0 = Math.max(1, (base.income - base.fixed) / 30);
+  const fde1 = Math.max(1, (base.income + w.extraIncome - base.fixed) / 30);
+  const m1 = base.monthlySave + w.extraSave + w.extraIncome + base.living * w.trimPct;
+  const rows = Array.from({ length: w.months + 1 }, (_, i) => ({
+    i,
+    before: (base.saved + base.monthlySave * i) / fde0,
+    after: Math.max(0, base.saved - w.purchase + m1 * i) / fde1,
+  }));
+  const end = rows[rows.length - 1];
+  return { rows, before: end.before, after: end.after, gain: end.after - end.before, monthlyAfter: m1, fdeAfter: fde1, purchaseDays: w.purchase / fde1 };
+}
+
+/** How much more a month it takes to have `targetDays` banked in `months`. */
+export function neededForTarget(base: { saved: number; monthlySave: number; income: number; fixed: number }, targetDays: number, months: number) {
+  const fde = Math.max(1, (base.income - base.fixed) / 30);
+  const need = months > 0 ? (targetDays * fde - base.saved) / months : 0;
+  return { perMonth: Math.max(0, need), gap: Math.max(0, need - base.monthlySave), fde };
+}
+
+/* ---------- wish list ---------- */
+export interface Wish { id: string; name: string; amount: number; priority: number; bought_at: string | null }
+/** Sorts wishes by when they fit the monthly wish-list fund, without touching savings. */
+export function wishStatus(wishes: Wish[], fund: number, fde: number) {
+  const open = wishes.filter((w) => !w.bought_at).sort((a, b) => a.amount - b.amount || a.priority - b.priority);
+  let used = 0;
+  return open.map((w) => {
+    const months = fund > 0 ? Math.max(0, Math.ceil((used + w.amount) / fund) - 1) : Infinity;
+    used += w.amount;
+    const state = months === 0 ? "ready" : months <= 6 ? "soon" : "hold";
+    return { wish: w, months, state: state as "ready" | "soon" | "hold", days: fde > 0 ? w.amount / fde : 0 };
+  });
+}

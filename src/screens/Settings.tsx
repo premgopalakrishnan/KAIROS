@@ -7,7 +7,7 @@ import { useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Money } from "@/ui/kit";
-import Me from "./Me";
+import Me, { Toggle } from "./Me";
 
 const KINDS = [["salary", "Salary"], ["rent", "Rent"], ["business", "Business"], ["freelance", "Freelance"], ["interest", "Interest"], ["dividend", "Dividend"], ["other", "Other"]] as const;
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
@@ -92,6 +92,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
         </div>
       </section>
 
+      {p.role === "admin" && <AdminModules toast={toast} />}
       <Me toast={toast} />
     </div>
   );
@@ -151,5 +152,29 @@ function LineEdit({ l, toast }: { l: Category; toast: (m: string) => void }) {
       <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove" onClick={remove}><Trash2 size={14} /></button>
       {planned && <div className="col-span-3 text-[11px] text-muted -mt-1">{inr(monthlyShare(l))} parked a month for {monthName(l.due_month ?? 12)}</div>}
     </div>
+  );
+}
+
+/* Admin only: switch any module off for everyone, e.g. one that isn't finished. */
+function AdminModules({ toast }: { toast: (m: string) => void }) {
+  const { data, patch } = useStore();
+  const flip = async (key: string, enabled: boolean) => {
+    patch((d) => ({ ...d, modules: d.modules.map((m) => (m.key === key ? { ...m, enabled } : m)) }));
+    const { error } = await sb().from("app_modules").update({ enabled, updated_at: new Date().toISOString() }).eq("key", key);
+    if (error) toast(error.message); else toast(`${enabled ? "On" : "Off"} for everyone: ${data!.modules.find((m) => m.key === key)?.label}`);
+  };
+  return (
+    <section className="card p-4 tile tint-gold">
+      <h2 className="text-[15px] font-extrabold">Admin: modules</h2>
+      <p className="text-[12.5px] text-muted">Turn a module off and it disappears for every user, including the demo login. Turn it back on any time.</p>
+      <div className="grid sm:grid-cols-2 gap-x-6 mt-3 divide-y divide-[color:var(--glass-edge)] sm:divide-y-0">
+        {(data!.modules ?? []).map((m) => (
+          <div key={m.key} className="flex items-center justify-between gap-3 py-2">
+            <span className={`text-[13.5px] ${m.enabled ? "" : "text-muted line-through"}`}>{m.label}</span>
+            <Toggle on={m.enabled} onChange={(v) => flip(m.key, v)} />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
