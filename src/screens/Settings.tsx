@@ -14,7 +14,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
   return (
     <div className="space-y-4">
       <header className="rise">
-        <div className="kicker">Access, connections and security</div>
+        <div className="kicker">Your account, logins and security</div>
         <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Settings</h1>
       </header>
 
@@ -32,13 +32,15 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
 
       {p.role === "admin" && <Users toast={toast} />}
       {p.role === "admin" && <AdminModules toast={toast} />}
-      <Me toast={toast} />
+      <Me toast={toast} part="settings" />
     </div>
   );
 }
 
-function ChangePassword({ toast }: { toast: (m: string) => void }) {
-  const [open, setOpen] = useState(false);
+export function ChangePassword({ toast, trigger = true, open: o, onClose }: { toast: (m: string) => void; trigger?: boolean; open?: boolean; onClose?: () => void }) {
+  const [own, setOwn] = useState(false);
+  const open = o ?? own;
+  const setOpen = (v: boolean) => { if (!v) onClose?.(); setOwn(v); };
   const [pw, setPw] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +54,7 @@ function ChangePassword({ toast }: { toast: (m: string) => void }) {
   };
   return (
     <>
-      <button className="btn btn-primary h-10" onClick={() => setOpen(true)}><KeyRound size={16} /> Change password</button>
+      {trigger && <button className="btn btn-primary h-10" onClick={() => setOpen(true)}><KeyRound size={16} /> Change password</button>}
       <Sheet open={open} onClose={() => setOpen(false)} title="Change your password">
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <input className="input" type="password" autoComplete="new-password" placeholder="New password (8+ characters)" value={pw} onChange={(e) => setPw(e.target.value)} />

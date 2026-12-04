@@ -2,7 +2,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { ArrowRight, CalendarClock, Inbox, Lock, Repeat, Scissors, ShieldCheck, Sparkles, Target } from "lucide-react";
-import { BUCKET_LABEL, BUCKETS, monthOf, timeLabel } from "@/engine/budget";
+import { BUCKET_LABEL, BUCKETS, inr, monthOf, timeLabel } from "@/engine/budget";
 import type { Transaction } from "@/engine/types";
 import type { Kairos } from "@/lib/kairos";
 import { DOSE_ASK, dailyDose, timeMeter, type Dose } from "@/lib/pulse";
@@ -21,7 +21,7 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
   const R = Math.max(5, Math.ceil(Math.abs(m.days) / 5) * 5); // scale grows with the month, never pins
   const rot = -Math.max(-1, Math.min(1, m.days / R)) * 78; // left = time won
   const col = m.tone === "win" ? WIN : m.tone === "loss" ? LOSS : EVEN;
-  const wins = m.drivers.filter((x) => x.days >= 0), losses = m.drivers.filter((x) => x.days < 0);
+  const P = m.panels;
   const cx = 160, cy = 152, r = 118;
   const pt = (deg: number, rr = r) => [cx + rr * Math.cos((deg * Math.PI) / 180), cy - rr * Math.sin((deg * Math.PI) / 180)];
   const ticks = Array.from({ length: 13 }, (_, i) => 180 - i * 15);
@@ -32,9 +32,13 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         <div className="kicker">The time meter · {new Date(k.today).toLocaleDateString("en-IN", { month: "long" })}</div>
         <span className="pill" style={{ background: `color-mix(in oklab, ${col} 16%, transparent)`, color: col }}>{m.tone === "win" ? "Saving time" : m.tone === "loss" ? "Losing time" : "On plan"}</span>
       </div>
-      <div className="grid gap-4 md:grid-cols-[1fr_minmax(300px,360px)_1fr] items-center mt-2">
-        <Side title="Winning time" items={wins} color={WIN} empty="Nothing ahead of plan yet." onGo={onGo} />
-        <div className="order-first md:order-none">
+      <div className="grid gap-4 lg:grid-cols-[1fr_minmax(300px,360px)_1fr] items-center mt-2">
+        <Panel title="Saved and earned" color={WIN} rows={[
+          { label: "Saved this month", v: P.saved, sub: P.savingsPlan ? `of ${inr(P.savingsPlan)} planned · ${timeLabel(k.days(P.saved))} of life bought back` : `${timeLabel(k.days(P.saved))} of life bought back`, pct: P.savingsPlan ? P.saved / P.savingsPlan : null },
+          { label: "Income received", v: P.incomeIn, sub: `of ${inr(P.incomeExp)} expected this month`, pct: P.incomeExp ? P.incomeIn / P.incomeExp : null },
+          { label: "Saved in all", v: P.banked, sub: `${timeLabel(k.banked.days.value)} of freedom banked so far`, pct: null },
+        ]} onClick={() => onGo("plan")} />
+        <div className="order-first lg:order-none">
           <svg viewBox="0 0 320 186" className="w-full max-w-[360px] mx-auto block" role="img" aria-label={m.line}>
             <defs>
               <linearGradient id="mArc" x1="0" x2="1" y1="0" y2="0">
@@ -65,28 +69,36 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
             <div className="text-[13px] text-ink2 mt-1.5 max-w-[320px] mx-auto">{m.line}</div>
           </div>
         </div>
-        <Side title="Costing time" items={losses} color={LOSS} empty="Nothing behind plan. Keep it that way." onGo={onGo} right />
+        <Panel title="Spent" color={LOSS} rows={[
+          { label: "Daily living", v: P.living, sub: P.livingTarget ? `${P.living > P.livingShare ? inr(P.living - P.livingShare) + " over" : inr(P.livingShare - P.living) + " under"} today's even share · ${timeLabel(k.days(P.living))} of work` : "", pct: P.livingTarget ? P.living / P.livingTarget : null, bad: P.living > P.livingShare },
+          { label: "Bills and EMIs paid", v: P.fixedPaid, sub: `of ${inr(P.fixedTarget)} fixed this month`, pct: P.fixedTarget ? P.fixedPaid / P.fixedTarget : null },
+          { label: "Planned extras", v: P.planned, sub: P.plannedTarget ? `of ${inr(P.plannedTarget)} set aside this month` : "Nothing planned this month", pct: P.plannedTarget ? P.planned / P.plannedTarget : null, bad: P.planned > P.plannedTarget },
+        ]} onClick={() => onGo("spend")} />
+      </div>
+      <div className="mt-4 grid gap-2 md:grid-cols-[auto_1fr] items-center rounded-2xl px-4 py-3" style={{ background: "color-mix(in oklab, var(--ink) 4%, var(--glass))", border: "1px solid var(--glass-edge)" }}>
+        <div className="kicker whitespace-nowrap">Where the month ends</div>
+        <div className="text-[13.5px] text-ink2">
+          Keep Daily living under <b className="text-ink">{inr(P.perDay)} a day</b> from here and you put away <b className="text-ink">{inr(P.holdSaved)}</b>: <b style={{ color: WIN }}>{timeLabel(P.holdDays)} banked</b> this month.{" "}
+          {P.endSaved < P.holdSaved - 500 ? <>Carry on at today&apos;s pace and it drops to <b style={{ color: LOSS }}>{inr(P.endSaved)}</b>, {timeLabel(k.days(P.holdSaved - P.endSaved))} less.</> : <>At today&apos;s pace you do even better.</>}
+          {m.drivers.length > 0 && <span className="block text-[12px] text-muted mt-1">What moves the needle: {m.drivers.map((x) => `${x.label} ${Math.abs(x.days) < 0.05 ? "even" : (x.days > 0 ? "+" : "−") + timeLabel(Math.abs(x.days), { short: true })}`).join(" · ")}</span>}
+        </div>
       </div>
     </section>
   );
 }
 
-function Side({ title, items, color, empty, onGo, right = false }: { title: string; items: ReturnType<typeof timeMeter>["drivers"]; color: string; empty: string; onGo: (r: Route) => void; right?: boolean }) {
+function Panel({ title, color, rows, onClick }: { title: string; color: string; rows: { label: string; v: number; sub: string; pct: number | null; bad?: boolean }[]; onClick: () => void }) {
   return (
-    <div className={`space-y-2 ${right ? "md:text-right" : ""}`}>
+    <button onClick={onClick} className="driver w-full text-left rounded-2xl p-3.5 border self-stretch flex flex-col gap-3" style={{ borderColor: `color-mix(in oklab, ${color} 26%, transparent)`, background: `color-mix(in oklab, ${color} 6%, var(--glass))` }}>
       <div className="kicker" style={{ color }}>{title}</div>
-      {items.length === 0 && <div className="text-[13px] text-muted">{empty}</div>}
-      {items.map((x) => (
-        <button key={x.key} onClick={() => onGo(x.key === "savings" ? "plan" : x.key === "unsorted" ? "clarify" : "budget")}
-          className="driver w-full text-left rounded-2xl px-3 py-2.5 border" style={{ borderColor: `color-mix(in oklab, ${color} 28%, transparent)`, background: `color-mix(in oklab, ${color} 7%, var(--glass))` }}>
-          <div className={`flex items-baseline justify-between gap-2 ${right ? "md:flex-row-reverse" : ""}`}>
-            <span className="font-bold text-[14px]">{x.label}</span>
-            <span className="font-extrabold text-[14px] num" style={{ color }}>{Math.abs(x.days) < 0.05 ? "even" : `${x.days > 0 ? "+" : "−"}${timeLabel(Math.abs(x.days), { short: true })}`}</span>
-          </div>
-          <div className="text-[12px] text-muted mt-0.5">{x.note}</div>
-        </button>
+      {rows.map((r) => (
+        <div key={r.label}>
+          <div className="flex items-baseline justify-between gap-2"><span className="text-[13px] font-semibold text-ink2">{r.label}</span><span className="text-[18px] font-extrabold"><Money v={r.v} roll /></span></div>
+          {r.pct !== null && <div className="h-1.5 rounded-full mt-1.5 overflow-hidden" style={{ background: "color-mix(in oklab, var(--ink) 8%, transparent)" }}><div className="h-full rounded-full" style={{ width: `${Math.min(100, r.pct * 100)}%`, background: r.bad ? LOSS : color, transition: "width .6s var(--ease-out)" }} /></div>}
+          {r.sub && <div className="text-[11.5px] text-muted mt-1">{r.sub}</div>}
+        </div>
       ))}
-    </div>
+    </button>
   );
 }
 

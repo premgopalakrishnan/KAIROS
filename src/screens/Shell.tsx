@@ -21,6 +21,7 @@ import Chat from "./Chat";
 import Lock, { useIdleLock } from "./Lock";
 import Setup from "./Setup";
 import Notifications from "./Notifications";
+import { AccountMenu } from "./Account";
 
 export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" | "clarify" | "ledger" | "configure" | "settings";
 
@@ -105,6 +106,7 @@ export default function Shell() {
               {addOn && <button className="btn btn-primary h-10" onClick={() => setAdd(true)}><Plus size={17} /> Quick add</button>}
               {bellOn && <button aria-label="Notifications" className="btn btn-ghost h-10" onClick={() => setBell(true)}><Bell size={16} /> {alertsN > 0 ? <span className="pill" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }}>{alertsN}</span> : "Alerts"}</button>}
               <IconBtn label={eye ? "Show amounts" : "Hide amounts"} onClick={() => setEye(!eye)}>{eye ? <EyeOff size={17} /> : <Eye size={17} />}</IconBtn>
+              <AccountMenu toast={toast.show} onSettings={() => go("settings")} />
             </div>
           </div>
           <div className="flex justify-center mt-3">
@@ -121,7 +123,7 @@ export default function Shell() {
             <div className="flex items-center gap-1.5">
               {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={18} /></IconBtn>}
               <IconBtn label="Hide amounts" onClick={() => setEye(!eye)}>{eye ? <EyeOff size={18} /> : <Eye size={18} />}</IconBtn>
-              <IconBtn label="Settings" onClick={() => go("settings")}><Settings2 size={18} /></IconBtn>
+              <AccountMenu compact toast={toast.show} onSettings={() => go("settings")} />
             </div>
           </div>
         </header>

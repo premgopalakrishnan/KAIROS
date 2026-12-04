@@ -15,7 +15,7 @@ import { disablePush, enablePush, isSubscribed, pushSupported } from "@/lib/push
 
 const COOLDOWN = 120;
 
-export default function Me({ toast }: { toast: (m: string) => void }) {
+export default function Me({ toast, part = "settings" }: { toast: (m: string) => void; part?: "connections" | "settings" }) {
   const { data, refresh, eye, setEye } = useStore();
   const p = data!.profile;
   const off = new Set((data!.modules ?? []).filter((x) => !x.enabled).map((x) => x.key));
@@ -97,7 +97,7 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
 
   return (
     <div className="space-y-4">
-      {on("mailboxes") && <Section title={<span className="flex items-center gap-1.5"><Mail size={14} /> Mailboxes</span>}>
+      {part === "connections" && on("mailboxes") && <Section title={<span className="flex items-center gap-1.5"><Mail size={14} /> Mailboxes</span>}>
         {data!.mailboxes.length === 0 && <p className="text-[14px] text-ink2 mb-3">{isAdmin ? "Connect the Kairos mailbox and Kairos rebuilds the spending from bank, card and UPI alerts. Read-only, money mails only. Every login sees the same data." : "No mailbox yet. An admin connects it."}</p>}
         <div className="space-y-3">
           {data!.mailboxes.map((mb) => <MailboxRow key={mb.id} mb={mb} lastManual={p.last_manual_scan_at} interval={p.scan_interval_minutes} toast={toast} />)}
@@ -116,12 +116,13 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
         </div>}
       </Section>}
 
-      {on("statement") && <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
+      {part === "connections" && on("statement") && <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
         <p className="text-[14px] text-ink2 mb-3">Missing alerts? Upload a statement (PDF, CSV or Excel). Kairos adds what&apos;s missing, skips duplicates (same amount, within 2 days) and clears matching items from Clarify.</p>
         <input ref={fileRef} type="file" accept=".pdf,.csv,.xlsx,.xls" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         <button className="btn btn-primary" disabled={busy === "statement"} onClick={() => fileRef.current?.click()}>{busy === "statement" ? "Reading…" : "Upload statement"}</button>
       </Section>}
 
+      {part === "settings" && <>
       {on("push") && (
         <Section title={<span className="flex items-center gap-1.5"><Bell size={14} /> Phone notifications</span>}>
           <div className="flex items-center justify-between gap-3">
@@ -165,6 +166,7 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
           <p className="text-[12px] text-muted mt-2"><b>Load dummy data</b> replaces everything with a made-up person, Arjun: salary, rent received, freelance, MF payout and interest coming in; house rent, home and car EMI, SIPs, taxes, bills, groceries, fuel, eating out and online shopping going out, six months deep. Nothing real is shown. <b>Fill history</b> keeps your setup and adds six months of made-up Indian transactions around it (salary, EMIs, SIPs, Blinkit, Swiggy, Amazon, Myntra…). <b>Start over</b> wipes the money data so you can record setup from scratch. Sample rows are tagged, so they can be removed in one go.</p>
         </Section>
       )}
+      </>}
     </div>
   );
 }

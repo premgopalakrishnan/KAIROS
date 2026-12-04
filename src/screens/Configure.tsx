@@ -7,6 +7,8 @@ import { useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Money } from "@/ui/kit";
+import { GoalCard, GoalCoach } from "./Goal";
+import Me from "./Me";
 
 const KINDS = [["salary", "Salary"], ["rent", "Rent"], ["business", "Business"], ["freelance", "Freelance"], ["interest", "Interest"], ["dividend", "Dividend"], ["other", "Other"]] as const;
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
@@ -14,6 +16,7 @@ const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
 export default function Configure({ toast }: { toast: (m: string) => void }) {
   const k = useKairos()!;
   const { data, refresh } = useStore();
+  const [coach, setCoach] = useState(false);
   const allocated = BUCKETS.reduce((s, b) => s + k.totals[b], 0);
   const free = k.income.value - allocated;
 
@@ -34,10 +37,12 @@ export default function Configure({ toast }: { toast: (m: string) => void }) {
       <header className="rise">
         <div className="kicker">Your money set-up</div>
         <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Configure</h1>
-        <p className="text-[13px] text-muted">Whose money it is, what comes in, and the budget for each bucket. Changes apply straight away for every login.</p>
+        <p className="text-[13px] text-muted">Whose money it is, the goal, what comes in, the budget for each bucket, and where the transactions come from. Changes apply straight away for every login.</p>
       </header>
 
       <ProfileCard toast={toast} />
+
+      {k.on("goal") && <div><GoalCard onCoach={() => setCoach(true)} /><GoalCoach open={coach} onClose={() => setCoach(false)} toast={toast} /></div>}
 
       {/* income streams */}
       <section className="card p-4">
@@ -90,6 +95,8 @@ export default function Configure({ toast }: { toast: (m: string) => void }) {
         </div>
       </section>
 
+      <div className="kicker px-1 pt-2">Where the money data comes from</div>
+      <Me toast={toast} part="connections" />
     </div>
   );
 }
@@ -144,6 +151,7 @@ function LineEdit({ l, toast }: { l: Category; toast: (m: string) => void }) {
   const planned = l.bucket === "planned";
   const [name, setName] = useState(l.name);
   const [amt, setAmt] = useState(String((planned ? l.annual_amount : l.monthly_target) || ""));
+  const [cap] = useState(() => Math.max(planned ? 120000 : 50000, Number((planned ? l.annual_amount : l.monthly_target) || 0) * 2));
   const save = async (patch: Record<string, unknown>) => {
     const { error } = await sb().from("categories").update(patch).eq("id", l.id);
     if (error) toast(error.message); else refresh(["categories"]);
@@ -166,6 +174,9 @@ function LineEdit({ l, toast }: { l: Category; toast: (m: string) => void }) {
         ) : <span className="text-[11px] text-muted w-[42px]">a month</span>}
       </div>
       <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove" onClick={remove}><Trash2 size={14} /></button>
+      <input type="range" className="slider col-span-3 -mt-0.5" min={0} max={cap} step={planned ? 1000 : 500} value={num(amt)} aria-label={`Drag to set ${l.name}`}
+        onChange={(e) => setAmt(Number(e.target.value).toLocaleString("en-IN"))} onPointerUp={() => save(planned ? { annual_amount: num(amt) } : { monthly_target: num(amt) })} onKeyUp={() => save(planned ? { annual_amount: num(amt) } : { monthly_target: num(amt) })}
+        />
       {planned && <div className="col-span-3 text-[11px] text-muted -mt-1">{inr(monthlyShare(l))} parked a month for {monthName(l.due_month ?? 12)}</div>}
     </div>
   );

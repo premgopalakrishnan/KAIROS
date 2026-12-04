@@ -93,7 +93,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
       {k.alerts.length > 0 && (
         <section className="space-y-2">
           <div className="kicker flex items-center gap-1.5 px-1"><Bell size={13} /> Needs you</div>
-          <div className="grid gap-2 md:grid-cols-2 stagger">
+          <div className="grid gap-2 md:grid-cols-2 stagger md:[&>*:last-child:nth-child(odd)]:col-span-2">
             {k.alerts.slice(0, 4).map((a) => <AlertCard cover={k.on("cover")} key={a.id} a={a} onKeep={keepSplit} onGo={onGo} onCover={(id) => setCover(id)} onAck={ack} />)}
           </div>
         </section>

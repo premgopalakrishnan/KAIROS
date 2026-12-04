@@ -1,7 +1,7 @@
 "use client";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { fmt, fmtShort } from "@/engine/engine";
 import { useStore } from "@/lib/store";
 
@@ -122,6 +122,7 @@ export function Mark({ size = 40, pulse = false }: { size?: number; progress?: n
 /* ---------- bottom sheet ---------- */
 export function Sheet({ open, onClose, children, title, tall = false }: { open: boolean; onClose: () => void; children: ReactNode; title?: ReactNode; tall?: boolean }) {
   const [mounted, setMounted] = useState(open);
+  const [wide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches);
   useEffect(() => { if (open) setMounted(true); }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -129,25 +130,26 @@ export function Sheet({ open, onClose, children, title, tall = false }: { open: 
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
   }, [open, onClose]);
-  if (!mounted) return null;
-  return (
-    <div className="fixed inset-0 z-50" aria-modal role="dialog">
+  if (!mounted || typeof document === "undefined") return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end md:items-center justify-center md:p-6" aria-modal role="dialog">
       <motion.div className="absolute inset-0 bg-black/55" initial={{ opacity: 0 }} animate={{ opacity: open ? 1 : 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
       <motion.div
-        className={`absolute left-0 right-0 bottom-0 md:left-1/2 md:right-auto md:bottom-auto md:top-1/2 md:w-[520px] card rounded-b-none md:rounded-[22px] flex flex-col ${tall ? "max-h-[92dvh]" : "max-h-[85dvh]"}`}
+        className={`relative w-full md:w-[520px] card rounded-b-none md:rounded-[22px] flex flex-col ${tall ? "max-h-[92dvh]" : "max-h-[85dvh]"}`}
         style={{ paddingBottom: "calc(16px + var(--safe-b))" }}
-        initial={{ y: "100%" }}
-        animate={{ y: open ? 0 : "100%" }}
+        initial={wide ? { y: 24, opacity: 0, scale: 0.97 } : { y: "100%" }}
+        animate={wide ? { y: open ? 0 : 16, opacity: open ? 1 : 0, scale: open ? 1 : 0.98 } : { y: open ? 0 : "100%" }}
         transition={{ duration: open ? 0.42 : 0.24, ease: [0.32, 0.72, 0, 1] }}
         onAnimationComplete={() => { if (!open) setMounted(false); }}
-        drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.05, bottom: 0.6 }}
+        drag={wide ? false : "y"} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.05, bottom: 0.6 }}
         onDragEnd={(_, i) => { if (i.offset.y > 120 || i.velocity.y > 500) onClose(); }}
       >
         <div className="mx-auto mt-2.5 mb-1 h-1.5 w-10 rounded-full bg-line md:hidden" />
         {title && <div className="px-5 pt-3 pb-2 text-[17px] font-bold">{title}</div>}
         <div className="px-5 pb-2 overflow-y-auto">{children}</div>
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

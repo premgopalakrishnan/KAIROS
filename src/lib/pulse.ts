@@ -34,11 +34,23 @@ export function timeMeter(k: Kairos) {
   if (unsorted) drivers.push({ key: "unsorted", label: "Not sorted yet", days: -d(unsorted) * 0.25, note: `${inr(unsorted)} Kairos can't place yet` });
 
   const days = drivers.reduce((s, x) => s + x.days, 0);
+  // the three panels around the needle: what's saved, what's spent, where the month ends
+  const spentAll = b.living.spent + b.fixed.spent + b.planned.spent + unsorted;
+  const projLiving = b.living.spent / Math.max(0.25, k.status.dayFrac);
+  const plannedOver = Math.max(0, b.planned.spent - b.planned.target);
+  const endSaved = Math.max(0, k.totals.savings + (b.living.target - projLiving) - plannedOver); // if today's pace holds
+  const holdSaved = Math.max(0, k.totals.savings - plannedOver - Math.max(0, b.living.spent - b.living.target)); // if Daily living keeps to its target from here
+  const panels = {
+    saved: savedThisMonth, savingsPlan: k.totals.savings, incomeIn: k.incomeThisMonth, incomeExp: k.income.value,
+    spent: spentAll, living: b.living.spent, livingTarget: b.living.target, livingShare: b.living.target * f, fixedPaid: b.fixed.spent, fixedTarget: b.fixed.target,
+    projLiving, endSaved, endDays: d(endSaved), holdSaved, holdDays: d(holdSaved), perDay: k.safe.value,
+    banked: k.banked.saved, planned: b.planned.spent, plannedTarget: b.planned.target,
+  };
   const tone: "win" | "even" | "loss" = days > 0.5 ? "win" : days < -0.5 ? "loss" : "even";
   const line = tone === "win" ? `You are ${timeLabel(days)} ahead of plan. That's time bought back.`
     : tone === "loss" ? `You are ${timeLabel(-days)} behind plan. That's extra work you'll owe.`
     : "Right on plan. Hold the line.";
-  return { days, drivers, tone, line };
+  return { days, drivers, tone, line, panels };
 }
 
 /* ---------- today's dose: three small moves, ranked by how much time each wins ---------- */
