@@ -17,10 +17,12 @@ async function keys(db: ReturnType<typeof admin>) {
   return { pub: m.get("vapid_public")!, priv: m.get("vapid_private")!, hook: m.get("push_hook") };
 }
 
-async function sendTo(db: ReturnType<typeof admin>, uid: string, payload: { title: string; body: string; tag?: string }) {
+async function sendTo(db: ReturnType<typeof admin>, uid: string | null, payload: { title: string; body: string; tag?: string }) {
   const k = await keys(db);
   webpush.setVapidDetails("mailto:kairos.outskill@gmail.com", k.pub, k.priv);
-  const { data: subs } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("user_id", uid);
+  let q = db.from("push_subscriptions").select("id,endpoint,p256dh,auth");
+  if (uid) q = q.eq("user_id", uid);
+  const { data: subs } = await q;
   let sent = 0;
   for (const s of subs ?? []) {
     try {
@@ -50,7 +52,8 @@ Deno.serve(async (req) => {
     if (!body.hook || body.hook !== k.hook) return json({ error: "forbidden" }, 403);
     const { data: n } = await db.from("nudges").select("id,user_id,kind,body").eq("id", body.nudge_id).single();
     if (!n) return json({ error: "not found" }, 404);
-    return json({ sent: await sendTo(db, n.user_id, { title: TITLE[n.kind] ?? "Kairos", body: n.body, tag: n.kind }) });
+    // one Kairos household: every signed-up phone gets it
+    return json({ sent: await sendTo(db, null, { title: TITLE[n.kind] ?? "Kairos", body: n.body, tag: n.kind }) });
   } catch (e) {
     return json({ error: (e as Error).message }, 400);
   }

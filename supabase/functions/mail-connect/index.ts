@@ -1,5 +1,5 @@
 // Connect a Gmail or Outlook mailbox (read-only). POST {action:"start"} returns the consent URL; Google/Microsoft redirect back here (GET).
-import { admin, cors, json, sign, userId, verify } from "../_shared/util.ts";
+import { admin, cors, household, json, member, sign, verify } from "../_shared/util.ts";
 import { authUrl, exchange } from "../_shared/mail.ts";
 
 Deno.serve(async (req) => {
@@ -13,10 +13,11 @@ Deno.serve(async (req) => {
       if (url.searchParams.get("error")) throw new Error(url.searchParams.get("error_description") ?? url.searchParams.get("error")!);
       const t = await exchange(st.provider, url.searchParams.get("code") ?? "");
       const db = admin();
-      const { data: existing } = await db.from("mailbox_connections").select("id").eq("user_id", st.uid).eq("provider", st.provider).eq("email", t.email).maybeSingle();
+      const hh = await household();
+      const { data: existing } = await db.from("mailbox_connections").select("id").eq("user_id", hh).eq("provider", st.provider).eq("email", t.email).maybeSingle();
       let id = existing?.id;
       if (!id) {
-        const { data: ins, error } = await db.from("mailbox_connections").insert({ user_id: st.uid, provider: st.provider, email: t.email }).select("id").single();
+        const { data: ins, error } = await db.from("mailbox_connections").insert({ user_id: hh, provider: st.provider, email: t.email }).select("id").single();
         if (error) throw new Error(error.message);
         id = ins.id;
       } else await db.from("mailbox_connections").update({ status: "active" }).eq("id", id);
@@ -27,7 +28,8 @@ Deno.serve(async (req) => {
     }
   }
   try {
-    const uid = await userId(req);
+    const { uid, role } = await member(req);
+    if (role !== "admin") return json({ error: "Only an admin can connect a mailbox" }, 403);
     const { provider, return_to, login_hint } = await req.json();
     if (provider !== "gmail" && provider !== "outlook") return json({ error: "Unknown provider" }, 400);
     const back = /^https:\/\/([a-z0-9-]+\.)*(cokindlelabs\.com|vercel\.app)$|^http:\/\/localhost(:\d+)?$/.test(return_to) ? return_to : "https://kairos.cokindlelabs.com";

@@ -1,5 +1,5 @@
 // Reads a PDF bank statement with Claude and returns plain rows. Matching/dedupe happens in the app.
-import { claudeTool, cors, json, MODEL_FAST, userId } from "../_shared/util.ts";
+import { claudeTool, cors, json, MODEL_FAST, member } from "../_shared/util.ts";
 
 const TOOL = {
   name: "rows",
@@ -20,7 +20,7 @@ const TOOL = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    await userId(req);
+    await member(req);
     const { pdf_base64 } = await req.json();
     if (!pdf_base64 || pdf_base64.length > 14_000_000) return json({ error: "PDF missing or larger than 10 MB" }, 400);
     const out = await claudeTool<{ rows: { date: string; description: string; amount: number; direction: "debit" | "credit" }[]; bank?: string }>({

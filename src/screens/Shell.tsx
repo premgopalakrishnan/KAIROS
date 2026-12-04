@@ -35,17 +35,6 @@ export default function Shell() {
   // service worker: lets the app install on a phone and receive notifications
   useEffect(() => { registerSW(); }, []);
 
-  // the demo login rebuilds its persona the first time it opens
-  const seededOnce = useRef(false);
-  useEffect(() => {
-    if (!data || !k || seededOnce.current) return;
-    if (data.profile.role === "demo" && k.lines.length === 0) {
-      seededOnce.current = true;
-      setSeeding("Connecting to the demo inbox");
-      loadDemo(sb(), setSeeding).then(() => refresh()).catch((e) => toast.show(e.message)).finally(() => setSeeding(null));
-    }
-  }, [data, k, refresh, toast]);
-
   // back from Google / Microsoft consent: run the first scan straight away
   const handledReturn = useRef(false);
   useEffect(() => {
@@ -65,10 +54,20 @@ export default function Shell() {
 
   const go = (r: Route) => soft(() => { setRoute(r); setBell(false); window.scrollTo({ top: 0 }); });
 
+  if (error === "PENDING") return <Waiting />;
   if (error) return <Splash line={`Couldn't load: ${error}`} />;
   if (loading || !data || !k) return <Splash />;
   if (seeding) return <Splash line={seeding + "…"} />;
-  if (!data.profile.onboarded && data.profile.role !== "demo") return <Setup onDone={() => refresh()} />;
+  if (!data.hh.onboarded) {
+    if (data.profile.role !== "admin") return <Waiting line="Kairos isn't set up yet. An admin finishes the first setup, then you're in." />;
+    const sample = async () => {
+      if (!confirm("Load the sample persona (Arjun, six months of history)? You can replace it later.")) return;
+      setSeeding("Loading sample data");
+      try { await loadDemo(sb(), setSeeding); await refresh(); } catch (e) { toast.show((e as Error).message); }
+      setSeeding(null);
+    };
+    return <Setup onDone={() => refresh()} onSample={sample} />;
+  }
 
   const nav = ([
     { r: "home", label: "Home", icon: <HomeIcon size={19} /> },
@@ -181,5 +180,17 @@ function BottomNav({ items, route, onGo, onAdd }: { items: { r: Route; label: st
         {right.map(Btn)}
       </div>
     </nav>
+  );
+}
+
+function Waiting({ line }: { line?: string }) {
+  return (
+    <div className="min-h-dvh grid place-items-center p-6">
+      <div className="card p-6 max-w-sm text-center space-y-3 rise">
+        <div className="text-[20px] font-extrabold">Almost there</div>
+        <p className="text-[14px] text-ink2">{line ?? "Your login is waiting for an admin to add you to Kairos."}</p>
+        <button className="btn btn-ghost" onClick={() => sb().auth.signOut()}>Sign out</button>
+      </div>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 // Kairos chat. The client sends engine-computed facts; Claude may only quote those numbers.
-import { claudeTool, cors, json, MODEL_CHAT, userId } from "../_shared/util.ts";
+import { claudeTool, cors, json, MODEL_CHAT, member } from "../_shared/util.ts";
 
 const SYSTEM = `You are Kairos, a calm, plain-spoken money assistant inside the Kairos app (India, rupees).
 Kairos shows money as time. Free daily earning = (expected income − fixed commitments) ÷ 30. Every spend costs "days of extra work" (amount ÷ free daily earning). Everything saved is "time banked".
@@ -31,7 +31,7 @@ const TOOL = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    await userId(req);
+    await member(req);
     const { message, history = [], facts, hide_amounts } = await req.json();
     if (!message || typeof message !== "string" || message.length > 800) return json({ error: "Message missing or too long" }, 400);
     const msgs = [

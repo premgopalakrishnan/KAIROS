@@ -12,9 +12,10 @@ const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
 const LIVING: [string, number][] = [["Groceries", 0.3], ["Eating out", 0.13], ["Fuel and transport", 0.16], ["Shopping", 0.18], ["Health", 0.07], ["Entertainment and other", 0.16]];
 const round500 = (n: number) => Math.round(n / 500) * 500;
 
-export default function Setup({ onDone }: { onDone: () => void }) {
+export default function Setup({ onDone, onSample }: { onDone: () => void; onSample?: () => void }) {
   const { data } = useStore();
   const [step, setStep] = useState(0);
+  const [fullName, setFullName] = useState(data!.hh.name && data!.hh.name !== "Kairos" ? data!.hh.name : "");
   const [incomes, setIncomes] = useState<Row[]>([{ name: "Salary", amount: "", kind: "salary", day: 1 }]);
   const [fixed, setFixed] = useState<Row[]>([{ name: "Home loan or rent", amount: "" }, { name: "Car or other EMI", amount: "" }, { name: "Maid and help", amount: "" }, { name: "Insurance and subscriptions", amount: "" }]);
   const [saved, setSaved] = useState("");
@@ -36,7 +37,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
 
   const finish = async () => {
     setBusy(true);
-    const uid = data!.profile.id;
+    const uid = data!.hh.id;
     const month1 = todayIST().slice(0, 7) + "-01";
     const cats = [
       ...fixed.filter((r) => r.name.trim() && num(r.amount)).map((r) => ({ name: r.name.trim(), bucket: "fixed", monthly_target: num(r.amount) })),
@@ -47,7 +48,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
     const streams = incomes.filter((r) => r.name.trim() && num(r.amount)).map((r, i) => ({ kind: r.kind ?? "other", label: r.name.trim(), amount_monthly: num(r.amount), payday: r.day ?? 1, varies: false, sort: i }));
     const e1 = (await sb().from("income_sources").insert(streams)).error;
     const e2 = (await sb().from("categories").insert(cats)).error;
-    const e3 = (await sb().from("profiles").update({ onboarded: true, banked_start: num(saved), tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
+    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: num(saved), tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
     setBusy(false);
     const err = e1 ?? e2 ?? e3;
     if (err) alert(err.message); else onDone();
@@ -64,11 +65,15 @@ export default function Setup({ onDone }: { onDone: () => void }) {
 
         {step === 0 && (
           <section className="card p-5 space-y-3 rise">
-            <h1 className="text-[24px] font-extrabold tracking-tight">What comes in each month?</h1>
+            <label className="block"><span className="label">Whose money is this? Full name</span>
+              <input className="input mt-1" placeholder="e.g. Arjun Mehta" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              <span className="text-[12px] text-muted">Kairos greets you by this name. You can change it any time in Settings.</span></label>
+            <h1 className="text-[24px] font-extrabold tracking-tight pt-2">What comes in each month?</h1>
             <p className="text-[14px] text-ink2">Add every income stream and roughly how much you expect. Salary, rent, freelance work, anything. You can add more later.</p>
             <Rows rows={incomes} setRows={setIncomes} amountLabel="₹ a month" withDay addLabel="Add income stream" />
             <div className="flex justify-between text-[14px] pt-2"><span className="text-muted">Expected each month</span><b>{inr(income)}</b></div>
-            <button className="btn btn-primary w-full" disabled={!income} onClick={() => setStep(1)}>Next <ArrowRight size={16} /></button>
+            <button className="btn btn-primary w-full" disabled={!income || !fullName.trim()} onClick={() => setStep(1)}>Next <ArrowRight size={16} /></button>
+            {onSample && <button className="btn btn-ghost w-full" onClick={onSample}>Or load sample data (Arjun, six months of history)</button>}
           </section>
         )}
 

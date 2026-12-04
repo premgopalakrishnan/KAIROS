@@ -18,14 +18,12 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
   const p = data!.profile;
   const off = new Set((data!.modules ?? []).filter((x) => !x.enabled).map((x) => x.key));
   const on = (key: string) => !off.has(key);
-  const isDemo = p.role === "demo";
   const isAdmin = p.role === "admin";
   const [busy, setBusy] = useState<string | null>(null);
   const [pin, setPin] = useState("");
   const [pk, setPk] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const setupMode = typeof window !== "undefined" && new URLSearchParams(location.search).has("setup");
-  const canConnect = !isDemo || setupMode;
+  const canConnect = isAdmin;
 
   const [pushOn, setPushOn] = useState(false);
   useEffect(() => { setPk(hasPasskey(p.id)); isSubscribed().then(setPushOn); }, [p.id]);
@@ -69,23 +67,24 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
     try { await registerPasskey(p.id, data!.email); setPk(true); toast("Passkey added on this device"); } catch (e) { toast((e as Error).message); }
   };
   const update = async (patch: Record<string, unknown>) => { await sb().from("profiles").update(patch).eq("id", p.id); refresh(["profile"]); };
+  const updateHh = async (patch: Record<string, unknown>) => { await sb().from("households").update(patch).eq("id", data!.hh.id); refresh(["profile"]); };
 
   const resetDemo = async () => {
-    if (!confirm("Reset the demo data back to its starting point? Changes made in this account are wiped.")) return;
+    if (!confirm("Load the sample persona (Arjun)? This replaces all of Kairos's money data for every login. Connected mailboxes stay.")) return;
     setBusy("reset");
-    try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Demo data reset"); } catch (e) { toast((e as Error).message); }
+    try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Sample data loaded"); } catch (e) { toast((e as Error).message); }
     setBusy(null);
   };
   const removeSample = async () => {
-    if (!confirm("Remove all sample transactions from your account?")) return;
-    await sb().from("transactions").delete().eq("is_demo", true).eq("user_id", p.id);
+    if (!confirm("Remove all sample transactions? Real ones from mail and statements stay.")) return;
+    await sb().from("transactions").delete().eq("is_demo", true).eq("user_id", data!.hh.id);
     toast("Sample data removed"); refresh(["transactions"]);
   };
 
   return (
     <div className="space-y-4">
       {on("mailboxes") && <Section title={<span className="flex items-center gap-1.5"><Mail size={14} /> Mailboxes</span>}>
-        {data!.mailboxes.length === 0 && <p className="text-[14px] text-ink2 mb-3">{isDemo ? "The demo inbox is connected by the Kairos team." : "Connect a mailbox and Kairos rebuilds your spending from bank, card and UPI alerts. Read-only, money mails only."}</p>}
+        {data!.mailboxes.length === 0 && <p className="text-[14px] text-ink2 mb-3">{isAdmin ? "Connect the Kairos mailbox and Kairos rebuilds the spending from bank, card and UPI alerts. Read-only, money mails only. Every login sees the same data." : "No mailbox yet. An admin connects it."}</p>}
         <div className="space-y-3">
           {data!.mailboxes.map((mb) => <MailboxRow key={mb.id} mb={mb} lastManual={p.last_manual_scan_at} interval={p.scan_interval_minutes} toast={toast} />)}
         </div>
@@ -96,11 +95,11 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
             {data!.email && <span className="text-[12px] text-muted self-center">Suggested: {data!.email}</span>}
           </div>
         )}
-        <div className="mt-4">
+        {isAdmin && <div className="mt-4">
           <div className="label mb-2">Scheduled scan</div>
-          <Pills size="sm" value={String(p.scan_interval_minutes)} onChange={(v) => update({ scan_interval_minutes: Number(v) })}
+          <Pills size="sm" value={String(p.scan_interval_minutes)} onChange={(v) => updateHh({ scan_interval_minutes: Number(v) })}
             options={[{ value: "60", label: "Hourly" }, { value: "360", label: "Every 6 h" }, { value: "720", label: "Twice a day" }, { value: "1440", label: "Daily" }]} />
-        </div>
+        </div>}
       </Section>}
 
       {on("statement") && <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
@@ -141,13 +140,13 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
         <p className="text-[12px] text-muted mt-2">Idle screens lock instead of signing you out, so getting back in is one touch.</p>
       </Section>
 
-      {(isDemo || isAdmin) && (
-        <Section title="Demo">
+      {isAdmin && (
+        <Section title="Sample data">
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><RotateCcw size={16} /> {isDemo ? "Reset demo data" : "Load sample data into my account"}</button>
-            {isAdmin && <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample data</button>}
+            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><RotateCcw size={16} /> Load sample data (Arjun)</button>
+            <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample transactions</button>
           </div>
-          <p className="text-[12px] text-muted mt-2">Sample data is a made-up persona. It is tagged, so it can be removed in one go.</p>
+          <p className="text-[12px] text-muted mt-2">A made-up persona with six months of history, for demos. It is tagged, so it can be removed in one go.</p>
         </Section>
       )}
     </div>
@@ -193,7 +192,7 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
             <motion.span animate={{ rotate: scanning ? 360 : 0 }} transition={scanning ? { repeat: Infinity, duration: 0.9, ease: "linear" } : {}}><RefreshCw size={15} /></motion.span>
             {scanning ? "Scanning" : remaining > 0 ? `${remaining}s` : "Scan now"}
           </button>
-          {data!.profile.role !== "demo" && <button className="btn btn-ghost h-10 w-10 p-0" aria-label="Disconnect" onClick={remove}><Trash2 size={15} /></button>}
+          {data!.profile.role === "admin" && <button className="btn btn-ghost h-10 w-10 p-0" aria-label="Disconnect" onClick={remove}><Trash2 size={15} /></button>}
         </div>
       </div>
       {/* cooldown: a thin bar that empties as the timer runs */}

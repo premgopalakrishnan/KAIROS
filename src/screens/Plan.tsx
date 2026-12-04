@@ -138,7 +138,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
   const saveFund = async () => {
     const v = num(fund);
     patch((d) => ({ ...d, profile: { ...d.profile, wish_monthly: v } }));
-    await sb().from("profiles").update({ wish_monthly: v }).eq("id", data!.profile.id);
+    await sb().from("households").update({ wish_monthly: v }).eq("id", data!.hh.id);
   };
   const buy = async (id: string, nm: string) => {
     await sb().from("wishes").update({ bought_at: new Date().toISOString() }).eq("id", id);

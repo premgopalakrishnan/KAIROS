@@ -4,7 +4,7 @@ import { Hourglass, Mail, Sparkles, Wallet } from "lucide-react";
 import { sb } from "@/lib/sb";
 import { Mark, Pills } from "@/ui/kit";
 
-type Mode = "signin" | "signup" | "link" | "demo";
+type Mode = "signin" | "link";
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>("signin");
@@ -18,11 +18,9 @@ export default function Login() {
     setBusy(true); setMsg(null);
     const e = email.trim();
     if (mode === "link") {
-      const { error } = await sb().auth.signInWithOtp({ email: e, options: { emailRedirectTo: redirectTo, shouldCreateUser: true } });
-      setMsg(error ? error.message : "Check your inbox. The sign-in link is on its way.");
-    } else if (mode === "signup") {
-      const { data, error } = await sb().auth.signUp({ email: e, password: pw, options: { emailRedirectTo: redirectTo } });
-      setMsg(error ? error.message : data.session ? null : "Account created. Confirm your email from the link we sent, then sign in.");
+      // links only for logins an admin has created
+      const { error } = await sb().auth.signInWithOtp({ email: e, options: { emailRedirectTo: redirectTo, shouldCreateUser: false } });
+      setMsg(error ? (/signups? not allowed|not found/i.test(error.message) ? "No Kairos login for that email. Ask an admin to add you." : error.message) : "Check your inbox. The sign-in link is on its way.");
     } else {
       const { error } = await sb().auth.signInWithPassword({ email: e, password: pw });
       if (error) setMsg(error.message === "Invalid login credentials" ? "That email or password doesn't match." : error.message);
@@ -49,20 +47,20 @@ export default function Login() {
       <section className="flex items-center justify-center p-4 md:p-10">
         <div className="card w-full max-w-sm p-6 space-y-4 rise">
           <div>
-            <h2 className="text-[22px] font-extrabold tracking-tight">{mode === "signup" ? "Create your account" : mode === "demo" ? "Demo login" : "Sign in"}</h2>
-            <p className="text-muted text-[13px]">{mode === "demo" ? "Use the login you were given. It opens a made-up person with six months of history." : "Use your email. Your data is locked to your own login."}</p>
+            <h2 className="text-[22px] font-extrabold tracking-tight">Sign in</h2>
+            <p className="text-muted text-[13px]">Use the login an admin gave you. Every login opens the same Kairos.</p>
           </div>
           <Pills size="sm" className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
-            options={[{ value: "signin", label: "Sign in" }, { value: "signup", label: "New" }, { value: "link", label: "Email link" }, { value: "demo", label: "Demo" }]} />
+            options={[{ value: "signin", label: "Password" }, { value: "link", label: "Email link" }]} />
           <form className="space-y-3" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
-            <label className="block"><span className="label">{mode === "demo" ? "Login ID" : "Email"}</span>
-              <input className="input mt-1" type={mode === "demo" ? "text" : "email"} autoComplete="username" required placeholder={mode === "demo" ? "judge@kairos.demo" : "you@example.com"} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label className="block"><span className="label">Login</span>
+              <input className="input mt-1" type="text" autoComplete="username" autoCapitalize="none" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             {mode !== "link" && (
               <label className="block"><span className="label">Password</span>
-                <input className="input mt-1" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required minLength={mode === "signup" ? 8 : undefined} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+                <input className="input mt-1" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></label>
             )}
             <button className="btn btn-primary w-full h-12" disabled={busy || !email || (mode !== "link" && !pw)}>
-              {busy ? "One moment…" : mode === "signup" ? "Create account" : mode === "link" ? <><Mail size={16} /> Send me a link</> : "Sign in"}
+              {busy ? "One moment…" : mode === "link" ? <><Mail size={16} /> Send me a link</> : "Sign in"}
             </button>
           </form>
           {msg && <p className="text-[13px] text-ink2">{msg}</p>}

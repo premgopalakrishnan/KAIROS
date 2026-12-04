@@ -9,3 +9,6 @@ export function greeting() {
   const h = new Date(Date.now() + 330 * 60_000).getUTCHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
+
+/** "Arjun Mehta" → "Arjun" */
+export const firstName = (full?: string | null) => (full ?? "").trim().split(/\s+/)[0] ?? "";

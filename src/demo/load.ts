@@ -1,4 +1,4 @@
-/* Loads (or reloads) the demo persona into the signed-in user's own rows. Runs under RLS — no server secret. */
+/* Loads (or reloads) the sample persona into the one Kairos household. Admin action; replaces the household's money data. Runs under RLS. */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPersona2 } from "./persona2";
 import { demoNudges } from "./nudges";
@@ -13,16 +13,16 @@ async function chunked(sb: SupabaseClient, table: string, rows: object[], size =
 }
 
 export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void) {
-  const { data: u } = await sb.auth.getUser();
-  const uid = u.user?.id;
-  if (!uid) throw new Error("Not signed in");
+  const { data: h } = await sb.from("households").select("id").order("created_at").limit(1).single();
+  const uid = h?.id as string | undefined;
+  if (!uid) throw new Error("Household not found");
 
   const { data: sys, error: ce } = await sb.from("categories").select("id,name").is("user_id", null);
   if (ce || !sys) throw new Error("categories: " + ce?.message);
   const sysId = new Map(sys.map((c) => [c.name, c.id]));
 
   onStep?.("Clearing old data");
-  await sb.from("profiles").update({ focus_goal_id: null }).eq("id", uid);
+  await sb.from("households").update({ focus_goal_id: null }).eq("id", uid);
   for (const t of ["wishes", "transactions", "merchants", "plans", "kitties", "commitments", "goals", "chat_messages", "nudges", "month_closes", "statements", "scans", "income_sources", "categories"]) {
     const { error } = await sb.from(t).delete().eq("user_id", uid);
     if (error) throw new Error(`clear ${t}: ${error.message}`);
@@ -55,7 +55,7 @@ export async function loadDemo(sb: SupabaseClient, onStep?: (s: string) => void)
   const txnsForEngine = p.txns.map((t, i) => ({ id: String(i), txn_date: t.txn_date, amount: t.amount, direction: t.direction, category_id: t.line ? lineId[t.line] : null }));
   await chunked(sb, "nudges", demoNudges(today(), lineCats, txnsForEngine, 120000).map((n) => ({ ...n, user_id: uid })));
   await chunked(sb, "wishes", p.wishes.map((w) => ({ ...w, user_id: uid })));
-  const { error } = await sb.from("profiles").update(p.profile).eq("id", uid);
+  const { error } = await sb.from("households").update(p.profile).eq("id", uid);
   if (error) throw new Error("profile: " + error.message);
   return { transactions: p.txns.length };
 }

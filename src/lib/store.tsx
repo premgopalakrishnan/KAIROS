@@ -10,8 +10,12 @@ export interface Wish { id: string; name: string; amount: number; priority: numb
 export interface AppModule { key: string; label: string; enabled: boolean; sort: number }
 export interface Scan { id: string; mailbox_id: string | null; trigger: string; status: string; started_at: string; finished_at: string | null; found: number; added: number; skipped: number; error: string | null }
 
+export interface Household { id: string; name: string; onboarded: boolean }
+
 export interface Data {
+  /** the signed-in login (id, name, role, own preferences) with the household's money settings folded in */
   profile: Profile;
+  hh: Household;
   email: string;
   incomes: IncomeSource[];
   goals: Goal[];
@@ -49,10 +53,15 @@ const num = <T extends object>(rows: T[] | null, keys: (keyof T)[]): T[] =>
 
 async function fetchAll(uid: string, email: string, only?: (keyof Data)[]): Promise<Partial<Data>> {
   const c = sb();
+  if (!only) {
+    const { data: me } = await c.from("profiles").select("role").eq("id", uid).maybeSingle();
+    if (!me || me.role === "pending") throw new Error("PENDING");
+  }
   const want = (k: keyof Data) => !only || only.includes(k);
   const since = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
   const q = {
     profile: want("profile") ? c.from("profiles").select("*").eq("id", uid).single() : null,
+    hh: want("profile") ? c.from("households").select("*").order("created_at").limit(1).maybeSingle() : null,
     incomes: want("incomes") ? c.from("income_sources").select("*").order("sort").order("created_at") : null,
     goals: want("goals") ? c.from("goals").select("*").order("priority") : null,
     commitments: want("commitments") ? c.from("commitments").select("*").order("created_at") : null,
@@ -76,6 +85,15 @@ async function fetchAll(uid: string, email: string, only?: (keyof Data)[]): Prom
     if (r.error) throw new Error(`${k}: ${r.error.message}`);
     out[k] = r.data;
   });
+  if (out.profile) {
+    // one Kairos household for every login: money settings come from the household row
+    const me = out.profile as Profile;
+    const h = (out.hh ?? {}) as Record<string, unknown>;
+    const { id: hid, name: hname, created_at: _c, ...money } = h;
+    void _c;
+    out.profile = { ...me, ...money, id: me.id, name: me.name, role: me.role } as Profile;
+    out.hh = { id: hid as string, name: (hname as string) ?? "", onboarded: !!money.onboarded };
+  }
   if (out.profile) out.profile = num([out.profile as Profile], ["cushion_months_now", "banked_start", "wish_monthly"])[0];
   if (out.incomes) out.incomes = num(out.incomes as IncomeSource[], ["amount_monthly"]);
   if (out.goals) out.goals = num(out.goals as Goal[], ["target", "already_saved", "growth_rate"]);

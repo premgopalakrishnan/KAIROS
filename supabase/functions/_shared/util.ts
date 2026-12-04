@@ -30,6 +30,19 @@ export async function userId(req: Request): Promise<string> {
   return data.user.id;
 }
 
+/** The caller's login id and role; throws unless they are a member of the Kairos household. */
+export async function member(req: Request): Promise<{ uid: string; role: string }> {
+  const uid = await userId(req);
+  const { data } = await admin().from("profiles").select("role").eq("id", uid).single();
+  if (!data || !["admin", "user"].includes(data.role)) throw new Error("Your login is waiting for an admin to add you");
+  return { uid, role: data.role };
+}
+export async function household(): Promise<string> {
+  const { data, error } = await admin().from("households").select("id").order("created_at").limit(1).single();
+  if (error || !data) throw new Error("Household missing");
+  return data.id;
+}
+
 // ---- AES-GCM for refresh tokens ----
 async function key() {
   const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env("TOKEN_KEY")));

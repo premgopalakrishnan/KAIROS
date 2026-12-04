@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Money } from "@/ui/kit";
 import Me, { Toggle } from "./Me";
+import Users from "./Users";
 
 const KINDS = [["salary", "Salary"], ["rent", "Rent"], ["business", "Business"], ["freelance", "Freelance"], ["interest", "Interest"], ["dividend", "Dividend"], ["other", "Other"]] as const;
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
@@ -35,11 +36,13 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
     <div className="space-y-4 max-w-[860px]">
       <header className="flex flex-wrap items-end justify-between gap-3 rise">
         <div>
-          <div className="kicker">{data!.email}{p.role === "demo" ? " · demo login" : p.role === "admin" ? " · admin" : ""}</div>
+          <div className="kicker">Signed in as {p.name || data!.email} · {data!.email}{p.role === "admin" ? " · admin" : ""}</div>
           <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Settings</h1>
         </div>
         <button className="btn btn-ghost h-10" onClick={() => sb().auth.signOut()}><LogOut size={16} /> Sign out</button>
       </header>
+
+      <ProfileCard toast={toast} />
 
       {/* income streams */}
       <section className="card p-4">
@@ -92,9 +95,30 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
         </div>
       </section>
 
+      {p.role === "admin" && <Users toast={toast} />}
       {p.role === "admin" && <AdminModules toast={toast} />}
       <Me toast={toast} />
     </div>
+  );
+}
+
+function ProfileCard({ toast }: { toast: (m: string) => void }) {
+  const { data, refresh } = useStore();
+  const [name, setName] = useState(data!.hh.name === "Kairos" ? "" : data!.hh.name);
+  const save = async () => {
+    if (!name.trim() || name.trim() === data!.hh.name) return;
+    const { error } = await sb().from("households").update({ name: name.trim() }).eq("id", data!.hh.id);
+    if (error) toast(error.message); else { toast("Name saved"); refresh(["profile"]); }
+  };
+  return (
+    <section className="card p-4">
+      <h2 className="text-[15px] font-extrabold">Profile</h2>
+      <p className="text-[12.5px] text-muted">Whose money Kairos is tracking. Kairos greets everyone by this name.</p>
+      <div className="flex gap-2 mt-3">
+        <input className="input" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && save()} />
+        <button className="btn btn-ghost shrink-0" onClick={save}>Save</button>
+      </div>
+    </section>
   );
 }
 
@@ -166,7 +190,7 @@ function AdminModules({ toast }: { toast: (m: string) => void }) {
   return (
     <section className="card p-4 tile tint-gold">
       <h2 className="text-[15px] font-extrabold">Admin: modules</h2>
-      <p className="text-[12.5px] text-muted">Turn a module off and it disappears for every user, including the demo login. Turn it back on any time.</p>
+      <p className="text-[12.5px] text-muted">Turn a module off and it disappears for every login, judges included. Turn it back on any time.</p>
       <div className="grid sm:grid-cols-2 gap-x-6 mt-3 divide-y divide-[color:var(--glass-edge)] sm:divide-y-0">
         {(data!.modules ?? []).map((m) => (
           <div key={m.key} className="flex items-center justify-between gap-3 py-2">

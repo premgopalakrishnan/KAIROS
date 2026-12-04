@@ -22,7 +22,8 @@ function fake(): Data {
   })).reverse();
   return {
     email: "judge@kairos.demo",
-    profile: { id: "u", name: "Arjun", role: "demo", payday: 1, push_level: "balanced", cushion_months_now: null, focus_goal_id: null, idle_lock_minutes: 5, eye_default: false, onboarded: true, last_manual_scan_at: null, scan_interval_minutes: 360, banked_start: p.profile.banked_start, tracking_since: p.profile.tracking_since, budget_month: p.profile.budget_month, wish_monthly: p.profile.wish_monthly },
+    hh: { id: "h", name: "Arjun Mehta", onboarded: true },
+    profile: { id: "u", name: "Arjun", role: "admin", payday: 1, push_level: "balanced", cushion_months_now: null, focus_goal_id: null, idle_lock_minutes: 5, eye_default: false, onboarded: true, last_manual_scan_at: null, scan_interval_minutes: 360, banked_start: p.profile.banked_start, tracking_since: p.profile.tracking_since, budget_month: p.profile.budget_month, wish_monthly: p.profile.wish_monthly },
     incomes: p.streams.map((s, i) => ({ id: "s-" + s.key, kind: s.kind, label: s.label, amount_monthly: s.amount_monthly, payday: s.payday, varies: false, sort: i })),
     goals: [], commitments: [], kitties: [], plans: [], merchants: [],
     categories: [...sys, ...lines], transactions: txns,

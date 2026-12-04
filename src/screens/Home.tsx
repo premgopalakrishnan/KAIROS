@@ -6,7 +6,7 @@ import { parseAmount } from "@/lib/parse";
 import { useKairos, ordinal, type Alert, type Kairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { fmtDay, greeting } from "@/lib/fmt";
+import { firstName, fmtDay, greeting } from "@/lib/fmt";
 import { Bar, Money, Rolling, Sheet } from "@/ui/kit";
 import { DayBars, Donut, Spark } from "@/ui/charts";
 import { CoverSheet } from "./Budget";
@@ -22,7 +22,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
   const received = k.inc.filter((s) => s.state === "received").length;
 
   const keepSplit = async () => {
-    await sb().from("profiles").update({ budget_month: k.today.slice(0, 7) + "-01" }).eq("id", data!.profile.id);
+    await sb().from("households").update({ budget_month: k.today.slice(0, 7) + "-01" }).eq("id", data!.hh.id);
     toast("Same split as last month. Kairos will track this month against it.");
     refresh(["profile"]);
   };
@@ -41,7 +41,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
       <header className="flex flex-wrap items-end justify-between gap-2 rise">
         <div>
           <div className="kicker">{monthLabel(k.today)} · day {day} of {dim}</div>
-          <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight leading-tight">{greeting()}, {data!.profile.name ?? "there"}</h1>
+          <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight leading-tight">{greeting()}, {firstName(data!.hh.name) || data!.profile.name || "there"}</h1>
         </div>
       </header>
 

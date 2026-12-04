@@ -1,7 +1,7 @@
 // Scans a connected mailbox for bank / card / UPI alerts and records them as transactions.
 // Manual scans are limited to one every 2 minutes per user (enforced in the database).
 // A call with {scheduled:true} scans only mailboxes whose schedule is due.
-import { admin, asUser, claudeTool, cors, json, MODEL_FAST, userId } from "../_shared/util.ts";
+import { admin, asUser, claudeTool, cors, json, MODEL_FAST, userId, member } from "../_shared/util.ts";
 import { accessToken, listMoneyMails, type Mail } from "../_shared/mail.ts";
 
 const CATS = ["Salary", "Other income", "Rent", "EMI", "Insurance", "Bills & Utilities", "Groceries", "Transport", "Fuel", "Health", "Household", "Education", "Food & Dining", "Shopping", "Entertainment", "Subscriptions", "Travel", "Personal care", "Gifts", "Savings & SIP", "Transfers"];
@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
       const db = admin();
       const { data: due } = await db.from("mailbox_connections").select("id,last_scan_at,user_id").eq("status", "active");
       const uids = [...new Set((due ?? []).map((m: { user_id: string }) => m.user_id))];
-      const { data: profs } = uids.length ? await db.from("profiles").select("id,scan_interval_minutes").in("id", uids) : { data: [] };
+      const { data: profs } = uids.length ? await db.from("households").select("id,scan_interval_minutes").in("id", uids) : { data: [] };
       const every = new Map((profs ?? []).map((p: { id: string; scan_interval_minutes: number }) => [p.id, p.scan_interval_minutes]));
       const now = Date.now();
       const list = (due ?? []).filter((m: { last_scan_at: string | null; user_id: string }) => !m.last_scan_at || now - new Date(m.last_scan_at).getTime() >= (every.get(m.user_id) ?? 360) * 60000).slice(0, 5);
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
       for (const m of list) { try { results.push(await scanOne(m.id, "scheduled")); } catch (e) { results.push({ error: (e as Error).message }); } }
       return json({ scanned: results.length, results });
     }
-    const uid = await userId(req);
+    const { uid } = await member(req);
     const { mailbox_id, trigger = "manual" } = body;
     const { data: own } = await asUser(req).from("mailbox_connections").select("id,last_scan_at").eq("id", mailbox_id).maybeSingle();
     if (!own) return json({ error: "Mailbox not found" }, 404);
@@ -159,7 +159,7 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
       if (wait > 0) return json({ wait, found: 0, added: 0, skipped: 0 });
     }
-    void uid;
+    void uid; void userId;
     return json(await scanOne(mailbox_id, initial ? "initial" : "manual"));
   } catch (e) {
     return json({ error: (e as Error).message }, 400);

@@ -5,7 +5,7 @@ import { ArrowUp, X } from "lucide-react";
 import { fmt } from "@/engine/engine";
 import { monthOf, timeLabel } from "@/engine/budget";
 import { useKairos, type Kairos } from "@/lib/kairos";
-import { greeting } from "@/lib/fmt";
+import { firstName, greeting } from "@/lib/fmt";
 import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
@@ -71,7 +71,7 @@ export default function Chat() {
 
   const opening = useMemo(() => {
     if (!k) return "";
-    return `${greeting()}, ${data?.profile.name ?? ""}. You have ${timeLabel(k.banked.days.value)} banked, and ${k.safe.value ? "₹" + k.safe.value.toLocaleString("en-IN") : "nothing"} is safe to spend today.`;
+    return `${greeting()}, ${firstName(data?.hh.name) || data?.profile.name || ""}. You have ${timeLabel(k.banked.days.value)} banked, and ${k.safe.value ? "₹" + k.safe.value.toLocaleString("en-IN") : "nothing"} is safe to spend today.`;
   }, [k, data?.profile.name]);
 
   if (!k || !data) return null;
