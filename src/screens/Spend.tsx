@@ -11,7 +11,7 @@ import { MonthBars } from "@/ui/charts";
 
 type Period = "this" | "last" | "3m" | "6m";
 const PERIODS: { value: Period; label: string }[] = [
-  { value: "this", label: "This month" }, { value: "last", label: "Last month" }, { value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" },
+  { value: "this", label: "This month" }, { value: "last", label: "Last month" }, { value: "3m", label: "3 months" }, { value: "6m", label: "6 months" },
 ];
 const mon = (m: string) => monthLabel(m + "-01").split(" ")[0].slice(0, 3);
 const PASTEL = ["#E8D9C4", "#C3D2D9", "#F1CBC0", "#C2BFDF", "#CFE6D6", "#EBCFE2", "#DCD6CF", "#F3E1B6", "#C9DCEB", "#E4C9C9"];

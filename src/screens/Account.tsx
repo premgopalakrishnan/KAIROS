@@ -1,14 +1,16 @@
 "use client";
+import { useInstall } from "@/lib/install";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { KeyRound, LogOut, Settings2 } from "lucide-react";
+import { Download, KeyRound, LogOut, Settings2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { ChangePassword } from "./Settings";
 
 /* who is signed in, top right: name, role, change password, sign out — for every login, admin or not */
 export function AccountMenu({ toast, onSettings, compact = false }: { toast: (m: string) => void; onSettings: () => void; compact?: boolean }) {
+  const inst = useInstall();
   const { data } = useStore();
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState(false);
@@ -43,6 +45,7 @@ export function AccountMenu({ toast, onSettings, compact = false }: { toast: (m:
               </div>
               <div className="h-px my-1 bg-[color:var(--glass-edge)]" />
               <button role="menuitem" className="menu-item" onClick={() => { setOpen(false); setPw(true); }}><KeyRound size={16} /> Change password</button>
+              {inst.state === "ready" && <button role="menuitem" className="menu-item" onClick={() => { setOpen(false); inst.install(); }}><Download size={16} /> Install Kairos as an app</button>}
               <button role="menuitem" className="menu-item" onClick={() => { setOpen(false); onSettings(); }}><Settings2 size={16} /> Settings</button>
               <button role="menuitem" className="menu-item t-bad" onClick={() => sb().auth.signOut()}><LogOut size={16} /> Sign out</button>
             </motion.div>

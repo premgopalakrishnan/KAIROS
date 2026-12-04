@@ -75,11 +75,11 @@ export default function Configure({ toast }: { toast: (m: string) => void }) {
             return w > 0 ? <div key={b} className="flex items-center px-2 text-white truncate" style={{ width: `${w}%`, background: `color-mix(in oklab, var(--t-${b}) 82%, transparent)` }}>{w > 8 ? `${Math.round((k.totals[b] / (k.income.value || 1)) * 100)}%` : ""}</div> : null;
           })}
         </div>
-        <div className="grid gap-3 mt-4">
+        <div className="grid grid-cols-1 gap-3 mt-4">
           {BUCKETS.map((b) => (
-            <div key={b} className={`tile tint-${b}`}>
+            <div key={b} className={`tile tint-${b} min-w-0`}>
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <div className="font-extrabold text-[14px]">{BUCKET_LABEL[b]} <span className="text-muted font-semibold">· {inr(k.totals[b])}{k.income.value ? ` · ${Math.round((k.totals[b] / k.income.value) * 100)}%` : ""}</span></div>
                   <div className="text-[12px] text-muted">{BUCKET_HINT[b]}</div>
                 </div>

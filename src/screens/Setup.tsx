@@ -73,12 +73,17 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
   return (
     <div className="min-h-dvh px-4 py-6 md:py-12">
       <div className="mx-auto max-w-[1120px] space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5"><Mark size={34} /><span className="font-extrabold text-[18px]">Kairos</span></div>
-          <div className="flex items-center gap-2">
-            <Pills size="sm" value={String(step)} onChange={(v) => setStep(Number(v))} options={steps.map((s, i) => ({ value: String(i), label: `${i + 1}. ${s}` }))} />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 shrink-0"><Mark size={34} /><span className="font-extrabold text-[18px]">Kairos</span></div>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="hidden md:block"><Pills size="sm" value={String(step)} onChange={(v) => setStep(Number(v))} options={steps.map((s, i) => ({ value: String(i), label: `${i + 1}. ${s}` }))} /></div>
             {onSkip && <button className="btn btn-ghost h-9 px-3 text-[13px]" onClick={onSkip}>Skip to Settings</button>}
           </div>
+        </div>
+        {/* phone: one line for where you are, and five dots you can tap back through */}
+        <div className="md:hidden">
+          <div className="flex items-baseline justify-between text-[13px]"><span className="font-extrabold">{steps[step]}</span><span className="text-muted font-semibold">Step {step + 1} of {steps.length}</span></div>
+          <div className="flex gap-1.5 mt-2">{steps.map((s, i) => <button key={s} aria-label={`Step ${i + 1}: ${s}`} onClick={() => i < step && setStep(i)} className="h-1.5 flex-1 rounded-full transition-colors" style={{ background: i <= step ? "#7A3E70" : "color-mix(in oklab, var(--ink) 12%, transparent)" }} />)}</div>
         </div>
         <div className="setup-grid grid gap-4 lg:grid-cols-[1fr_380px] items-stretch">
         <div className="min-w-0 flex flex-col">

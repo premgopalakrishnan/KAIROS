@@ -28,6 +28,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap"
         />
+        {/* keeps the browser's install prompt for the "Install Kairos" button, even if it fires before the app has loaded */}
+        <script dangerouslySetInnerHTML={{ __html: 'window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__kInstall=e;});if("serviceWorker"in navigator&&location.protocol==="https:")window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});' }} />
       </head>
       <body className="min-h-full">{children}</body>
     </html>

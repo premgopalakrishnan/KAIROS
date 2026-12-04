@@ -127,7 +127,7 @@ export default function Shell() {
 
       <div className="min-w-0">
         {/* phone: glass top bar */}
-        <header className="md:hidden sticky top-0 z-30 px-3 pt-2">
+        <header className="md:hidden sticky top-0 z-30 px-3" style={{ paddingTop: "calc(8px + env(safe-area-inset-top, 0px))" }}>
           <div className="glass flex items-center justify-between px-3 h-14 rounded-[18px]">
             <button onClick={() => go("home")} aria-label="Kairos home" className="flex items-center gap-2 text-left"><Mark size={30} /><span className="leading-none"><span className="block"><span className="font-extrabold tracking-tight">Kairos</span> <span className="serif text-[15px] opacity-90">time desk</span></span><span className="block text-[10px] font-semibold text-muted mt-0.5">Money is time</span></span></button>
             <div className="flex items-center gap-1.5">

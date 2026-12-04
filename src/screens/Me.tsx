@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Bell, Database, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { Bell, Database, Download, FileUp, Mail, RefreshCw, RotateCcw, Share, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { loadDemo, resetKairos } from "@/demo/load";
 import { fillSampleHistory } from "@/demo/fill";
 import { todayIST } from "@/lib/kairos";
 import { ACCEPT, importRows, readFile } from "@/lib/statement";
+import { useInstall } from "@/lib/install";
 import { Pills, Section } from "@/ui/kit";
 import { ChangePasskey } from "./Lock";
 import { disablePush, enablePush, isSubscribed, pushSupported } from "@/lib/push";
@@ -139,6 +140,7 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
       </Section>}
 
       {part === "settings" && <>
+      <InstallCard toast={toast} />
       {on("push") && (
         <Section title={<span className="flex items-center gap-1.5"><Bell size={14} /> Notifications</span>}>
           <div className="flex items-center justify-between gap-3">
@@ -239,5 +241,27 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
     <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 ${on ? "bg-accent" : "bg-line"}`}>
       <span className="block w-6 h-6 rounded-full bg-white shadow" style={{ transform: `translateX(${on ? 20 : 0}px)`, transition: "transform 200ms var(--ease-out)" }} />
     </button>
+  );
+}
+
+/* Install Kairos on this device: the browser's own prompt where there is one, the Share steps on iPhone */
+function InstallCard({ toast }: { toast: (m: string) => void }) {
+  const { state, install } = useInstall();
+  return (
+    <Section title={<span className="flex items-center gap-1.5"><Smartphone size={14} /> Kairos as an app</span>}>
+      {state === "installed" ? <p className="text-[14px] text-ink2">Kairos is installed on this device. It opens from its own icon, full screen, and keeps you signed in.</p>
+      : state === "ready" ? <>
+        <p className="text-[14px] text-ink2 mb-3">Put Kairos on your home screen or desktop. It opens in its own window, full screen, like any other app, and phone notifications work from there.</p>
+        <button className="btn btn-primary" onClick={async () => { if (await install()) toast("Kairos is installed. Open it from its icon."); }}><Download size={15} /> Install Kairos</button>
+      </> : state === "ios" ? <>
+        <p className="text-[14px] text-ink2">On iPhone or iPad, Safari installs it:</p>
+        <ol className="mt-2 space-y-1.5 text-[14px] list-decimal pl-5">
+          <li>Open Kairos in <b>Safari</b> (not Chrome or Gmail&apos;s browser).</li>
+          <li>Tap the <b>Share</b> button <Share size={13} className="inline -mt-0.5" /> at the bottom of the screen.</li>
+          <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        </ol>
+        <p className="text-[12px] text-muted mt-2">Open Kairos from the new icon. Phone notifications on iPhone only work from there.</p>
+      </> : <p className="text-[14px] text-ink2">Open Kairos in Chrome or Edge, on a phone or a computer, and an <b>Install</b> button appears here. You can also use the browser menu: <b>Install Kairos</b> or <b>Add to Home screen</b>.</p>}
+    </Section>
   );
 }
