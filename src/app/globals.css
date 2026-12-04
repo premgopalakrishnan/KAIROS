@@ -458,11 +458,6 @@ button:active > .nav-plus { transform: scale(0.94); }
   background:linear-gradient(115deg,color-mix(in oklab,#BC96B7 34%,transparent),color-mix(in oklab,#F4EAF2 60%,transparent) 55%,transparent),color-mix(in oklab,var(--card) 70%,transparent);
   backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}
 .kairos-head::before{content:"";position:absolute;z-index:-1;left:-30px;bottom:-70px;width:220px;height:220px;border-radius:999px;background:radial-gradient(circle,color-mix(in oklab,#BC96B7 55%,transparent),transparent 70%)}
-.kh-hero{min-height:150px}
-.kh-compact{min-height:72px;align-items:center;padding:10px 0 10px 14px}
-.kp-hero{width:150px;height:150px;margin-bottom:-2px;flex:none}
-.kp-compact{width:52px;height:52px;flex:none;border-radius:999px;background:color-mix(in oklab,#BC96B7 35%,var(--card));box-shadow:0 0 0 2px rgba(255,255,255,.7)}
-@media (max-width:639px){.kh-hero{min-height:120px}.kp-hero{width:118px;height:118px}}
 .kairos-portrait{display:block;object-fit:contain;object-position:center bottom;transform-origin:50% 90%}
 .kairos-portrait[data-motion="greet"]{animation:kairos-arrive 420ms ease-out both}
 .kairos-portrait[data-motion="nod"]{animation:kairos-nod 360ms ease-in-out both}
@@ -499,3 +494,24 @@ button:active > .nav-plus { transform: scale(0.94); }
 @media (max-width:1279px){.flap{--h:50px}}
 @media (max-width:639px){.flap{--h:36px}.fb-row{gap:2px}.fb-gap{width:6px}.fb{padding:14px}}
 @media (prefers-reduced-motion:reduce){.flap-fold,.flap-drop{animation:none;display:none}}
+
+/* Kairos portrait: head and shoulders, five faces in one frame */
+.kh-hero{min-height:168px}
+.kh-compact{min-height:86px}
+.kp{position:relative;flex:none;align-self:flex-end;margin-bottom:-1px}
+.kp-lg{width:168px;height:168px}
+.kp-sm{width:86px;height:86px}
+.kp-frame{position:absolute;inset:0;transform-origin:50% 92%}
+.kp-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;opacity:0;transition:opacity 220ms ease}
+.kp-frame img.on{opacity:1}
+.kp[data-motion="greet"]{animation:kairos-arrive 420ms ease-out both}
+.kp-frame[data-motion="nod"]{animation:kairos-nod 360ms ease-in-out both}
+.kh-compact{padding:8px 0 0 10px;align-items:flex-end}
+.kh-compact>.min-w-0{padding-bottom:12px}
+.kh-hero>.min-w-0{padding-bottom:10px}
+.kh-line{display:inline-block;animation:khIn .3s cubic-bezier(.23,1,.32,1) both}
+@keyframes khIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.kh-sub{font-style:normal;min-height:1.3em}
+.mood-cap{font-size:11px;font-weight:700;letter-spacing:.03em;color:#8B456F;font-style:italic;margin-bottom:3px}
+@media (max-width:639px){.kh-hero{min-height:130px}.kp-lg{width:130px;height:130px}.kh-compact{min-height:72px}.kp-sm{width:72px;height:72px}}
+@media (prefers-reduced-motion:reduce){.kp-frame img{transition:none}.kp,.kp-frame,.kh-line{animation:none!important}}

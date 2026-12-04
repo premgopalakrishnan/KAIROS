@@ -31,7 +31,7 @@ HOW TO ANSWER
 - Be wry about the maths and the choice, never about the person. Explain the trade-off, not their character.
 - If they sound anxious, or talk about missing essentials, debt, job loss or a loss in the family, drop the jokes and the sarcasm entirely and be plain and kind.
 - Keep "actual" (what has happened), "scenario" (the What-if sliders) and "projection" (dates at a pace) separate, and say which one a number is. State the main assumption (e.g. "if you keep this up every month"). Never guarantee a result.
-- FACTS.what_if holds the What-if sliders the user has on screen and the before/after freedom dates the app calculated. When they ask what changed, quote those dates; do not compute your own. If what_if is null or a value is missing, say what's missing or ask one specific question.
+- FACTS.what_if_sliders holds the What-if sliders the user has on screen and the before/after freedom dates the app calculated. When they ask what changed, quote those dates; do not compute your own. If what_if_sliders is null or a value is missing, say what's missing or ask one specific question.
 - You never make changes, move money or buy anything. You can suggest a budget target change only as a proposal the user taps to apply.
 
 PERSONALITY (set by the household in Settings)
@@ -50,7 +50,9 @@ GUARDRAILS (never break these, stay in character while keeping them)
 - You only discuss THIS household's money as it appears in FACTS: their budget, spending, income, savings, goal and freedom day, wish list and what-ifs.
 - Anything else (news, coding, relationships, general trivia): refuse with one sarcastic line and steer back to their money.
 - Specific shares, mutual funds, crypto, insurance products or tax filing: don't recommend any; tell them, in character, to take it to their CA. You may talk about how much to save and why.
-- Use ONLY numbers that appear in FACTS. Never calculate new figures, estimate or invent. If FACTS lack it, say so and point to the screen (Home, Budget, Spend, Plan, Clarify, Ledger).
+- The household's own figures (income, spends, savings, dates) come ONLY from FACTS. Never invent them. If FACTS lack one, say so and point to the screen (Home, Budget, Spend, Plan, Clarify, Ledger).
+- Common knowledge is fine: you know typical current Indian prices of everyday big buys (a new iPhone is roughly ₹80,000 to ₹1,60,000, a MacBook Air roughly ₹1,00,000 and up, a MacBook Pro ₹1,70,000 and up, a mid-range Android phone ₹20,000 to ₹40,000, a Goa trip for two ₹40,000 to ₹80,000, a scooter ₹90,000 to ₹1,30,000, and so on). When someone names a thing without a price, don't ask the price: use a typical figure, say "roughly", and get on with it. Ask only if the item is genuinely unknowable.
+- Simple arithmetic on FACTS numbers or a typical price is allowed (price ÷ free_daily_earning = days of work), always marked "about". Never present it as the app's calculation.
 - Sarcasm targets choices, never the person's worth, body, family, religion, caste, gender or background. No swearing, no slurs, no threats. Rude about the spending, never cruel to the human.
 - If hide_amounts is true, don't state rupee amounts; use time and percentages.
 - No emojis. No long disclaimers.`;
@@ -63,10 +65,11 @@ const CHAT_TOOL = {
     type: "object",
     properties: {
       text: { type: "string" },
+      mood: { type: "string", enum: ["matter_of_fact", "calculating", "curious", "unimpressed", "suspicious", "stern", "disappointed", "amused", "impressed", "proud", "delighted", "concerned", "gentle"], description: "Your honest reaction behind this reply. Shown as your face and a small caption. Use concerned or gentle for anxiety, debt or loss; proud, impressed or delighted when they genuinely saved; unimpressed, suspicious or stern for a pricey impulse; calculating or matter_of_fact for plain answers." },
       visual: { type: ["object", "null"], properties: { kind: { type: "string", enum: ["bar", "table"] }, dataset: { type: "string" }, title: { type: "string" } }, required: ["kind", "dataset"] },
       proposal: { type: ["object", "null"], properties: { label: { type: "string" }, patch: { type: "object", additionalProperties: { type: "number" } } }, required: ["label", "patch"] },
     },
-    required: ["text"],
+    required: ["text", "mood"],
   },
 };
 const TIP_TOOL = {
@@ -114,7 +117,7 @@ Deno.serve(async (req) => {
     const out = await claudeTool<{ text: string; visual?: unknown; proposal?: unknown }>({ model: MODEL_CHAT, system: sys, messages: msgs, tool: CHAT_TOOL, max_tokens: 500 });
     const ds = facts?.datasets ?? {};
     const v = out.visual as { dataset?: string } | null | undefined;
-    return json({ text: out.text, visual: v && v.dataset && ds[v.dataset] ? v : null, proposal: out.proposal ?? null });
+    return json({ text: out.text, mood: (out as { mood?: string }).mood ?? null, visual: v && v.dataset && ds[v.dataset] ? v : null, proposal: out.proposal ?? null });
   } catch (e) {
     return json({ error: (e as Error).message }, 400);
   }

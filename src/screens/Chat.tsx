@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FACES, moodFace, moodSay, waitingScript, type Face } from "@/lib/mood";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp } from "lucide-react";
 import { fmt } from "@/engine/engine";
@@ -11,7 +12,7 @@ import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
 
 type Visual = { kind: "bar" | "table"; dataset: string; title?: string };
-interface Msg { role: "user" | "assistant"; content: string; failed?: boolean; q?: string; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
+interface Msg { role: "user" | "assistant"; content: string; failed?: boolean; q?: string; mood?: string | null; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
 
 
 /** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
@@ -69,10 +70,13 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [nod, setNod] = useState(0);
+  const [wait, setWait] = useState<{ face: Face; lines: string[] } | null>(null);
+  const [line, setLine] = useState(0);
+  useEffect(() => { if (!wait) return; setLine(0); const t = setInterval(() => setLine((x) => Math.min(x + 1, wait.lines.length - 1)), 1700); return () => clearInterval(t); }, [wait]);
 
   useEffect(() => {
     sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
-      .then(({ data: rows }) => setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"] } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null }))));
+      .then(({ data: rows }) => setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))));
   }, []);
   useEffect(() => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [msgs, busy, showPast]);
   const sendRef = useRef<(q: string) => void>(() => {});
@@ -97,15 +101,17 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
     setMsgs(next); setText(""); setBusy(true);
     try {
       const history = [...past.slice(-6), ...next.slice(0, -1)].filter((m) => !m.failed).slice(-8).map((m) => ({ role: m.role, content: m.content }));
-      const f = { ...facts(k, q), what_if: scenario?.changed ? scenario.summary : scenario ? { ...scenario.summary, note: "no sliders moved" } : null };
-      const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"] }>("chat", { message: q, history, facts: f, hide_amounts: eye });
-      setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal }]);
+      const base = facts(k, q);
+      setWait(waitingScript(q, base, name, eye));
+      const f = { ...base, what_if_sliders: scenario?.changed ? scenario.summary : scenario ? { ...scenario.summary, note: "no sliders moved" } : null };
+      const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"]; mood?: string | null }>("chat", { message: q, history, facts: f, hide_amounts: eye });
+      setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal, mood: r.mood ?? null }]);
       setNod((n) => n + 1);
-      sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal } }]).then(() => {});
+      sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal, mood: r.mood ?? null } }]).then(() => {});
     } catch {
       setMsgs([...next, { role: "assistant", content: "That didn't go through. Check your connection and try again.", failed: true, q }]);
     }
-    setBusy(false);
+    setWait(null); setBusy(false);
   };
   sendRef.current = send;
   const retry = (i: number) => { const m = msgs[i]; if (m?.q) send(m.q, msgs.slice(0, i - 1)); };
@@ -117,16 +123,16 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
   if (chips.length < 2) chips.push("What's safe to spend?");
   const fill = (c: string) => { setText(c); requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(c.length, c.length); }); };
   const active = msgs.length > 0 || showPast;
+  const lastMood = [...msgs].reverse().find((m) => m.role === "assistant")?.mood ?? null;
+  const face: Face = busy && wait ? wait.face : lastMood ? moodFace(lastMood) : "neutral";
 
   return (
     <section className="card kairos-panel flex flex-col overflow-hidden h-full" aria-label={`Talk to ${name}`}>
       <div className={`kairos-head shrink-0 ${active ? "kh-compact" : "kh-hero"}`}>
-        {active
-          ? <img key={"c" + nod} className="kairos-portrait kp-compact" data-motion={nod ? "nod" : "greet"} data-n={nod} src="/brand/kairos-uncle-compact.webp" alt="" width={96} height={96} />
-          : <img key="h" className="kairos-portrait kp-hero" data-motion="greet" src="/brand/kairos-uncle-hero.webp" alt="" width={240} height={240} />}
+        <Portrait face={face} size={active ? "sm" : "lg"} nod={nod} />
         <div className="min-w-0 flex-1 self-center">
           <h2 className={`serif leading-none ${active ? "text-[22px]" : "text-[28px] md:text-[32px]"}`}>Talk to {name}</h2>
-          <div className="text-[13px] text-muted mt-1.5">AI money guide</div>
+          <div className="text-[13px] text-muted mt-1.5 kh-sub" aria-live="polite">{busy && wait ? <span className="kh-line">{FACE_WORD[wait.face]}</span> : lastMood ? <span className="kh-line">{name} {moodSay(lastMood)}</span> : "AI money guide"}</div>
         </div>
         {past.length > 0 && <div className="self-end pb-3 pr-3 shrink-0"><button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button></div>}
       </div>
@@ -144,13 +150,14 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
         <Bubble role="assistant"><span>{opening}</span></Bubble>
         {msgs.map((mm, i) => (
           <Bubble key={i} role={mm.role} initial={me}>
+            {mm.role === "assistant" && moodSay(mm.mood) && <div className="mood-cap">{name} {moodSay(mm.mood)}</div>}
             <div className="whitespace-pre-wrap">{mm.content}</div>
             {mm.failed && <button className="chip h-7 mt-2" onClick={() => retry(i)}>Try again</button>}
             {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
             {mm.proposal && <ProposalCard p={mm.proposal} />}
           </Bubble>
         ))}
-        <div aria-live="polite" className="min-h-0">{busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><span className="w-2 h-2 rounded-full think-dot" style={{ background: "#A5729B" }} />{name} is thinking…</div>}</div>
+        <div aria-live="polite" className="min-h-0">{busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><span className="w-2 h-2 rounded-full think-dot" style={{ background: "#A5729B" }} /><span key={line} className="kh-line">{wait ? wait.lines[line] : `${name} is thinking…`}</span></div>}</div>
       </div>
       <div className="px-3 pt-2 pb-1 flex flex-wrap gap-2 shrink-0" aria-label="Suggested questions">
         {chips.slice(0, 3).map((c) => <button key={c} type="button" className="chip h-8" onClick={() => fill(c)}>{c}</button>)}
@@ -220,6 +227,19 @@ function ProposalCard({ p }: { p: NonNullable<Msg["proposal"]> }) {
     <div className="mt-3 tile tint-gold p-3">
       <div className="text-[13px] font-semibold">{p.label}</div>
       <button className="btn btn-primary h-9 mt-2" disabled={done} onClick={apply}>{done ? "Applied" : "Tap to apply"}</button>
+    </div>
+  );
+}
+
+const FACE_WORD: Record<Face, string> = { neutral: "listening", thinking: "thinking it over", pleased: "trying not to smile", skeptical: "suspicious already", reassuring: "listening carefully" };
+
+/* Kairos himself: five drawn expressions in one fixed frame, cross-faded (instant with reduced motion), all preloaded */
+function Portrait({ face, size, nod }: { face: Face; size: "lg" | "sm"; nod: number }) {
+  return (
+    <div className={`kp kp-${size}`} key={size} data-motion="greet">
+      <div className="kp-frame" key={"n" + nod} data-motion={nod ? "nod" : undefined}>
+        {FACES.map((f) => <img key={f} src={`/brand/kairos-${f}.webp`} alt="" width={360} height={360} className={f === face ? "on" : ""} decoding="async" />)}
+      </div>
     </div>
   );
 }
