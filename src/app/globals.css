@@ -525,3 +525,9 @@ button:active > .nav-plus { transform: scale(0.94); }
 .mood-cap{font-size:11px;font-weight:700;letter-spacing:.03em;color:#8B456F;font-style:italic;margin-bottom:3px}
 @media (max-width:639px){.kh-hero{min-height:130px}.kp-lg{width:130px;height:130px}.kh-compact{min-height:72px}.kp-sm{width:72px;height:72px}}
 @media (prefers-reduced-motion:reduce){.kp-frame img{transition:none}.kp,.kp-frame,.kh-line{animation:none!important}}
+/* quick add */
+.qa-methods{display:grid;grid-template-rows:repeat(3,1fr);gap:3px;padding:3px;border-radius:14px;background:color-mix(in oklab,var(--ink) 6%,transparent);width:78px;flex:none}
+.qa-methods button{border-radius:10px;font-size:12px;font-weight:700;color:var(--ink2);transition:background .18s ease,color .18s ease}
+.qa-methods button[data-on="true"]{background:#7A3E70;color:#fff}
+.qa-note{border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.45;background:color-mix(in oklab,#7A3E70 7%,var(--card));border:1px solid color-mix(in oklab,#7A3E70 18%,var(--line))}
+.qa-quiet{background:transparent;border-style:dashed;color:var(--muted);font-size:12.5px}

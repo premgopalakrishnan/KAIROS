@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Money, Sheet } from "@/ui/kit";
 import { fmtDate } from "@/lib/fmt";
+import type { Transaction } from "@/engine/types";
 
 /** Records one line as a transaction. Returns the one-line reply Kairos shows. */
 export async function recordLine(text: string, k: Kairos) {
@@ -26,40 +27,131 @@ export async function recordLine(text: string, k: Kairos) {
   return { ok: true as const, reply, parsed: p };
 }
 
+type Method = "cash" | "upi" | "card";
+const METHODS: { v: Method; label: string }[] = [{ v: "upi", label: "UPI" }, { v: "card", label: "Card" }, { v: "cash", label: "Cash" }];
+const dayDiff = (a: string, b: string) => Math.abs(new Date(a + "T00:00:00Z").getTime() - new Date(b + "T00:00:00Z").getTime()) / 864e5;
+const nowLocal = () => { const d = new Date(Date.now() + 330 * 60000); return d.toISOString().slice(0, 16); };
+
+/*
+  Quick add: amount, how you paid, a few words, when. Before saving, Kairos checks the records:
+  - the same spend already came in from the bank or an order mail (same amount, within 2 days): offer to tag that one instead of adding a second
+  - cash: which ATM withdrawal it came out of, and how much of that cash is left
+  - card or UPI with no bank record yet: saved now, and joined to the bank alert when it arrives (no double count)
+*/
 export default function QuickAdd({ open, onClose, toast }: { open: boolean; onClose: () => void; toast: (m: string) => void }) {
   const k = useKairos();
   const { refresh } = useStore();
-  const [text, setText] = useState("");
+  const [amt, setAmt] = useState("");
+  const [method, setMethod] = useState<Method>("upi");
+  const [what, setWhat] = useState("");
+  const [when, setWhen] = useState(nowLocal);
+  const [lineId, setLineId] = useState<string>("");
+  const [dir, setDir] = useState<"debit" | "credit">("debit");
+  const [answer, setAnswer] = useState<"same" | "new" | null>(null);
+  const [cashPick, setCashPick] = useState<string | "home" | null>(null);
   const [busy, setBusy] = useState(false);
   if (!k) return null;
-  const p = parseLine(text, k.today);
-  const line = p.direction === "debit" ? lineFor(p.category, k.lines) : null;
-  const d = p.amount && p.direction === "debit" ? k.days(p.amount) : null;
 
+  const amount = Number(amt.replace(/[^\d.]/g, "")) || 0;
+  const date = when.slice(0, 10);
+  const guess = parseLine(`${what} ${amount || ""}`, k.today);
+  const guessed = dir === "debit" ? lineFor(guess.category, k.lines) : null;
+  const known = what.trim() ? (k.txns as Transaction[]).find((t) => t.direction === "debit" && t.category_id && (t.merchant_raw ?? "").toLowerCase().includes(what.trim().toLowerCase()) && what.trim().length >= 3) : null;
+  const line = k.lines.find((l) => l.id === lineId) ?? guessed ?? (known ? k.lines.find((l) => l.id === known.category_id) ?? null : null);
+  const choices = k.lines.filter((l) => l.bucket === "living" || l.bucket === "planned" || l.bucket === "fixed");
+
+  // the same spend, already in from the bank or a shop mail
+  const twin = amount && method !== "cash" ? (k.txns as Transaction[]).find((t) => t.direction === dir && t.source !== "manual" && Math.abs(t.amount - amount) <= Math.max(1, amount * 0.01) && dayDiff(t.txn_date, date) <= 2) : null;
+  // cash: withdrawals in the last 45 days and what's left of each after cash spends already linked to it
+  const atms = (k.txns as Transaction[]).filter((t) => t.direction === "debit" && t.channel === "atm" && dayDiff(t.txn_date, date) <= 45 && t.txn_date <= date)
+    .map((t) => ({ t, left: t.amount - (k.txns as Transaction[]).filter((x) => x.cash_from === t.id).reduce((s, x) => s + x.amount, 0) }))
+    .filter((x) => x.left > 0).sort((a, b) => b.t.txn_date.localeCompare(a.t.txn_date));
+  const atm = method === "cash" && dir === "debit" && amount ? atms.find((x) => x.left >= amount) ?? atms[0] : null;
+  const d = amount && dir === "debit" ? k.days(amount) : null;
+
+  const reset = () => { setAmt(""); setWhat(""); setWhen(nowLocal()); setLineId(""); setAnswer(null); setCashPick(null); setMethod("upi"); setDir("debit"); };
   const save = async () => {
+    if (!amount) return toast("How much was it?");
     setBusy(true);
-    const r = await recordLine(text, k);
+    try {
+      if (twin && answer !== "new") {
+        // tag the record that's already there instead of counting it twice
+        await sb().from("transactions").update({ category_id: line?.id ?? twin.category_id, needs_sort: !(line?.id ?? twin.category_id), note: what.trim() || twin.note, edited: true }).eq("id", twin.id);
+        toast(`Joined to the ${fmtDate(twin.txn_date)} ${twin.channel.toUpperCase()} record. Counted once.`);
+      } else {
+        const { error } = await sb().from("transactions").insert({
+          txn_date: date, amount, direction: dir, merchant_raw: what.trim() || (method === "cash" ? "Cash spend" : "Payment"), category_id: line?.id ?? null,
+          channel: method, online: false, source: "manual", origin: "manual", confidence: line ? 0.9 : 0.5, needs_sort: dir === "debit" ? !line : true,
+          note: what.trim() || null, cash_from: method === "cash" && cashPick && cashPick !== "home" ? cashPick : method === "cash" && !cashPick && atm ? atm.t.id : null,
+        });
+        if (error) throw new Error(error.message);
+        toast(dir === "credit" ? `Noted: ₹${amount.toLocaleString("en-IN")} in. Tell Kairos what it is in Clarify.` : `Noted: ₹${amount.toLocaleString("en-IN")}, ${line?.name ?? "to clarify"}${d ? ` · ${timeLabel(d)} of extra work` : ""}.`);
+      }
+      reset(); onClose(); refresh(["transactions"]);
+    } catch (e) { toast((e as Error).message); }
     setBusy(false);
-    if (r.ok) { toast(r.reply); setText(""); onClose(); refresh(["transactions"]); } else toast(r.reply);
   };
 
   return (
     <Sheet open={open} onClose={onClose} title="Quick add">
       <form onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3 pb-2">
-        <input className="input h-14 text-[18px]" autoFocus placeholder='"250 auto cash" or "groceries 1,800"' value={text} onChange={(e) => setText(e.target.value)} />
-        <div className="card-soft p-3 min-h-[64px] text-[14px]">
-          {p.amount ? (
-            <div className="flex flex-wrap gap-x-2 gap-y-1.5 items-center">
-              <b className="text-[18px] mr-1"><Money v={p.amount} /></b>
-              <span className="pill p-acc">{p.direction === "credit" ? "Money in" : "Spend"}</span>
-              <span className="pill p-mute">{line?.name ?? "To clarify"}</span>
-              <span className="pill p-mute">{p.channel.toUpperCase()}</span>
-              <span className="text-muted text-[12px]">{fmtDate(p.date ?? k.today)}</span>
-              {d !== null && <div className="w-full text-ink2 mt-1">That is <b className="t-acc">{timeLabel(d)} of extra work</b>.</div>}
-            </div>
-          ) : <span className="text-muted">One line is enough. Amount, what, and how you paid.</span>}
+        <div className="flex gap-2 items-stretch">
+          <div className="relative flex-1 min-w-0">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[20px] font-bold text-muted">₹</span>
+            <input className="input h-14 text-[22px] font-extrabold pl-9 num" inputMode="decimal" autoFocus placeholder="0" aria-label="Amount" value={amt ? Number(amt.replace(/[^\d.]/g, "") || 0).toLocaleString("en-IN") : ""} onChange={(e) => { setAmt(e.target.value.replace(/[^\d.]/g, "")); setAnswer(null); }} />
+          </div>
+          <div className="qa-methods" role="radiogroup" aria-label="How you paid">
+            {METHODS.map((m) => <button key={m.v} type="button" role="radio" aria-checked={method === m.v} data-on={method === m.v} onClick={() => { setMethod(m.v); setAnswer(null); setCashPick(null); }}>{m.label}</button>)}
+          </div>
         </div>
-        <button className="btn btn-primary w-full h-12" disabled={!p.amount || busy}>{busy ? "Saving…" : "Add"}</button>
+        <div className="flex gap-2">
+          <input className="input input-sm flex-1 min-w-0" placeholder="What for? (Swiggy, auto, medicines…)" value={what} onChange={(e) => setWhat(e.target.value)} />
+          <input className="input input-sm w-[210px] shrink-0" type="datetime-local" aria-label="When" value={when} max={nowLocal()} onChange={(e) => { setWhen(e.target.value); setAnswer(null); }} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <button type="button" className="chip h-7" data-on={dir === "debit"} onClick={() => setDir("debit")}>Spend</button>
+          <button type="button" className="chip h-7" data-on={dir === "credit"} onClick={() => setDir("credit")}>Money in</button>
+          {dir === "debit" && (
+            <select className="input input-sm h-8 w-auto py-0 text-[12.5px]" aria-label="Budget line" value={line?.id ?? ""} onChange={(e) => setLineId(e.target.value)}>
+              <option value="">{line ? line.name : "Kairos will ask (Clarify)"}</option>
+              {choices.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          )}
+          {!lineId && line && <span className="text-muted">guessed from {known ? "a past payment" : "your words"}</span>}
+        </div>
+
+        {/* what Kairos found in the records */}
+        {twin && (
+          <div className="qa-note">
+            <div><b>Already in your records?</b> {twin.channel.toUpperCase()} {fmtDate(twin.txn_date)}: {twin.merchant_raw} · <Money v={twin.amount} /></div>
+            <div className="flex gap-2 mt-2">
+              <button type="button" className="chip h-8" data-on={answer !== "new"} onClick={() => setAnswer("same")}>Same spend, tag that one</button>
+              <button type="button" className="chip h-8" data-on={answer === "new"} onClick={() => setAnswer("new")}>No, this is new</button>
+            </div>
+          </div>
+        )}
+        {method === "cash" && dir === "debit" && amount > 0 && (
+          <div className="qa-note">
+            {atms.length ? (
+              <>
+                <div><b>Paid from which cash?</b> Kairos links it to the withdrawal, so cash isn&apos;t counted twice.</div>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {atms.slice(0, 3).map((x) => <button key={x.t.id} type="button" className="chip h-8" data-on={(cashPick ?? atm?.t.id) === x.t.id} onClick={() => setCashPick(x.t.id)}>{fmtDate(x.t.txn_date)} ATM · <Money v={x.left} /> left</button>)}
+                  <button type="button" className="chip h-8" data-on={cashPick === "home"} onClick={() => setCashPick("home")}>Cash I had already</button>
+                </div>
+                {atm && amount > atm.left && cashPick !== "home" && <div className="text-[12px] t-warn mt-1.5">That&apos;s more than the <Money v={atm.left} /> left from that withdrawal.</div>}
+              </>
+            ) : <div>No ATM withdrawal in the last 45 days, so this is cash you already had. Recorded as a cash spend.</div>}
+          </div>
+        )}
+        {!twin && method !== "cash" && amount > 0 && dir === "debit" && (
+          <div className="qa-note qa-quiet">No bank record for this yet. When the bank mail arrives, Kairos joins the two and counts it once.</div>
+        )}
+
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[13px] text-ink2">{d !== null ? <>That&apos;s <b className="t-acc">{timeLabel(d)} of extra work</b>.</> : ""}</span>
+          <button className="btn btn-primary h-12 px-6" disabled={!amount || busy}>{busy ? "Saving…" : twin && answer !== "new" ? "Tag it" : "Add"}</button>
+        </div>
       </form>
     </Sheet>
   );

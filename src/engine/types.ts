@@ -107,6 +107,8 @@ export interface Transaction {
   edited: boolean;
   is_demo: boolean;
   note: string | null;
+  cash_from?: string | null;
+  origin?: string | null;
 }
 
 export interface Split {

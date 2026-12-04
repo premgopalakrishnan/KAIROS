@@ -65,11 +65,18 @@ export async function fillSampleHistory(sb: SupabaseClient, today: string, onSte
       if (pay > upto || !s.amount_monthly) continue;
       add({ txn_date: dayIn(m, pay), amount: Number(s.amount_monthly), direction: "credit", merchant_raw: s.kind === "salary" ? `NEFT CR SALARY ${/^salary$/i.test(s.label ?? "") ? "" : (s.label ?? "").toUpperCase()}`.trim() : `UPI CR ${s.label}`, category_id: sys(s.kind === "salary" ? "Salary" : "Other income"), income_source_id: s.id, channel: "netbanking", online: false, confidence: 0.99 });
     }
+    // cash: one or two ATM withdrawals a month (moves money to the wallet, not a spend; cash spends are added by hand and linked to it)
+    for (let a = 0; a < (r() < 0.5 ? 1 : 2); a++) {
+      const day = 2 + Math.floor(r() * 24);
+      if (day <= upto) add({ txn_date: dayIn(m, day), amount: pick([2000, 3000, 4000, 5000]), direction: "debit", merchant_raw: pick(["ATM WDL HDFC BANK", "ATM CASH WITHDRAWAL SBI", "ATM WDL ICICI"]), category_id: sys("Transfers"), channel: "atm", online: false });
+    }
     for (const c of lines) {
       const target = Number(c.monthly_target) || 0;
       if (c.bucket === "fixed" && target) {
         const day = c.due_day ?? 5;
-        if (day <= upto) add({ txn_date: dayIn(m, day), amount: target, direction: "debit", merchant_raw: FIXED.find(([re]) => re.test(c.name))?.[1] ?? `Payment: ${c.name}`, category_id: c.id, channel: /emi|loan/i.test(c.name) ? "nach" : "upi", online: false });
+        // EMIs, rent and premiums are exact; bills that depend on use (power, water, gas, phone) wander a little
+        const amount = /electric|power|water|gas|internet|phone|mobile|broadband|utilit|bill/i.test(c.name) ? Math.round(target * between(0.88, 1.12) / 10) * 10 : target;
+        if (day <= upto) add({ txn_date: dayIn(m, day), amount, direction: "debit", merchant_raw: FIXED.find(([re]) => re.test(c.name))?.[1] ?? `Payment: ${c.name}`, category_id: c.id, channel: /emi|loan/i.test(c.name) ? "nach" : "upi", online: false });
       }
       if (c.bucket === "savings" && target) {
         const day = c.due_day ?? 7;

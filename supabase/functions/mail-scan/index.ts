@@ -122,10 +122,10 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
     const logs = [];
     const dues: Record<string, unknown>[] = [];
     // recent debits, to link an order email and its card/UPI alert as one spend
-    const { data: recent } = await db.from("transactions").select("id,amount,txn_date,origin,merchant_raw").eq("user_id", mb.user_id).eq("direction", "debit").gte("txn_date", new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10));
+    const { data: recent } = await db.from("transactions").select("id,amount,txn_date,origin,merchant_raw,channel").eq("user_id", mb.user_id).eq("direction", "debit").neq("channel", "cash").gte("txn_date", new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10));
     type Recent = { id: string; amount: number; txn_date: string; origin: string | null; merchant_raw: string; row?: Record<string, unknown> };
     const pool = (recent ?? []) as Recent[];
-    const near = (amt: number, d: string, origin: "bank" | "order") => pool.find((t) => Math.abs(Number(t.amount) - amt) <= 1 && Math.abs(new Date(t.txn_date).getTime() - new Date(d).getTime()) <= 3 * 864e5 && (origin === "bank" ? t.origin === "order" : t.origin !== "order"));
+    const near = (amt: number, d: string, origin: "bank" | "order") => pool.find((t) => Math.abs(Number(t.amount) - amt) <= 1 && Math.abs(new Date(t.txn_date).getTime() - new Date(d).getTime()) <= 3 * 864e5 && (origin === "bank" ? t.origin === "order" || t.origin === "manual" : t.origin !== "order"));
     const cleanDate = (d: string | undefined, m: Mail) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && d! <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? d! : m.date.slice(0, 10);
     for (const it of items) {
       const m = fresh[it.i];
@@ -160,8 +160,8 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
         }
         if (twin) {
           if (it.kind === "order_receipt") await db.from("transactions").update({ merchant_raw: name || twin.merchant_raw, online: true }).eq("id", twin.id);
-          else await db.from("transactions").update({ origin: "bank", channel: it.channel ?? "card" }).eq("id", twin.id);
-          logs.push(log(m, "linked", `same spend as an earlier ${it.kind === "bank_alert" ? "order email" : "bank alert"}`));
+          else await db.from("transactions").update({ origin: "bank", channel: it.channel ?? "card", source_ref: m.id }).eq("id", twin.id);
+          logs.push(log(m, "linked", `same spend as an earlier ${it.kind === "bank_alert" ? (twin.origin === "manual" ? "quick add" : "order email") : "bank alert"}`));
           continue;
         }
       }
