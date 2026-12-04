@@ -15,7 +15,7 @@ import { recordLine } from "./QuickAdd";
 type Visual = { kind: "bar" | "table"; dataset: string; title?: string };
 interface Msg { role: "user" | "assistant"; content: string; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
 
-const SUGGEST = ["How am I doing this month?", "Can I afford a phone for 80k?", "Where is my money going?", "Online shopping this month", "Which category is over?"];
+const SUGGEST = ["How am I doing this month?", "What can I buy from my wish list?", "Can I afford a phone for 80k?", "Where is my money going?", "Online shopping this month", "Which category is over?"];
 
 /** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
 export function facts(k: Kairos, question: string) {
@@ -31,6 +31,7 @@ export function facts(k: Kairos, question: string) {
     spend_by_store_this_month: sum(thisMonth, (t) => k.merchantName(t)).slice(0, 10),
     online_shopping_this_month: sum(thisMonth.filter((t) => t.online && /shop/i.test(k.categoryName(t))), (t) => k.merchantName(t)),
     budget_vs_spent: k.status.lines.map((l) => ({ label: l.cat.name, value: Math.round(l.spent), note: `target ₹${Math.round(l.target)}, ${Math.round(l.pct * 100)}% used, ${l.state}, bucket ${l.bucket}` })),
+    wish_list: k.wishes.map((x) => ({ label: x.wish.name, value: x.wish.amount, note: `${x.state === "ready" ? "ready now" : x.state === "soon" ? `in about ${x.months} months` : "hold for now"}, ${timeLabel(x.days)} of extra work` })),
     income_this_month: k.inc.map((s) => ({ label: s.stream.label ?? s.stream.kind, value: s.received, note: `expected ₹${s.stream.amount_monthly} by day ${s.dueDay}, ${s.state}` })),
   };
   return {

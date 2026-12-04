@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { fmtDay, greeting } from "@/lib/fmt";
 import { Bar, Money, Rolling, Sheet } from "@/ui/kit";
+import { DayBars, Donut, Spark } from "@/ui/charts";
 import { CoverSheet } from "./Budget";
 import type { Route } from "./Shell";
 
@@ -53,6 +54,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
           </div>
           <div className="text-[13px] mt-1 font-semibold" style={{ color: "var(--t-savings)" }}>+{timeLabel(k.banked.thisMonthDays)} this month</div>
           <div className="text-[12px] text-muted mt-2">Everything you have saved, shown as time. <Money v={k.banked.saved} short /> saved · free daily earning <Money v={k.fde.value} /></div>
+          <div className="mt-2 -mx-1"><Spark values={k.bankedHistory.map((x) => x.days)} /></div>
         </button>
 
         <button className="tile tint-living text-left p-4 md:p-5" onClick={() => setExplain("safe")}>
@@ -94,7 +96,10 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
             <h2 className="text-[15px] font-extrabold">This month, by bucket</h2>
             <button className="text-[12px] font-bold t-acc flex items-center gap-1" onClick={() => onGo("budget")}>Open budget <ArrowRight size={13} /></button>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="flex flex-col sm:flex-row gap-4 items-center">
+            <Donut size={156} parts={BUCKETS.map((b) => ({ label: BUCKET_LABEL[b].split(" ")[0], value: k.totals[b], color: `var(--t-${b})` }))}
+              center={<div><div className="text-[11px] text-muted font-bold">Income</div><div className="text-[16px] font-extrabold"><Money v={k.income.value} short /></div></div>} />
+            <div className="grid gap-2.5 sm:grid-cols-2 flex-1 w-full">
             {BUCKETS.map((b) => {
               const x = k.status.buckets[b];
               return (
@@ -109,19 +114,26 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
                 </button>
               );
             })}
+            </div>
           </div>
         </section>
 
         {k.on("time_calc") && <TimeCalc k={k} />}
       </div>
 
+      <div className="grid gap-3 lg:grid-cols-[1fr_1fr]">
+      <section className="card p-4">
+        <h2 className="text-[15px] font-extrabold">Daily living, last 14 days</h2>
+        <p className="text-[12px] text-muted mb-6">Each bar is a day. Red days went over your even daily share.</p>
+        <DayBars days={k.daily.days} pace={k.daily.pace} fmt={(n) => (eye ? "₹••" : inr(n))} />
+      </section>
       <section className="card p-4">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-[15px] font-extrabold">Latest</h2>
           <button className="text-[12px] font-bold t-acc flex items-center gap-1" onClick={() => onGo("ledger")}>Full ledger <ArrowRight size={13} /></button>
         </div>
         <div className="divide-y divide-[color:var(--glass-edge)]">
-          {k.txns.slice(0, 6).map((t) => (
+          {k.txns.slice(0, 5).map((t) => (
             <div key={t.id} className="flex items-center justify-between gap-3 py-2.5">
               <div className="min-w-0">
                 <div className="font-semibold text-[14px] truncate">{k.merchantName(t)}</div>
@@ -135,6 +147,8 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
           ))}
         </div>
       </section>
+
+      </div>
 
       <Sheet open={!!explain} onClose={() => setExplain(null)} title={explain === "banked" ? "How time banked is worked out" : "How safe to spend is worked out"}>
         {explain === "banked" && (

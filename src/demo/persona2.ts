@@ -98,7 +98,7 @@ export function buildPersona2(today: string) {
     add({ txn_date: onDay(m, 1), amount: 6000, direction: "debit", merchant_raw: "Maid salary", line: "maid", channel: "cash", online: false, source: "manual", confidence: 1 });
     add({ txn_date: onDay(m, 5), amount: 38000, direction: "debit", merchant_raw: "NACH DR HOME LOAN EMI", line: "home_emi", channel: "nach" });
     add({ txn_date: onDay(m, 10), amount: 14500, direction: "debit", merchant_raw: "NACH DR AUTO LOAN EMI", line: "car_emi", channel: "nach" });
-    add({ txn_date: onDay(m, 4), amount: 649, direction: "debit", merchant_raw: "Netflix", line: "subs", channel: "card" });
+    add({ txn_date: onDay(m, 4), amount: mi >= 5 ? 649 : 499, direction: "debit", merchant_raw: "Netflix", line: "subs", channel: "card" });
     add({ txn_date: onDay(m, 9), amount: 119, direction: "debit", merchant_raw: "Spotify", line: "subs", channel: "card" });
     add({ txn_date: onDay(m, 2), amount: 999, direction: "debit", merchant_raw: "Airtel postpaid", line: "subs", channel: "card" });
     add({ txn_date: onDay(m, 6), amount: 1179, direction: "debit", merchant_raw: "ACT Fibernet", line: "subs" });

@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { loadDemo } from "@/demo/load";
 import { importRows, readFile } from "@/lib/statement";
 import { Pills, Section } from "@/ui/kit";
 import { hashPin, hasPasskey, registerPasskey } from "./Lock";
+import { disablePush, enablePush, isSubscribed, pushSupported } from "@/lib/push";
 
 
 const COOLDOWN = 120;
@@ -26,7 +27,17 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
   const setupMode = typeof window !== "undefined" && new URLSearchParams(location.search).has("setup");
   const canConnect = !isDemo || setupMode;
 
-  useEffect(() => { setPk(hasPasskey(p.id)); }, [p.id]);
+  const [pushOn, setPushOn] = useState(false);
+  useEffect(() => { setPk(hasPasskey(p.id)); isSubscribed().then(setPushOn); }, [p.id]);
+  const flipPush = async (v: boolean) => {
+    setBusy("push");
+    try {
+      if (v) { await enablePush(); toast("Phone notifications are on. A test one is on its way."); }
+      else { await disablePush(); toast("Phone notifications are off on this device."); }
+      setPushOn(v);
+    } catch (e) { toast((e as Error).message); }
+    setBusy(null);
+  };
 
   const connect = async (provider: "gmail" | "outlook") => {
     const count = data!.mailboxes.filter((x) => x.provider === provider).length;
@@ -97,6 +108,16 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
         <input ref={fileRef} type="file" accept=".pdf,.csv,.xlsx,.xls" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         <button className="btn btn-primary" disabled={busy === "statement"} onClick={() => fileRef.current?.click()}>{busy === "statement" ? "Reading…" : "Upload statement"}</button>
       </Section>}
+
+      {on("push") && (
+        <Section title={<span className="flex items-center gap-1.5"><Bell size={14} /> Phone notifications</span>}>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[14px]">Get the 10 PM snapshot, bills due and income alerts on this device</span>
+            <Toggle on={pushOn} onChange={(v) => busy !== "push" && flipPush(v)} />
+          </div>
+          <p className="text-[12px] text-muted mt-2">{pushSupported() ? "Works on Android, desktop browsers, and on iPhone once Kairos is added to the Home Screen." : "On iPhone: tap Share → Add to Home Screen, open Kairos from there, then turn this on."}</p>
+        </Section>
+      )}
 
       <Section title={<span className="flex items-center gap-1.5"><SlidersHorizontal size={14} /> Privacy</span>}>
         <div className="flex items-center justify-between">

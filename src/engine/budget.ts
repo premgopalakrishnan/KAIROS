@@ -334,3 +334,26 @@ export function wishStatus(wishes: Wish[], fund: number, fde: number) {
     return { wish: w, months, state: state as "ready" | "soon" | "hold", days: fde > 0 ? w.amount / fde : 0 };
   });
 }
+
+/* ---------- series for charts ---------- */
+/** Time banked at the end of each of the last `n` months (this month = so far). */
+export function bankedSeries(opts: { bankedStart: number; trackingSince: string | null; txns: Txn[]; savingsIds: Set<string>; fde: number; today: string }, n = 6) {
+  const out: { month: string; days: number }[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const m = addMonths(opts.today, -i).slice(0, 7);
+    const end = i === 0 ? opts.today : addMonths(opts.today, -i + 1);
+    const saved = opts.bankedStart + opts.txns.filter((t) => t.direction === "debit" && t.category_id && opts.savingsIds.has(t.category_id) && (!opts.trackingSince || t.txn_date >= opts.trackingSince) && t.txn_date < (i === 0 ? "9999" : end)).reduce((s, t) => s + t.amount, 0);
+    out.push({ month: m, days: opts.fde > 0 ? saved / opts.fde : 0 });
+  }
+  return out;
+}
+
+/** Daily living spend for each of the last `n` days, against the even daily share of the target. */
+export function dailySpend(cats: BudgetCategory[], txns: Txn[], today: string, n = 14) {
+  const ids = new Set(cats.filter((c) => c.bucket === "living").map((c) => c.id));
+  const target = cats.filter((c) => c.bucket === "living").reduce((s, c) => s + monthlyShare(c), 0);
+  const days = Array.from({ length: n }, (_, i) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (n - 1 - i)); return d.toISOString().slice(0, 10); });
+  const by = new Map(days.map((d) => [d, 0]));
+  for (const t of txns) if (t.direction === "debit" && t.category_id && ids.has(t.category_id) && by.has(t.txn_date)) by.set(t.txn_date, by.get(t.txn_date)! + t.amount);
+  return { days: days.map((d) => ({ day: d, value: by.get(d)! })), pace: target / 30 };
+}

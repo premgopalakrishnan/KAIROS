@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
 import { loadDemo } from "@/demo/load";
 import { callFn, sb } from "@/lib/sb";
+import { registerSW } from "@/lib/push";
 import { Mark, soft, Toast, useFollow, useToast } from "@/ui/kit";
 import { Splash } from "./Root";
 import Home from "./Home";
@@ -30,6 +31,9 @@ export default function Shell() {
   const [seeding, setSeeding] = useState<string | null>(null);
   const toast = useToast();
   const lock = useIdleLock(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
+
+  // service worker: lets the app install on a phone and receive notifications
+  useEffect(() => { registerSW(); }, []);
 
   // the demo login rebuilds its persona the first time it opens
   const seededOnce = useRef(false);

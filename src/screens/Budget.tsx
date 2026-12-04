@@ -5,13 +5,16 @@ import { BUCKET_HINT, BUCKET_LABEL, BUCKETS, inr, monthLabel, plannedPot, timeLa
 import { ordinal, useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { Bar, Money, Sheet } from "@/ui/kit";
+import { Bar, Money, Pills, Sheet, soft } from "@/ui/kit";
+import { OnlineView, TrendsView } from "./Trends";
 import type { Route } from "./Shell";
 
 export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toast: (m: string) => void }) {
   const k = useKairos()!;
   const [cover, setCover] = useState<string | null>(null);
   const [realloc, setRealloc] = useState(false);
+  const [view, setView] = useState<"budget" | "trends" | "online">("budget");
+  const views = [{ value: "budget" as const, label: "Budget" }, ...(k.on("trends") ? [{ value: "trends" as const, label: "Trends" }] : []), ...(k.on("online") ? [{ value: "online" as const, label: "Online shopping" }] : [])];
   const allocated = k.totals.fixed + k.totals.savings + k.totals.planned + k.totals.living;
   const free = k.income.value - allocated;
 
@@ -28,6 +31,10 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
         </div>
       </header>
 
+      {views.length > 1 && <Pills value={view} onChange={(v) => soft(() => setView(v))} options={views} />}
+      {view === "trends" && <TrendsView />}
+      {view === "online" && <OnlineView />}
+      {view === "budget" && <>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 stagger">
         <div className="tile"><div className="kicker">Expected income</div><div className="text-[20px] font-extrabold mt-1"><Money v={k.income.value} roll /></div><div className="text-[11.5px] text-muted">{k.streams.length} stream{k.streams.length === 1 ? "" : "s"}</div></div>
         <div className="tile tint-fixed"><div className="kicker">Fixed commitments</div><div className="text-[20px] font-extrabold mt-1"><Money v={k.totals.fixed} roll /></div><div className="text-[11.5px] text-muted">goes out first</div></div>
@@ -69,6 +76,7 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
         })}
       </div>
 
+      </>}
       <CoverSheet lineId={cover} onClose={() => setCover(null)} toast={toast} />
       <ReallocateSheet open={realloc} onClose={() => setRealloc(false)} toast={toast} />
     </div>

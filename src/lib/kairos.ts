@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import {
-  billsDue, bucketTotals, expectedIncome, extraDays, freeDailyEarning, incomeStatus, isBudgetBucket, monthOf, monthStatus,
+  bankedSeries, billsDue, bucketTotals, dailySpend, expectedIncome, extraDays, freeDailyEarning, incomeStatus, isBudgetBucket, monthOf, monthStatus,
   safeToSpendToday, suggestCover, timeBanked, wishStatus, type BudgetCategory, type LineStatus,
 } from "@/engine/budget";
 import type { Category, Transaction } from "@/engine/types";
@@ -48,6 +48,8 @@ export function buildKairos(data: Data, today = todayIST()) {
   const inc = incomeStatus(streams, txns, today);
   const savingsIds = new Set(lines.filter((l) => l.bucket === "savings").map((l) => l.id));
   const banked = timeBanked({ bankedStart: data.profile.banked_start ?? 0, trackingSince: data.profile.tracking_since, txns, savingsIds, fde: fde.value, today });
+  const bankedHistory = bankedSeries({ bankedStart: data.profile.banked_start ?? 0, trackingSince: data.profile.tracking_since, txns, savingsIds, fde: fde.value, today });
+  const daily = dailySpend(lines, txns, today);
   const clarify = txns.filter((t) => t.needs_sort).sort((a, b) => b.txn_date.localeCompare(a.txn_date));
   const days = (amount: number) => extraDays(amount, fde.value).value;
   const categoryName = (t: Transaction) => (t.category_id ? catById.get(t.category_id)?.name : null) ?? (t.direction === "credit" ? "Money in" : "Uncategorised");
@@ -100,7 +102,7 @@ export function buildKairos(data: Data, today = todayIST()) {
   const on = (key: string) => !modOff.has(key);
   const wishes = wishStatus(data.wishes ?? [], data.profile.wish_monthly ?? 0, fde.value);
   return {
-    on, wishes,
+    on, wishes, bankedHistory, daily,
     today, month, lines, nudges: nudges.filter((n) => n.kind !== "income_ack"), unread, snapshot, system, streams, txns, catById,
     income, totals, fde, status, safe, inc, banked, clarify, alerts, needsMonthConfirm, incomeThisMonth,
     days, categoryName, bucketOf,

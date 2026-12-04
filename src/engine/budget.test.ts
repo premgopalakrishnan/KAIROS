@@ -81,3 +81,18 @@ describe("notifications", () => {
     expect(billsDue(cats, txns, "2026-12-04")).toEqual([]);
   });
 });
+
+import { onlineView, recurring, typeOf } from "./insights";
+describe("insights", () => {
+  const t = (d: string, a: number, m: string, extra: object = {}) => ({ id: d + m, txn_date: d, amount: a, direction: "debit" as const, category_id: "shop", merchant_raw: m, online: true, ...extra });
+  it("finds recurring charges and price rises", () => {
+    const tx = ["2026-08-04", "2026-09-04", "2026-10-04"].map((d) => t(d, 499, "Netflix")).concat([t("2026-11-04", 649, "Netflix")]);
+    expect(recurring(tx, "2026-12-04")).toEqual([{ name: "Netflix", monthly: 649, rose: 150 }]);
+  });
+  it("groups online shopping", () => {
+    const v = onlineView([t("2026-12-02", 9800, "Amazon (sale): air fryer and headphones"), t("2026-12-03", 3200, "Myntra (sale)")], [cat("shop", "living", 8000, { name: "Shopping" })], "2026-12-04");
+    expect(v.thisMonth).toBe(13000);
+    expect(v.byStore.map((x) => x.label)).toEqual(["Amazon", "Myntra"]);
+    expect(typeOf("Myntra (sale)")).toBe("Clothes");
+  });
+});
