@@ -66,8 +66,8 @@ function WhatIf({ toast, only }: { toast: (m: string) => void; only?: "wish" | "
 
   return (
     <div className={`grid gap-4 grid-cols-1 items-start ${show.chat && show.whatif ? "lg:grid-cols-[1.35fr_1fr]" : ""}`}>
-      {(show.whatif || show.wish) && <div className="flex flex-col gap-4 min-w-0">
-        {show.whatif && <section className="card p-4 md:p-5">
+      {(show.whatif || show.wish) && <div className={`flex flex-col gap-4 min-w-0 ${show.chat && show.whatif ? "lg:h-[min(780px,calc(100dvh-170px))] lg:min-h-[560px] lg:overflow-y-auto no-scrollbar" : ""}`}>
+        {show.whatif && <section className="card p-4 md:p-5 shrink-0">
           <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">What if</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
           {!g ? <p className="text-[13px] text-muted mt-2">Set your freedom number in Configure and the three dates appear here.</p> : (
             <>
@@ -82,10 +82,10 @@ function WhatIf({ toast, only }: { toast: (m: string) => void; only?: "wish" | "
           </div>
           {touched > 0 && <button className="chip mt-3" onClick={() => { setSave(0); setIncome(0); setTrim(0); setBuy(0); }}>Reset</button>}
         </section>}
-        {show.wish && k.on("wishlist") && <WishList toast={toast} />}
+        {show.wish && k.on("wishlist") && <WishList toast={toast} fill={show.chat && show.whatif} />}
       </div>}
-      {/* the chat keeps one fixed height and scrolls inside; it never grows with the wish list. Phone: it fills the screen */}
-      {show.chat && <div className={`relative min-h-0 min-w-0 ${only === "chat" ? "h-[calc(100dvh-215px)] min-h-[420px]" : "h-[600px] lg:h-[min(780px,calc(100dvh-170px))] lg:sticky lg:top-[84px] order-first lg:order-none"}`}><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>}
+      {/* desktop: both columns share one fixed height, so the page itself doesn't scroll; the wish list takes what's left and scrolls inside. Phone: the chat fills the screen */}
+      {show.chat && <div className={`relative min-h-0 min-w-0 ${only === "chat" ? "h-[calc(100dvh-215px)] min-h-[420px]" : "h-[600px] lg:h-[min(780px,calc(100dvh-170px))] lg:min-h-[560px] order-first lg:order-none"}`}><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>}
     </div>
   );
 }
@@ -100,7 +100,7 @@ function Lever({ label, value, max, step, fmt, onChange }: { label: string; valu
 }
 
 /* ---------- wish list: add it, Kairos ranks it; each wish shows its cost in work and in freedom ---------- */
-function WishList({ toast }: { toast: (m: string) => void }) {
+function WishList({ toast, fill = false }: { toast: (m: string) => void; fill?: boolean }) {
   const k = useKairos()!;
   const { data, refresh, eye } = useStore();
   const [name, setName] = useState("");
@@ -151,7 +151,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
   const remove = async (id: string) => { await sb().from("wishes").delete().eq("id", id); refresh(["wishes"]); };
 
   return (
-    <section className="card p-4 md:p-5 flex flex-col">
+    <section className={`card p-4 md:p-5 flex flex-col ${fill ? "lg:flex-1 lg:min-h-[260px]" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[16px] font-extrabold flex items-center gap-2"><Gift size={16} /> Wish list</h2>
         {open.length > 1 && <button className="chip h-8" disabled={ranking} onClick={() => rank()}><Sparkles size={13} /> {ranking ? "Kairos is judging…" : "Re-rank"}</button>}
@@ -167,7 +167,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
         <button className="btn btn-primary h-[38px] w-[38px] p-0 shrink-0" aria-label="Add wish"><Plus size={16} /></button>
       </form>
       {/* fixed height: more wishes scroll inside the tile instead of stretching the page */}
-      <div className="mt-3 space-y-2 h-[340px] overflow-y-auto pr-1 wish-scroll">
+      <div className={`mt-3 space-y-2 h-[340px] overflow-y-auto pr-1 wish-scroll ${fill ? "lg:h-auto lg:flex-1 lg:min-h-0" : ""}`}>
         {open.map((w, i) => {
           const d = delay(w.amount);
           return (

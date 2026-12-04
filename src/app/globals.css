@@ -631,3 +631,12 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
 .row-hl:hover { background: color-mix(in oklab, var(--accent) 7%, transparent); transform: translateX(2px); }
 .type-col > span:nth-child(2) { transition: filter .16s ease, transform .16s cubic-bezier(.23,1,.32,1); transform-origin: bottom; }
 .type-col:hover > span:nth-child(2) { filter: brightness(1.04) saturate(1.15); transform: scaleY(1.03); }
+/* a frozen first pill ("All") that the rest scroll under */
+.pin-pill { background: color-mix(in oklab, var(--ink) 6%, #fff); box-shadow: 8px 0 10px -6px color-mix(in oklab, var(--ink) 18%, transparent); }
+/* filter bar on one line: the last field takes the space left and scrolls inside */
+@media (min-width: 768px) {
+  .filterbar.one-row { flex-wrap: nowrap; justify-content: flex-start; }
+  .filterbar.one-row .fld { flex-shrink: 0; }
+  .filterbar.one-row .fld:last-child { flex: 1 1 auto; flex-shrink: 1; min-width: 0; align-items: flex-start; }
+  .filterbar.one-row .fld:last-child > .label { padding-left: 4px; }
+}

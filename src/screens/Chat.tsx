@@ -4,7 +4,7 @@ import { FACES, moodFace, moodSay, waitingScript, type Face } from "@/lib/mood";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp } from "lucide-react";
 import { fmt } from "@/engine/engine";
-import { monthOf, timeLabel } from "@/engine/budget";
+import { inr, monthOf, timeLabel } from "@/engine/budget";
 import { useKairos, type Kairos } from "@/lib/kairos";
 import { firstName } from "@/lib/fmt";
 import { useStore } from "@/lib/store";
@@ -56,6 +56,8 @@ function purchaseFacts(k: Kairos, amt: number) {
   return {
     price: amt,
     work_it_costs: timeLabel(k.days(amt)),
+    work_it_costs_means: `every rupee you earn after fixed bills (${inr(Math.round(k.fde.value))} a day) going to this, with nothing spent on living. A measure of size, not a plan`,
+    saving_time_it_equals: pace > 0 ? `${timeLabel(Math.round((amt / pace) * 30.44))} at your real saving pace of ${inr(Math.round(pace))} a month` : null,
     freedom_day_moves_later_by: later === null ? "unknown (no goal or no saving pace)" : later <= 0 ? "no change" : timeLabel(later),
     freedom_day_if_bought: after ? after.date.toISOString().slice(0, 10) : null,
     freedom_day_if_not: before ? before.date.toISOString().slice(0, 10) : null,

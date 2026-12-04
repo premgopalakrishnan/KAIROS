@@ -429,6 +429,8 @@ export function OnlinePage() {
   const { eye } = useStore();
   const [period, setPeriod] = useState<Period>("6m");
   const [type, setType] = useState<string | null>(null);
+  const [by, setBy] = useState<"store" | "type">("store");
+  const [span, setSpan] = useState<"3m" | "6m">(period === "3m" ? "3m" : "6m");
   const money = (n: number) => (eye ? "₹••••" : inr(n));
   const short = shortOf(eye);
   const months = periodMonths(k.today, period);
@@ -442,6 +444,10 @@ export function OnlinePage() {
   // the month-by-month views follow the period: 3 months or 6 months; a single month shows the six around it
   const trendMonths = period === "3m" ? lastMonths(k.today, 3) : six;
   const trendOnline = spendTxns(k, trendMonths).filter(isOnline);
+  // the month-by-month table has its own 3 / 6 months switch, like Trends
+  const heatMonths = lastMonths(k.today, span === "3m" ? 3 : 6);
+  const heatOnline = spendTxns(k, heatMonths).filter(isOnline);
+  const heatF = type ? heatOnline.filter((t) => shopType(t.merchant_raw) === type) : heatOnline;
   // the types on offer never reorder: the fixed list, kept to those with an order in the last six months
   const seen = new Set(sixOnline.map((t) => shopType(t.merchant_raw)));
   const typeOpts = [...TYPE_RULES.map(([n]) => n), "Other"].filter((n) => seen.has(n));
@@ -450,14 +456,15 @@ export function OnlinePage() {
   const trendF = type ? trendOnline.filter((t) => shopType(t.merchant_raw) === type) : trendOnline;
   const byMonthOf = (xs: Transaction[], key: (t: Transaction) => string) => {
     const m = new Map<string, number[]>();
-    for (const t of xs) { const r = m.get(key(t)) ?? trendMonths.map(() => 0); r[trendMonths.indexOf(monthOf(t.txn_date))] += t.amount; m.set(key(t), r); }
+    for (const t of xs) { const r = m.get(key(t)) ?? heatMonths.map(() => 0); r[heatMonths.indexOf(monthOf(t.txn_date))] += t.amount; m.set(key(t), r); }
     const sum = (v: number[]) => v.reduce((x, y) => x + y, 0);
     return [...m.entries()].map(([label, values]) => ({ label, values })).sort((a2, b2) => sum(b2.values) - sum(a2.values));
   };
   // the 14 biggest stores, the rest folded into one row, so the table adds up to the same total as the tiles and bars
-  const storeAll = byMonthOf(trendF, (t) => plat(k, t));
-  const storeRows = storeAll.length > 15 ? [...storeAll.slice(0, 14), { label: `${storeAll.length - 14} other stores`, values: trendMonths.map((_, j) => storeAll.slice(14).reduce((sum, r) => sum + r.values[j], 0)) }] : storeAll;
-  const typeRows = byMonthOf(trendOnline, (t) => shopType(t.merchant_raw));
+  const storeAll = byMonthOf(heatF, (t) => plat(k, t));
+  const storeRows = storeAll.length > 15 ? [...storeAll.slice(0, 14), { label: `${storeAll.length - 14} other stores`, values: heatMonths.map((_, j) => storeAll.slice(14).reduce((sum, r) => sum + r.values[j], 0)) }] : storeAll;
+  const typeRows = byMonthOf(heatF, (t) => shopType(t.merchant_raw));
+  const heatRows = by === "store" ? storeRows : typeRows;
   const orders = [...txns].sort((a, b) => (a.txn_date < b.txn_date ? 1 : -1)).slice(0, 8);
   const sixF = trendF;
   const top5 = group(sixF, (t) => plat(k, t), (t) => t.amount).slice(0, 5).map((r) => r.label);
@@ -470,9 +477,9 @@ export function OnlinePage() {
 
   return (
     <div className="space-y-4">
-      <FilterBar>
+      <FilterBar className="one-row">
         <Field label="Period"><Pills value={period} onChange={(v) => soft(() => setPeriod(v))} options={PERIODS} /></Field>
-        <Field label="Type"><Pills value={type ?? "__all"} onChange={(v) => soft(() => setType(v === "__all" ? null : v))} options={[{ value: "__all", label: "All" }, ...typeOpts.map((t) => ({ value: t, label: t }))]} /></Field>
+        <Field label="Type"><Pills pinFirst value={type ?? "__all"} onChange={(v) => soft(() => setType(v === "__all" ? null : v))} options={[{ value: "__all", label: "All" }, ...typeOpts.map((t) => ({ value: t, label: t }))]} /></Field>
       </FilterBar>
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
@@ -498,7 +505,7 @@ export function OnlinePage() {
         <section className="card p-4 md:p-5 min-w-0">
           <h2 className="text-[16px] font-extrabold">What you buy online, by type</h2>
           <p className="text-[12.5px] text-muted mb-2">Tap a type to filter everything on this page.</p>
-          <TypeColumns rows={byType} total={allTotal} money={money} short={short} picked={type} onPick={(l) => soft(() => setType(type === l ? null : l))} />
+          <TypeBars rows={byType} total={allTotal} money={money} picked={type} onPick={(l) => soft(() => setType(type === l ? null : l))} />
         </section>
         <section className="card p-4 md:p-5 min-w-0">
           <h2 className="text-[16px] font-extrabold">Latest orders</h2>
@@ -515,18 +522,19 @@ export function OnlinePage() {
         </section>
       </div>
 
-      <div className="grid gap-4 grid-cols-1 items-start">
-        <section className="card p-4 md:p-5 min-w-0">
-          <h2 className="text-[16px] font-extrabold">Store by month</h2>
-          <p className="text-[12.5px] text-muted mb-3">{trendMonths.length} months{type ? ` · ${type} only` : ""}, biggest stores first. Click a heading to sort, hover a cell for the detail. Darker means more.</p>
-          {storeRows.length ? <HeatTable rows={storeRows} months={trendMonths} money={short} full={money} unit="online spend" pinLast={storeAll.length > 15} /> : <p className="text-muted text-[14px]">No online orders in these months.</p>}
-        </section>
-        <section className="card p-4 md:p-5 min-w-0">
-          <h2 className="text-[16px] font-extrabold">Type by month</h2>
-          <p className="text-[12.5px] text-muted mb-3">{trendMonths.length} months, every type of online shopping. The totals match the month bars above when no type is picked.</p>
-          {typeRows.length ? <HeatTable rows={typeRows} months={trendMonths} money={short} full={money} unit="online spend" /> : <p className="text-muted text-[14px]">No online orders in these months.</p>}
-        </section>
-      </div>
+      <section className="card p-4 md:p-5 min-w-0">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="min-w-0">
+            <h2 className="text-[16px] font-extrabold">{by === "store" ? "Store" : "Type"} by month</h2>
+            <p className="text-[12.5px] text-muted">{by === "store" ? "Biggest stores first" : "Every type of online shopping"}{type ? ` · ${type} only` : ""}. Click a heading to sort by that month. Darker means more. Hover a cell for the detail.</p>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            <Pills size="sm" value={span} onChange={(v) => soft(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} />
+            <Pills size="sm" value={by} onChange={(v) => soft(() => setBy(v))} options={[{ value: "store", label: "Store" }, { value: "type", label: "Type" }]} />
+          </div>
+        </div>
+        <div className="mt-3" style={{ minHeight: 320 }}>{heatRows.length ? <HeatTable key={by} rows={heatRows} months={heatMonths} money={short} full={money} unit="online spend" pinLast={by === "store" && storeAll.length > 15} /> : <p className="text-muted text-[14px]">No online orders in these months.</p>}</div>
+      </section>
     </div>
   );
 }
@@ -546,12 +554,12 @@ function PlatTable({ rows, total, money }: { rows: PlatRow[]; total: number; mon
   return (
     <div className="overflow-x-auto -mx-1">
       <table className="ledger min-w-[680px]">
-        <thead><tr>{th("name", "Platform", false)}{th("orders", "Orders")}{th("spent", "Spent")}<th className="w-[22%]">Share</th>{th("per", "Per order")}{th("every", "Every")}{th("last", "Last")}</tr></thead>
+        <thead><tr>{th("name", "Platform", false)}<th className="w-[16%]"><button type="button" className={`heat-th ${sort[0] === "orders" ? "on" : ""}`} onClick={() => setSort(([k0, d]) => ["orders", k0 === "orders" ? (d === 1 ? -1 : 1) : -1])}>Orders{sort[0] === "orders" ? (sort[1] === 1 ? " ▲" : " ▼") : ""}</button></th>{th("spent", "Spent")}<th className="w-[22%]">Share</th>{th("per", "Per order")}{th("every", "Every")}{th("last", "Last")}</tr></thead>
         <tbody>
           {list.map((r) => { const i = rows.indexOf(r); const c = COL[i % COL.length]; const share = total ? r.spent / total : 0; return (
             <tr key={r.name}>
               <td className="font-semibold"><span className="inline-block w-2.5 h-2.5 rounded-[4px] mr-2 align-middle" style={{ background: `color-mix(in oklab, ${c} 70%, #fff)` }} />{r.name}</td>
-              <td className="text-right num"><span className="inline-block min-w-[30px] text-center rounded-full px-2 py-0.5 font-bold" style={{ background: `color-mix(in oklab, ${c} ${Math.round(10 + (r.orders / maxO) * 40)}%, transparent)` }}>{r.orders}</span></td>
+              <td><div className="flex items-center gap-2"><span className="num font-bold w-7 text-right">{r.orders}</span><div className="flex-1 flex justify-center"><div className="h-2.5 rounded-full" style={{ width: `${Math.max(6, (r.orders / maxO) * 100)}%`, background: `color-mix(in oklab, ${c} 55%, #fff)` }} /></div></div></td>
               <td className="text-right num font-bold">{money(r.spent)}</td>
               <td><div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full overflow-hidden" style={{ background: "color-mix(in oklab, var(--ink) 7%, transparent)" }}><div className="h-full rounded-full" style={{ width: `${Math.max(2, share * 100)}%`, background: `linear-gradient(90deg, color-mix(in oklab, ${c} 38%, #fff), color-mix(in oklab, ${c} 82%, #fff))` }} /></div><span className="num text-[12.5px] w-10 text-right">{Math.round(share * 100)}%</span></div></td>
               <td className="text-right num">{money(r.spent / r.orders)}</td>
@@ -566,28 +574,22 @@ function PlatTable({ rows, total, money }: { rows: PlatRow[]; total: number; mon
   );
 }
 
-/* "What you buy online, by type": compact vertical bars, height by amount, tap one to filter the page */
-function TypeColumns({ rows, total, money, short, picked, onPick }: { rows: { label: string; value: number }[]; total: number; money: (n: number) => string; short: (n: number) => string; picked: string | null; onPick: (l: string) => void }) {
-  const [hv, setHv] = useState<number | null>(null);
+/* "What you buy online, by type": one long horizontal bar per type, biggest first; tap one to filter the page */
+function TypeBars({ rows, total, money, picked, onPick }: { rows: { label: string; value: number }[]; total: number; money: (n: number) => string; picked: string | null; onPick: (l: string) => void }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   const COL = ["#C24F8B", "#6E5BC7", "#C9861A", "#2E9A68", "#3E86B5", "#D0543F", "#BDB3BC", "#B8649E"];
   if (!rows.length) return <p className="text-[13px] text-muted">No online orders in this period.</p>;
-  // phones: each bar keeps a readable width and the row scrolls sideways instead of squeezing the labels
   return (
-    <div className="overflow-x-auto no-scrollbar -mx-1 px-1"><div className="relative" style={{ minWidth: rows.length * 58 }}>
-      <div className="flex items-end gap-2 h-[190px] pt-6" onMouseLeave={() => setHv(null)}>
-        {rows.map((r, i) => { const c = COL[i % COL.length]; const on = picked === r.label; const dim = picked && !on; return (
-          <button key={r.label} type="button" onClick={() => onPick(r.label)} onMouseEnter={() => setHv(i)} aria-label={`${r.label}: ${money(r.value)}`}
-            className="type-col relative flex-1 min-w-0 h-full flex flex-col justify-end items-center" style={{ opacity: dim ? 0.4 : 1 }}>
-            <span className="num text-[11px] font-bold text-ink2 mb-1">{total ? Math.round((r.value / total) * 100) : 0}%</span>
-            <span className="w-full max-w-[46px] rounded-t-[10px] bar-grow" style={{ height: `${Math.max(3, (r.value / max) * 100 - 14)}%`, background: `linear-gradient(180deg, color-mix(in oklab, ${c} 82%, #fff), color-mix(in oklab, ${c} 40%, #fff))`, boxShadow: on ? `0 0 0 2px ${c}` : undefined }} />
-            {hv === i && <span className="tip absolute bottom-full mb-1 left-1/2 -translate-x-1/2 px-2.5 py-1.5 text-[11.5px] whitespace-nowrap z-30 pointer-events-none"><b>{r.label}</b> · {money(r.value)}</span>}
-          </button>
-        ); })}
-      </div>
-      <div className="flex gap-2 mt-2">
-        {rows.map((r) => <div key={r.label} className="flex-1 min-w-0 text-center"><div className="text-[11px] font-semibold leading-tight line-clamp-2 break-words" title={r.label}>{r.label}</div><div className="text-[11px] text-muted num">{short(r.value)}</div></div>)}
-      </div>
-    </div></div>
+    <div className="space-y-0.5">
+      {rows.map((r, i) => { const c = COL[i % COL.length]; const on = picked === r.label; const share = total ? r.value / total : 0; return (
+        <button key={r.label} type="button" onClick={() => onPick(r.label)} title={`${r.label}: ${money(r.value)} · ${(share * 100).toFixed(1)}%`}
+          className={`row-hl w-full grid grid-cols-[minmax(84px,110px)_1fr_auto_40px] items-center gap-3 px-2 py-1.5 rounded-xl text-left text-[13.5px] ${on ? "bg-[color:var(--accent-soft)]" : ""}`} style={{ opacity: picked && !on ? 0.45 : 1 }}>
+          <span className="truncate font-semibold">{r.label}</span>
+          <span className="h-2.5 rounded-full overflow-hidden" style={{ background: "color-mix(in oklab, var(--ink) 6%, transparent)" }}><span className="block h-full rounded-full bar-grow" style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, background: `linear-gradient(90deg, color-mix(in oklab, ${c} 40%, #fff), color-mix(in oklab, ${c} 82%, #fff))` }} /></span>
+          <b className="num text-[13px]">{money(r.value)}</b>
+          <span className="num text-right text-muted text-[12.5px]">{Math.round(share * 100)}%</span>
+        </button>
+      ); })}
+    </div>
   );
 }

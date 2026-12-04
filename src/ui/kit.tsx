@@ -53,8 +53,10 @@ export function Money({ v, short = false, roll = false, sign = false, className 
 }
 
 /* ---------- sliding pill selector (Nidhi: gradient glass indicator glides under the choice) ---------- */
-export function Pills<T extends string>({ options, value, onChange, size = "md", className = "", stretch = false }: {
+export function Pills<T extends string>({ options, value, onChange, size = "md", className = "", stretch = false, pinFirst = false }: {
   options: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; size?: "sm" | "md"; className?: string; stretch?: boolean;
+  /** keep the first option (e.g. "All") frozen at the left while the rest scroll under it */
+  pinFirst?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ x: number; w: number } | null>(null);
@@ -77,16 +79,17 @@ export function Pills<T extends string>({ options, value, onChange, size = "md",
     <div ref={ref} onPointerLeave={() => setHov(null)} className={`relative inline-flex max-w-full rounded-full p-[3px] border overflow-x-auto no-scrollbar ${className}`}
       style={{ background: "color-mix(in oklab, var(--ink) 6%, var(--glass))", borderColor: "color-mix(in oklab, var(--ink) 12%, transparent)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.06)" }}>
       {hov && <span className="ind-hover" style={{ top: 3, bottom: 3, left: 0, width: hov.w, transform: `translateX(${hov.x}px)` }} />}
-      {box && <span className="ind" style={{ top: 3, bottom: 3, left: 0, width: box.w, transform: `translateX(${box.x}px)` }} />}
-      {options.map((o) => (
+      {box && !(pinFirst && value === options[0]?.value) && <span className="ind" style={{ top: 3, bottom: 3, left: 0, width: box.w, transform: `translateX(${box.x}px)` }} />}
+      {options.map((o, i) => (
         <button
           key={o.value}
           data-v={o.value}
           onPointerEnter={(e) => { if (e.pointerType !== "touch") setHov({ x: e.currentTarget.offsetLeft, w: e.currentTarget.offsetWidth }); }}
           onClick={() => onChange(o.value)}
-          className={`relative z-10 ${h} ${stretch ? "flex-1" : ""} px-3.5 rounded-full font-bold whitespace-nowrap transition-colors duration-200 ${o.value === value ? "text-white" : "text-ink2 hover:text-ink"}`}
+          className={`${pinFirst && i === 0 ? "sticky left-0 z-20 pin-pill" : "relative z-10"} ${h} ${stretch ? "flex-1" : ""} px-3.5 rounded-full font-bold whitespace-nowrap transition-colors duration-200 ${o.value === value ? "text-white" : "text-ink2 hover:text-ink"}`}
         >
-          {o.label}
+          {pinFirst && i === 0 && o.value === value && <span className="ind" style={{ inset: 0 }} />}
+          <span className="relative">{o.label}</span>
         </button>
       ))}
     </div>

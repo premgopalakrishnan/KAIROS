@@ -55,7 +55,7 @@ export default function Ledger({ toast }: { toast: (m: string) => void }) {
     return out.sort((a, b) => dir * (key === "date" ? a.txn_date.localeCompare(b.txn_date) : key === "amount" ? a.amount - b.amount : k.merchantName(a).localeCompare(k.merchantName(b))) || b.txn_date.localeCompare(a.txn_date));
   }, [all, flow, bucket, cat, chan, src, q, sort, k]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const filtersOn = [flow !== "all", bucket !== "all", cat, chan, src, q.trim()].filter(Boolean).length;
+  const filtersOn = [flow !== "all", bucket !== "all", cat, chan, src].filter(Boolean).length;
   const isSpend = (t: Transaction) => t.direction === "debit" && !["transfer", "savings"].includes(k.bucketOf(t));
   const spent = rows.filter(isSpend).reduce((s, t) => s + t.amount, 0);
   const saved = rows.filter((t) => t.direction === "debit" && k.bucketOf(t) === "savings").reduce((s, t) => s + t.amount, 0);
@@ -105,6 +105,11 @@ export default function Ledger({ toast }: { toast: (m: string) => void }) {
       <section className="card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="label">Months · tap to add or remove</div>
+          {/* search lives up here, beside the months, so the filter bar stays one row */}
+          <label className="relative block w-full sm:w-[260px] order-last sm:order-none sm:ml-auto">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input className="input input-sm pl-9" placeholder="Search payee, note, amount" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
+          </label>
           <div className="flex gap-1.5">{([[1, "This month"], [3, "Last 3"], [6, "Last 6"], ["all", "All"]] as [number | "all", string][]).filter(([n]) => n === "all" || n <= months.length).map(([n, l]) => <button key={l} className="chip h-7" data-on={n === "all" ? picked.length === months.length && months.length > 1 : picked.length === n && months.slice(0, n as number).every((m) => picked.includes(m))} onClick={() => quick(n)}>{l}</button>)}</div>
         </div>
         <div className="flex flex-wrap gap-1.5 mt-2.5">
@@ -113,7 +118,7 @@ export default function Ledger({ toast }: { toast: (m: string) => void }) {
       </section>
 
       <button className="md:hidden btn btn-ghost h-10 w-full justify-between" aria-expanded={showF} onClick={() => setShowF((v) => !v)}>
-        <span className="flex items-center gap-2"><SlidersHorizontal size={15} /> Filters and search{filtersOn ? <span className="pill p-warn">{filtersOn} on</span> : null}</span>
+        <span className="flex items-center gap-2"><SlidersHorizontal size={15} /> Filters{filtersOn ? <span className="pill p-warn">{filtersOn} on</span> : null}</span>
         <ChevronDown size={16} className={`transition-transform ${showF ? "rotate-180" : ""}`} />
       </button>
       <FilterBar className={showF ? "" : "fold-m"}>
@@ -122,12 +127,6 @@ export default function Ledger({ toast }: { toast: (m: string) => void }) {
         <Field label="Category"><select className="input input-sm min-w-[150px]" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category"><option value="">Every category</option>{cats.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></Field>
         <Field label="Paid by"><select className="input input-sm min-w-[120px]" value={chan} onChange={(e) => setChan(e.target.value)} aria-label="Paid by"><option value="">Any way</option>{channels.map((c) => <option key={c} value={c}>{CH[c] ?? c}</option>)}</select></Field>
         <Field label="Record from"><select className="input input-sm min-w-[120px]" value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Record from"><option value="">Anywhere</option>{sources.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
-        <Field label="Find">
-          <label className="relative block w-[280px] max-w-full">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input className="input input-sm pl-9" placeholder="Payee, note or amount" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
-          </label>
-        </Field>
       </FilterBar>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
