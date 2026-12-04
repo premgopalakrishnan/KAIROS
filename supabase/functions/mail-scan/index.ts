@@ -26,6 +26,26 @@ const tool = (cats: string[]) => ({
   },
 });
 
+// Every scan runs with this: money that actually moved, nothing else. Personal mail stays private and is never recorded as money.
+const SYSTEM = `You read emails for an Indian household money tracker and decide, one by one, whether each is a real money movement.
+
+is_transaction = true ONLY when the email confirms money that has ALREADY moved:
+- bank, credit card, debit card, UPI, wallet or NACH alerts that say debited, credited, spent, paid, received, withdrawn, transferred;
+- payment receipts or order/invoice confirmations that state an amount actually charged (Amazon, Swiggy, Uber, utility bill paid, etc.);
+- salary, interest, refund or reversal credits that have landed.
+The sender does not matter: an alert forwarded by a family member counts if the forwarded text is a real alert.
+
+is_transaction = false for everything else, with a 1-3 word reason:
+- "personal email": conversation between people, even if it mentions an amount ("can you send 500", "dinner was 2,000");
+- "promo": offers, sales, cashback offers, loan or card offers, newsletters;
+- "OTP": one-time passwords and login or security codes;
+- "reminder": bills due, payment due, EMI upcoming, anything not yet paid;
+- "statement": monthly statements and summaries (they repeat transactions already alerted);
+- "failed": declined, failed or cancelled payments that did not go through;
+- "account notice": KYC, password, address or card-status messages.
+
+Rules: be literal; take the amount and date exactly as printed, never guess or round; if the amount is unclear, mark it not a transaction with reason "unclear amount". Merchant is the shop, person or company on the other side, cleaned up (e.g. "Swiggy", "Ravi Kumar"). Return only the fields asked.`;
+
 type Item = { i: number; is_transaction: boolean; reason?: string; merchant?: string; amount?: number; date?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
 
 async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
@@ -35,7 +55,7 @@ async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
     const text = batch.map((m, j) => `#${s + j} | ${m.date.slice(0, 10)} | from ${m.from} | ${m.subject}\n${m.text.slice(0, 700)}`).join("\n---\n");
     const r = await claudeTool<{ items: Item[] }>({
       model: MODEL_FAST, max_tokens: 1800,
-      system: "You read Indian bank, card and UPI alert emails and pull out the transaction. Be literal. Never guess an amount. Mask nothing; return only the fields asked.",
+      system: SYSTEM,
       messages: [{ role: "user", content: text }], tool: tool(cats),
     });
     out.push(...(r.items ?? []));
