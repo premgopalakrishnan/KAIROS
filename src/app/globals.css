@@ -276,3 +276,13 @@ table.ledger tr:hover td { background: color-mix(in oklab, var(--accent) 5%, tra
   .meter-arc { animation: none; stroke-dashoffset: 0; }
   .meter-breathe, .meter-hub, .meter-glow, .bar-grow, .bar-grow-x { animation: none !important; }
 }
+
+/* notifications drop from the bell */
+.notif { top: 68px; right: 12px; left: 12px; max-height: min(72vh, 620px); border-radius: 20px;
+  background: color-mix(in oklab, #fff 94%, transparent); border: 1px solid var(--glass-brd);
+  -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+  box-shadow: 0 24px 60px -24px rgba(50,20,50,.45), 0 2px 8px -4px rgba(50,20,50,.2); }
+@media (min-width: 768px) { .notif { top: 72px; left: auto; width: 400px; right: max(20px, calc((100vw - 1360px) / 2 + 28px)); } }
+.notif-row { transition: background-color 160ms ease, transform 160ms var(--ease-out); }
+.notif-row:active { transform: scale(0.985); }
+@media (hover: hover) and (pointer: fine) { .notif-row:hover { background: color-mix(in oklab, var(--accent) 7%, transparent); } }

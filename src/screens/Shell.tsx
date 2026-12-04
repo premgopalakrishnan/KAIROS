@@ -103,7 +103,7 @@ export default function Shell() {
             </div>
             <div className="ml-auto flex items-center gap-2">
               {addOn && <button className="btn btn-primary h-10" onClick={() => setAdd(true)}><Plus size={17} /> Quick add</button>}
-              {bellOn && <button className="btn btn-ghost h-10" onClick={() => setBell(true)}><Bell size={16} /> {alertsN > 0 ? <span className="pill" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }}>{alertsN}</span> : "Alerts"}</button>}
+              {bellOn && <button aria-label="Notifications" className="btn btn-ghost h-10" onClick={() => setBell(true)}><Bell size={16} /> {alertsN > 0 ? <span className="pill" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }}>{alertsN}</span> : "Alerts"}</button>}
               <IconBtn label={eye ? "Show amounts" : "Hide amounts"} onClick={() => setEye(!eye)}>{eye ? <EyeOff size={17} /> : <Eye size={17} />}</IconBtn>
             </div>
           </div>

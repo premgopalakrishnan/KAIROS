@@ -63,7 +63,7 @@ export async function fillSampleHistory(sb: SupabaseClient, today: string, onSte
     for (const s of streams ?? []) {
       const pay = s.payday ?? 1;
       if (pay > upto || !s.amount_monthly) continue;
-      add({ txn_date: dayIn(m, pay), amount: Number(s.amount_monthly), direction: "credit", merchant_raw: s.kind === "salary" ? `NEFT CR SALARY ${(s.label ?? "").toUpperCase()}` : `UPI CR ${s.label}`, category_id: sys(s.kind === "salary" ? "Salary" : "Other income"), income_source_id: s.id, channel: "netbanking", online: false, confidence: 0.99 });
+      add({ txn_date: dayIn(m, pay), amount: Number(s.amount_monthly), direction: "credit", merchant_raw: s.kind === "salary" ? `NEFT CR SALARY ${/^salary$/i.test(s.label ?? "") ? "" : (s.label ?? "").toUpperCase()}`.trim() : `UPI CR ${s.label}`, category_id: sys(s.kind === "salary" ? "Salary" : "Other income"), income_source_id: s.id, channel: "netbanking", online: false, confidence: 0.99 });
     }
     for (const c of lines) {
       const target = Number(c.monthly_target) || 0;
