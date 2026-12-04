@@ -16,7 +16,7 @@ const isPreview = () => typeof window !== "undefined" && (window as unknown as {
 
 export function useLockGate(minutes: number, uid?: string) {
   const [mode, setMode] = useState<Mode>("checking");
-  const last = useRef(Date.now());
+  const last = useRef(0);
   const mins = Math.max(1, minutes || 2);
 
   // first look: no passkey yet → set one; a fresh tab or a long gap → locked
@@ -38,6 +38,7 @@ export function useLockGate(minutes: number, uid?: string) {
   // idle: lock after the chosen minutes without a touch, or on coming back to a stale tab
   useEffect(() => {
     if (!uid || isPreview()) return;
+    last.current = Date.now();
     const bump = () => { last.current = Date.now(); try { sessionStorage.setItem(SEEN, String(last.current)); } catch {} };
     const evs = ["pointerdown", "keydown", "wheel", "touchstart"];
     evs.forEach((e) => addEventListener(e, bump, { passive: true }));

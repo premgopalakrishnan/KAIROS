@@ -445,3 +445,17 @@ button:active > .nav-plus { transform: scale(0.94); }
 .fd-mark.fd-plan{width:3px;height:22px;margin:-7px 0 0 -1.5px;border-radius:2px;border:0;box-shadow:none}
 .fd-mark.fd-new{width:18px;height:18px;margin:-5px 0 0 -9px;z-index:1}
 @media (max-width:639px){.fd-card{display:grid;grid-template-columns:1fr auto;column-gap:10px;align-items:center}.fd-card>div:first-child{grid-column:1/-1}.fd-card .fd-date{margin-top:2px}.fd-card>div:last-child{text-align:right}}
+
+/* ---------- Kairos panel: the uncle ---------- */
+.kairos-head{display:flex;align-items:stretch;gap:14px;min-height:118px;background:linear-gradient(120deg,color-mix(in oklab,#BC96B7 30%,var(--card)) 0%,color-mix(in oklab,#F4EAF2 70%,var(--card)) 60%,var(--card) 100%);border-bottom:1px solid var(--glass-edge)}
+.uncle-art{position:relative;width:150px;flex:none;align-self:flex-end;height:118px;overflow:hidden}
+.uncle-art img{position:absolute;left:0;bottom:0;width:150px;height:auto;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent),linear-gradient(0deg,#000 85%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,#000 82%,transparent),linear-gradient(0deg,#000 85%,transparent);mask-composite:intersect}
+@media (max-width:639px){.kairos-head{min-height:96px;gap:8px}.uncle-art{width:110px;height:96px}.uncle-art img{width:116px}}
+.wish-empty{display:flex;flex-direction:column;gap:8px;padding:4px 0}
+.wish-ghost{display:flex;align-items:center;gap:10px;padding:12px;border:1px dashed var(--line);border-radius:14px}
+.ghost-bar{height:10px;border-radius:6px;background:color-mix(in oklab,var(--ink) 7%,transparent)}
+.fd-run{height:100%;border-radius:8px;transition:width .6s cubic-bezier(.23,1,.32,1),background .4s ease}
+.fd-flag{position:absolute;top:-6px;width:2px;height:24px;margin-left:-1px;background:var(--ink);border-radius:2px;opacity:.7;transition:left .6s cubic-bezier(.23,1,.32,1)}
+.fd-flag i{position:absolute;bottom:100%;left:50%;transform:translate(-50%,-2px);font-style:normal;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);white-space:nowrap}
+.fd-mark.fd-now{width:10px;height:10px;margin:-1px 0 0 -5px;z-index:1}
+.fd-card{transition:border-color .35s ease,background .35s ease,box-shadow .35s ease}

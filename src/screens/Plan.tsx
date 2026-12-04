@@ -116,21 +116,24 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
   const extra = save + income + Math.round((trim / 100) * k.totals.living);
   const changed = g ? timeToReach(g.amount, Math.max(0, g.saved - buy), Math.max(0, k.pace) + extra, k.growth, today) : null;
   const revised = fc?.now && base && changed ? new Date(fc.now.getTime() + (changed.date.getTime() - base.date.getTime())) : changed?.date ?? null;
+  const refD = fc?.planned ?? fc?.now ?? null;
+  const late = revised && refD ? (revised.getTime() - refD.getTime()) / 864e5 : 0;
+  const tone = late <= 0 ? "#2E9A68" : late <= 180 ? "#D9A23A" : "#D0543F";
   const dates = [
     { key: "plan", label: "Agreed at setup", d: fc?.planned ?? null, tone: "var(--muted)" },
     { key: "now", label: "At today's pace", d: fc?.now ?? null, tone: "#BA7517" },
-    { key: "new", label: "With your changes", d: revised, tone: "#2E9A68" },
+    { key: "new", label: "With your changes", d: revised, tone },
   ];
   const valid = dates.filter((x) => x.d) as { key: string; label: string; d: Date; tone: string }[];
   const t0 = today.getTime(), end = Math.max(...valid.map((x) => x.d.getTime()), t0 + 864e5);
-  const pos = (d: Date) => 4 + ((d.getTime() - t0) / (end - t0)) * 92;
+  const pos = (d: Date) => Math.max(1, Math.min(99, ((d.getTime() - t0) / (end - t0)) * 86));
   const diff = (a: Date | null, b: Date | null) => (a && b ? Math.round((a.getTime() - b.getTime()) / 864e5) : 0);
   const vsNow = diff(revised, fc?.now ?? null), vsPlan = diff(revised, fc?.planned ?? null);
   const touched = save || income || trim || buy;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] items-start">
-      <div className="space-y-4 min-w-0">
+    <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] items-stretch">
+      <div className="flex flex-col gap-4 min-w-0">
         <section className="card p-4 md:p-5">
           <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">Your freedom day</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
           {!g ? <p className="text-[13px] text-muted mt-2">Set your freedom number in Configure and the three dates appear here.</p> : (
@@ -144,18 +147,22 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
                   </div>
                 ))}
               </div>
-              <div className="fd-track mt-4" aria-hidden>
-                <div className="fd-rail"><div className="fd-fill" style={{ width: `${Math.max(2, Math.min(100, (g.saved / g.amount) * 100))}%` }} /></div>
-                {valid.map((x) => (
-                  <span key={x.key} className={`fd-mark fd-${x.key}`} style={{ left: `${pos(x.d)}%`, ["--c" as string]: x.tone }} title={`${x.label}: ${fmtDate(x.d)}`} />
-                ))}
-                <div className="flex justify-between text-[11px] font-bold text-muted mt-3"><span>today · {Math.round((g.saved / g.amount) * 100)}% there</span><span>freedom</span></div>
-              </div>
+              {(() => {
+                return (
+                  <div className="fd-track mt-8" aria-hidden>
+                    <div className="fd-rail"><div className="fd-run" style={{ width: revised ? `${pos(revised)}%` : "0%", background: `linear-gradient(90deg, color-mix(in oklab, ${tone} 55%, transparent), ${tone})` }} /></div>
+                    {fc?.planned && <span className="fd-flag" style={{ left: `${pos(fc.planned)}%` }}><i>agreed</i></span>}
+                    {fc?.now && <span className="fd-mark fd-now" style={{ left: `${pos(fc.now)}%`, ["--c" as string]: "#BA7517" }} />}
+                    {revised && <span className="fd-mark fd-new" style={{ left: `${pos(revised)}%`, ["--c" as string]: tone }} />}
+                    <div className="flex justify-between text-[11px] font-bold text-muted mt-3"><span>today · {Math.round((g.saved / g.amount) * 100)}% there</span><span style={{ color: tone }}>{late <= 0 ? "on or ahead of plan" : late <= 180 ? "slipping" : "well past the plan"}</span></div>
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap gap-2 mt-1">
                 {touched ? <>
                   <span className="pill" style={{ background: `color-mix(in oklab, ${vsNow <= 0 ? "#2E9A68" : "#D0543F"} 14%, transparent)`, color: vsNow <= 0 ? "#2E9A68" : "#D0543F" }}>{vsNow <= 0 ? "▼" : "▲"} {span(vsNow)} {vsNow <= 0 ? "sooner" : "later"} than today&apos;s pace</span>
                   {fc?.planned && <span className="pill p-mute">{span(vsPlan)} {vsPlan <= 0 ? "ahead of" : "behind"} the agreed date</span>}
-                </> : <span className="text-[12.5px] text-muted">Move a lever below and watch the green date.</span>}
+                </> : <span className="text-[12.5px] text-muted">Move a lever and watch the last date: green when you beat the agreed date, amber when it slips, red when it runs well past.</span>}
               </div>
             </>
           )}
@@ -169,7 +176,7 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
         </section>
         {k.on("wishlist") && <WishList toast={toast} />}
       </div>
-      <div className="lg:sticky lg:top-[76px] lg:h-[calc(100dvh-100px)] h-[560px]"><KairosPanel /></div>
+      <div className="relative h-[620px] lg:h-auto min-h-0"><div className="lg:absolute lg:inset-0 h-full"><KairosPanel /></div></div>
     </div>
   );
 }
@@ -223,14 +230,14 @@ function WishList({ toast }: { toast: (m: string) => void }) {
   const remove = async (id: string) => { await sb().from("wishes").delete().eq("id", id); refresh(["wishes"]); };
 
   return (
-    <section className="card p-4 md:p-5">
+    <section className="card p-4 md:p-5 flex-1 flex flex-col">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[16px] font-extrabold flex items-center gap-2"><Gift size={16} /> Wish list</h2>
         {open.length > 1 && <button className="chip h-8" disabled={ranking} onClick={rank}><Sparkles size={13} /> {ranking ? "Kairos is judging…" : "Re-rank"}</button>}
       </div>
-      {open.length > 0 && (
+      {(
         <div className="wish-ribbon mt-3">
-          <span><b>{open.length}</b> wishes</span><span><b><Money v={total} short /></b> in all</span><span><b>{timeLabel(k.days(total), { short: true })}</b> of work</span>{g && <span>freedom <b className="t-bad">+{span(delay(total))}</b></span>}
+          <span><b>{open.length}</b> wishes</span><span><b><Money v={total} short /></b> in all</span><span><b>{timeLabel(k.days(total), { short: true })}</b> of work</span>{g && <span>freedom <b className={total ? "t-bad" : ""}>{total ? `+${span(delay(total))}` : "unchanged"}</b></span>}
         </div>
       )}
       <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); add(); }}>
@@ -238,7 +245,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
         <input className="input input-sm w-[120px] text-right" inputMode="numeric" placeholder="₹ about" value={amt ? "₹" + num(amt).toLocaleString("en-IN") : ""} onChange={(e) => setAmt(e.target.value.replace(/[^\d]/g, ""))} />
         <button className="btn btn-primary h-[38px] w-[38px] p-0 shrink-0" aria-label="Add wish"><Plus size={16} /></button>
       </form>
-      <div className="mt-3 space-y-2 max-h-[380px] overflow-y-auto pr-1 wish-scroll">
+      <div className="mt-3 space-y-2 h-[300px] lg:h-auto lg:flex-1 lg:min-h-[300px] lg:max-h-[420px] overflow-y-auto pr-1 wish-scroll">
         {open.map((w, i) => {
           const d = delay(w.amount);
           return (
@@ -259,7 +266,12 @@ function WishList({ toast }: { toast: (m: string) => void }) {
             </div>
           );
         })}
-        {!open.length && <p className="text-[13px] text-muted py-2">Nothing on the list yet. Add the thing you keep thinking about; Kairos will tell you what it really costs.</p>}
+        {!open.length && (
+          <div className="wish-empty">
+            {[0, 1, 2].map((i) => <div key={i} className="wish-ghost" style={{ opacity: 1 - i * 0.28 }}><span className="wish-rank" style={{ background: "var(--line)" }}>{i + 1}</span><span className="ghost-bar" style={{ width: `${62 - i * 14}%` }} /><span className="ghost-bar ml-auto" style={{ width: "14%" }} /></div>)}
+            <p className="text-[13px] text-muted text-center pt-2">Your wishes line up here, ranked by Kairos.<br />Add the thing you keep thinking about and see what it really costs.</p>
+          </div>
+        )}
       </div>
       {bought.length > 0 && <p className="text-[12px] text-muted mt-3">Bought: {bought.map((b) => b.name).join(", ")}</p>}
     </section>

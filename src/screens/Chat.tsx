@@ -61,6 +61,7 @@ export function KairosPanel() {
   const { data, eye } = useStore();
   const persona = (data?.profile as { kairos_persona?: { name?: string } } | undefined)?.kairos_persona;
   const name = persona?.name?.trim() || "Kairos";
+  const me = (firstName(data?.hh.name) || data?.profile.name || "?").slice(0, 1).toUpperCase();
   const [past, setPast] = useState<Msg[]>([]);
   const [showPast, setShowPast] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -85,7 +86,7 @@ export function KairosPanel() {
   const opening = useMemo(() => {
     if (!k) return "";
     const nm = firstName(data?.hh.name) || data?.profile.name || "";
-    return `Welcome back${nm ? ", " + nm : ""}. ${timeLabel(k.banked.days.value)} banked so far. Go on, ask. I have chai and opinions.`;
+    return `Welcome back${nm ? ", " + nm : ""}. I've got chai. You've got a money question. Go on.`;
   }, [k, data?.hh.name, data?.profile.name]);
   if (!k || !data) return null;
 
@@ -107,18 +108,24 @@ export function KairosPanel() {
 
 
   return (
-    <section className="card kairos-panel flex flex-col overflow-hidden">
-      <div className="kairos-head flex items-center gap-3 px-4 py-3 shrink-0">
-        <span className="uncle"><Mark size={34} /></span>
-        <div className="min-w-0 flex-1"><div className="font-extrabold text-[15px] leading-tight">Talk to {name}</div><div className="text-[11.5px] opacity-75">Blunt. Sarcastic. Usually right.</div></div>
-        {past.length > 0 && <button className="chip h-8 shrink-0" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button>}
+    <section className="card kairos-panel flex flex-col overflow-hidden h-full">
+      <div className="kairos-head shrink-0">
+        <div className="uncle-art" aria-hidden><img src="/brand/kairos-uncle.webp" alt="" width={236} height={190} /></div>
+        <div className="min-w-0 flex-1 self-center py-4">
+          <div className="serif text-[26px] md:text-[30px] leading-none">Talk to {name}</div>
+          <div className="text-[13px] text-muted mt-1.5">Your money uncle · blunt, sarcastic, usually right</div>
+        </div>
+        <div className="flex flex-col items-end justify-between gap-2 py-3 pr-3 shrink-0">
+          <Mark size={36} />
+          {past.length > 0 && <button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button>}
+        </div>
       </div>
       <div ref={scroller} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[260px]">
         <AnimatePresence initial={false}>
           {showPast && (
             <motion.div key="past" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden space-y-3">
               {past.map((mm, i) => (
-                <Bubble key={"p" + i} role={mm.role}><div className="whitespace-pre-wrap">{mm.content}</div></Bubble>
+                <Bubble key={"p" + i} role={mm.role} initial={me}><div className="whitespace-pre-wrap">{mm.content}</div></Bubble>
               ))}
               <div className="flex items-center gap-2 text-[11px] text-muted font-bold uppercase tracking-wide"><span className="h-px flex-1 bg-[color:var(--glass-edge)]" />today<span className="h-px flex-1 bg-[color:var(--glass-edge)]" /></div>
             </motion.div>
@@ -126,13 +133,13 @@ export function KairosPanel() {
         </AnimatePresence>
         <Bubble role="assistant"><span>{opening}</span></Bubble>
         {msgs.map((mm, i) => (
-          <Bubble key={i} role={mm.role}>
+          <Bubble key={i} role={mm.role} initial={me}>
             <div className="whitespace-pre-wrap">{mm.content}</div>
             {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
             {mm.proposal && <ProposalCard p={mm.proposal} />}
           </Bubble>
         ))}
-        {busy && <Bubble role="assistant"><span className="inline-flex gap-1">{[0, 1, 2].map((i) => <motion.span key={i} className="w-1.5 h-1.5 rounded-full bg-ink2" animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: i * 0.15 }} />)}</span></Bubble>}
+        {busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><motion.span className="w-2 h-2 rounded-full" style={{ background: "#A5729B" }} animate={{ opacity: [0.35, 1, 0.35], scale: [0.9, 1.1, 0.9] }} transition={{ repeat: Infinity, duration: 1.2 }} />{name} is thinking…</div>}
       </div>
       {msgs.length === 0 && (
         <div className="px-3 pb-1 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
@@ -140,14 +147,20 @@ export function KairosPanel() {
         </div>
       )}
       <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-        <input className="input" placeholder={`Ask ${name} about your money`} value={text} onChange={(e) => setText(e.target.value)} />
+        <input className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />
         <button aria-label="Send" className="btn btn-primary w-12 p-0 shrink-0" disabled={!text.trim() || busy}><ArrowUp size={18} /></button>
       </form>
     </section>
   );
 }
 
-function Bubble({ role, children }: { role: "user" | "assistant"; children: React.ReactNode }) {
+function Bubble({ role, children, initial }: { role: "user" | "assistant"; children: React.ReactNode; initial?: string }) {
+  if (role === "user" && initial) return (
+    <div className="flex items-end justify-end gap-2">
+      <Bubble role="user">{children}</Bubble>
+      <span className="w-8 h-8 shrink-0 rounded-full grid place-items-center text-white text-[13px] font-bold" style={{ background: "#8B456F" }}>{initial}</span>
+    </div>
+  );
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className={`max-w-[88%] text-[14px] leading-relaxed ${role === "user" ? "ml-auto btn-primary rounded-2xl rounded-br-md px-3.5 py-2.5" : "card-soft rounded-2xl rounded-bl-md px-3.5 py-2.5"}`}>
       {children}
