@@ -625,3 +625,9 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
 .phone-add { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff;
   background: linear-gradient(180deg, #8B456F, #6B2D5C); box-shadow: 0 6px 14px -6px rgba(107,45,92,.7), inset 0 1px 0 rgba(255,255,255,.25); transition: transform .16s cubic-bezier(.23,1,.32,1); }
 .phone-add:active { transform: scale(.94); }
+
+/* soft highlight for list rows and bars under the pointer */
+.row-hl { border-radius: 12px; transition: background-color .16s ease, transform .16s cubic-bezier(.23,1,.32,1); }
+.row-hl:hover { background: color-mix(in oklab, var(--accent) 7%, transparent); transform: translateX(2px); }
+.type-col > span:nth-child(2) { transition: filter .16s ease, transform .16s cubic-bezier(.23,1,.32,1); transform-origin: bottom; }
+.type-col:hover > span:nth-child(2) { filter: brightness(1.04) saturate(1.15); transform: scaleY(1.03); }

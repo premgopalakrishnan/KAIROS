@@ -14,7 +14,6 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "this", label: "This month" }, { value: "last", label: "Last month" }, { value: "3m", label: "3 months" }, { value: "6m", label: "6 months" },
 ];
 const mon = (m: string) => monthLabel(m + "-01").split(" ")[0].slice(0, 3);
-const PASTEL = ["#E8D9C4", "#C3D2D9", "#F1CBC0", "#C2BFDF", "#CFE6D6", "#EBCFE2", "#DCD6CF", "#F3E1B6", "#C9DCEB", "#E4C9C9"];
 
 export const ONLINE_STORES = /amazon|flipkart|myntra|ajio|meesho|nykaa|tata ?cliq|croma|decathlon|firstcry|lenskart|ikea|pepperfry|urban ladder|blinkit|zepto|instamart|bigbasket|swiggy|zomato|1mg|pharmeasy|netmeds|bookmyshow|netflix|spotify|hotstar|prime|apple|google play|jiomart|snapdeal|boat|uber|ola|rapido|makemytrip|irctc|cleartrip|udemy|coursera/i;
 const NOT_SHOP = /emi|loan|nach|insurance|postpaid|fibernet|broadband|electricity|rent|sip|mutual|^\d|x{3,}|traders/i;
@@ -147,21 +146,6 @@ function CatList({ rows, total, money, onPick, picked, max }: { rows: CatRow[]; 
   );
 }
 
-function Legend({ rows, total, money, onPick, picked }: { rows: { label: string; value: number }[]; total: number; money: (n: number) => string; onPick?: (l: string) => void; picked?: string | null }) {
-  return (
-    <div className="space-y-1">
-      {rows.map((r, i) => (
-        <button key={r.label} onClick={() => onPick?.(r.label)} className={`w-full grid grid-cols-[14px_1fr_auto_56px] items-center gap-3 px-2 py-2 rounded-xl text-left text-[14px] transition-colors ${picked === r.label ? "bg-[color:var(--accent-soft)]" : "hover:bg-[color:var(--glass-2)]"}`}>
-          <span className="w-3.5 h-3.5 rounded-[5px]" style={{ background: PASTEL[i % PASTEL.length], border: "1px solid rgba(0,0,0,.06)" }} />
-          <span className="truncate font-semibold">{r.label}</span>
-          <b className="num">{money(r.value)}</b>
-          <span className="text-right text-muted num text-[13px]">{total ? ((r.value / total) * 100).toFixed(1) : 0}%</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 const shortOf = (eye: boolean) => (n: number) => (eye ? "₹••" : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${Math.round(n)}`);
 
 /* ================= Expenses ================= */
@@ -270,12 +254,17 @@ function MerchantBars({ rows, total, money, k }: { rows: { label: string; value:
 }
 
 /* ---------- heat table: rows by month, shaded; click a heading to sort, hover a cell for the detail ---------- */
-function HeatTable({ rows, months, money, full, unit = "spend" }: { rows: { label: string; values: number[] }[]; months: string[]; money: (n: number) => string; full: (n: number) => string; unit?: string }) {
+function HeatTable({ rows, months, money, full, unit = "spend", pinLast = false }: { rows: { label: string; values: number[] }[]; months: string[]; money: (n: number) => string; full: (n: number) => string; unit?: string; pinLast?: boolean }) {
   const [sort, setSort] = useState<number | "total" | "name">("total");
   const [tip, setTip] = useState<{ x: number; y: number; r: number; c: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const tot = (r: { values: number[] }) => r.values.reduce((a, b) => a + b, 0);
-  const sorted = useMemo(() => [...rows].sort((a, b) => (sort === "name" ? a.label.localeCompare(b.label) : sort === "total" ? tot(b) - tot(a) : b.values[sort] - a.values[sort] || tot(b) - tot(a))), [rows, sort]);
+  // pinLast keeps a catch-all row (e.g. "12 other stores") at the bottom whatever the sort
+  const sorted = useMemo(() => {
+    const body = pinLast ? rows.slice(0, -1) : rows;
+    const out = [...body].sort((a, b) => (sort === "name" ? a.label.localeCompare(b.label) : sort === "total" ? tot(b) - tot(a) : b.values[sort] - a.values[sort] || tot(b) - tot(a)));
+    return pinLast && rows.length ? [...out, rows[rows.length - 1]] : out;
+  }, [rows, sort, pinLast]);
   const max = Math.max(1, ...rows.flatMap((r) => r.values));
   const colTot = months.map((_, i) => rows.reduce((s, r) => s + r.values[i], 0));
   const grand = colTot.reduce((a, b) => a + b, 0);
@@ -450,17 +439,29 @@ export function OnlinePage() {
   const allTotal = all.reduce((s, t) => s + t.amount, 0);
   const six = lastMonths(k.today, 6);
   const sixOnline = spendTxns(k, six).filter(isOnline);
+  // the month-by-month views follow the period: 3 months or 6 months; a single month shows the six around it
+  const trendMonths = period === "3m" ? lastMonths(k.today, 3) : six;
+  const trendOnline = spendTxns(k, trendMonths).filter(isOnline);
   // the types on offer never reorder: the fixed list, kept to those with an order in the last six months
   const seen = new Set(sixOnline.map((t) => shopType(t.merchant_raw)));
   const typeOpts = [...TYPE_RULES.map(([n]) => n), "Other"].filter((n) => seen.has(n));
   const byMonth = six.map((m) => sixOnline.filter((t) => monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0));
   const avg = byMonth.slice(0, -1).reduce((a, b) => a + b, 0) / 5 || 0;
-  const storeRows = group(sixOnline, (t) => plat(k, t), (t) => t.amount).slice(0, 15)
-    .map((r) => ({ label: r.label, values: six.map((m) => sixOnline.filter((t) => plat(k, t) === r.label && monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0)) }));
+  const trendF = type ? trendOnline.filter((t) => shopType(t.merchant_raw) === type) : trendOnline;
+  const byMonthOf = (xs: Transaction[], key: (t: Transaction) => string) => {
+    const m = new Map<string, number[]>();
+    for (const t of xs) { const r = m.get(key(t)) ?? trendMonths.map(() => 0); r[trendMonths.indexOf(monthOf(t.txn_date))] += t.amount; m.set(key(t), r); }
+    const sum = (v: number[]) => v.reduce((x, y) => x + y, 0);
+    return [...m.entries()].map(([label, values]) => ({ label, values })).sort((a2, b2) => sum(b2.values) - sum(a2.values));
+  };
+  // the 14 biggest stores, the rest folded into one row, so the table adds up to the same total as the tiles and bars
+  const storeAll = byMonthOf(trendF, (t) => plat(k, t));
+  const storeRows = storeAll.length > 15 ? [...storeAll.slice(0, 14), { label: `${storeAll.length - 14} other stores`, values: trendMonths.map((_, j) => storeAll.slice(14).reduce((sum, r) => sum + r.values[j], 0)) }] : storeAll;
+  const typeRows = byMonthOf(trendOnline, (t) => shopType(t.merchant_raw));
   const orders = [...txns].sort((a, b) => (a.txn_date < b.txn_date ? 1 : -1)).slice(0, 8);
-  const sixF = type ? sixOnline.filter((t) => shopType(t.merchant_raw) === type) : sixOnline;
+  const sixF = trendF;
   const top5 = group(sixF, (t) => plat(k, t), (t) => t.amount).slice(0, 5).map((r) => r.label);
-  const platStacks = [...top5, "Other"].map((p) => ({ label: p, values: six.map((m) => sixF.filter((t) => monthOf(t.txn_date) === m && (p === "Other" ? !top5.includes(plat(k, t)) : plat(k, t) === p)).reduce((s, t) => s + t.amount, 0)) })).filter((r) => r.values.some((v) => v > 0));
+  const platStacks = [...top5, "Other"].map((p) => ({ label: p, values: trendMonths.map((m) => sixF.filter((t) => monthOf(t.txn_date) === m && (p === "Other" ? !top5.includes(plat(k, t)) : plat(k, t) === p)).reduce((s, t) => s + t.amount, 0)) })).filter((r) => r.values.some((v) => v > 0));
   const platRows = group(txns, (t) => plat(k, t), (t) => t.amount).map((r) => {
     const xs = txns.filter((t) => plat(k, t) === r.label).map((t) => t.txn_date).sort();
     const span = xs.length > 1 ? (new Date(xs[xs.length - 1]).getTime() - new Date(xs[0]).getTime()) / 864e5 : 0;
@@ -484,42 +485,27 @@ export function OnlinePage() {
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Month over month</h2>
         <p className="text-[12.5px] text-muted mb-4">Stacked by platform · the chip shows the change from the month before · this month is not complete.</p>
-        <MonthBars months={six.map(mon)} stacks={platStacks} colors={["#A9C4E8", "#9FD3B5", "#F2B8A8", "#F3D98B", "#C9B8E8", "#E3D8DE"]} fmt={short} />
+        <MonthBars months={trendMonths.map(mon)} stacks={platStacks} colors={["#A9C4E8", "#9FD3B5", "#F2B8A8", "#F3D98B", "#C9B8E8", "#E3D8DE"]} fmt={short} />
       </section>
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Where it goes</h2>
-        <p className="text-[12.5px] text-muted mb-2">How often, how much, how recently{type ? ` · ${type} only` : ""}.</p>
-        <div className="overflow-x-auto -mx-1">
-          <table className="ledger min-w-[640px]">
-            <thead><tr><th>Platform</th><th className="text-right">Orders</th><th className="text-right">Spent</th><th className="text-right">Share</th><th className="text-right">Per order</th><th className="text-right">Every</th><th className="text-right">Last</th></tr></thead>
-            <tbody>
-              {platRows.map((r, i) => (
-                <tr key={r.name}>
-                  <td className="font-semibold"><span className="inline-block w-2.5 h-2.5 rounded-[4px] mr-2 align-middle" style={{ background: ["#A9C4E8", "#9FD3B5", "#F2B8A8", "#F3D98B", "#C9B8E8"][i] ?? "#E3D8DE" }} />{r.name}</td>
-                  <td className="text-right num">{r.orders}</td><td className="text-right num font-bold">{money(r.spent)}</td>
-                  <td className="text-right num">{total ? Math.round((r.spent / total) * 100) : 0}%</td><td className="text-right num">{money(r.spent / r.orders)}</td>
-                  <td className="text-right num">{r.every ? `${r.every.toFixed(1)} d` : "—"}</td><td className="text-right">{new Date(r.last).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td>
-                </tr>
-              ))}
-              {!platRows.length && <tr><td colSpan={7} className="text-muted">No online orders in this period.</td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <p className="text-[12.5px] text-muted mb-2">How often, how much, how recently{type ? ` · ${type} only` : ""}. Click a heading to sort.</p>
+        <PlatTable rows={platRows} total={total} money={money} />
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2 items-stretch">
-        <section className="card p-4 md:p-5">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-2 items-stretch">
+        <section className="card p-4 md:p-5 min-w-0">
           <h2 className="text-[16px] font-extrabold">What you buy online, by type</h2>
           <p className="text-[12.5px] text-muted mb-2">Tap a type to filter everything on this page.</p>
-          <Legend rows={byType} total={allTotal} money={money} picked={type} onPick={(l) => soft(() => setType(type === l ? null : l))} />
+          <TypeColumns rows={byType} total={allTotal} money={money} short={short} picked={type} onPick={(l) => soft(() => setType(type === l ? null : l))} />
         </section>
-        <section className="card p-4 md:p-5">
+        <section className="card p-4 md:p-5 min-w-0">
           <h2 className="text-[16px] font-extrabold">Latest orders</h2>
           <p className="text-[12.5px] text-muted mb-1">What each one cost in time.</p>
           <div className="divide-y divide-[color:var(--glass-edge)]">
             {orders.map((t) => (
-              <div key={t.id} className="flex items-center justify-between py-2.5 gap-3">
+              <div key={t.id} className="row-hl flex items-center justify-between py-2.5 px-2 -mx-2 gap-3">
                 <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{plat(k, t)}</div><div className="text-[12px] text-muted">{new Date(t.txn_date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {shopType(t.merchant_raw)}</div></div>
                 <div className="text-right shrink-0"><b className="num">{money(t.amount)}</b><div className="text-[12px] text-muted">{timeLabel(k.days(t.amount))} of work</div></div>
               </div>
@@ -529,11 +515,79 @@ export function OnlinePage() {
         </section>
       </div>
 
-      <section className="card p-4 md:p-5">
-        <h2 className="text-[16px] font-extrabold">Store by month</h2>
-        <p className="text-[12.5px] text-muted mb-3">Six months, biggest stores first. Click a heading to sort, hover a cell for the detail. Darker means more.</p>
-        {storeRows.length ? <HeatTable rows={storeRows} months={six} money={short} full={money} unit="online spend" /> : <p className="text-muted text-[14px]">No online orders yet.</p>}
-      </section>
+      <div className="grid gap-4 grid-cols-1 items-start">
+        <section className="card p-4 md:p-5 min-w-0">
+          <h2 className="text-[16px] font-extrabold">Store by month</h2>
+          <p className="text-[12.5px] text-muted mb-3">{trendMonths.length} months{type ? ` · ${type} only` : ""}, biggest stores first. Click a heading to sort, hover a cell for the detail. Darker means more.</p>
+          {storeRows.length ? <HeatTable rows={storeRows} months={trendMonths} money={short} full={money} unit="online spend" pinLast={storeAll.length > 15} /> : <p className="text-muted text-[14px]">No online orders in these months.</p>}
+        </section>
+        <section className="card p-4 md:p-5 min-w-0">
+          <h2 className="text-[16px] font-extrabold">Type by month</h2>
+          <p className="text-[12.5px] text-muted mb-3">{trendMonths.length} months, every type of online shopping. The totals match the month bars above when no type is picked.</p>
+          {typeRows.length ? <HeatTable rows={typeRows} months={trendMonths} money={short} full={money} unit="online spend" /> : <p className="text-muted text-[14px]">No online orders in these months.</p>}
+        </section>
+      </div>
     </div>
+  );
+}
+
+/* "Where it goes": sortable, with a share bar and order counts shaded by how often you order */
+type PlatRow = { name: string; spent: number; orders: number; last: string; every: number };
+function PlatTable({ rows, total, money }: { rows: PlatRow[]; total: number; money: (n: number) => string }) {
+  type Key = "name" | "orders" | "spent" | "per" | "every" | "last";
+  const [sort, setSort] = useState<[Key, 1 | -1]>(["spent", -1]);
+  const val = (r: PlatRow, k: Key) => (k === "name" ? r.name : k === "orders" ? r.orders : k === "spent" ? r.spent : k === "per" ? r.spent / r.orders : k === "every" ? r.every || 1e9 : r.last);
+  const list = [...rows].sort((a, b) => { const x = val(a, sort[0]), y = val(b, sort[0]); return sort[1] * (typeof x === "string" ? String(x).localeCompare(String(y)) : (x as number) - (y as number)); });
+  const maxO = Math.max(1, ...rows.map((r) => r.orders));
+  const th = (k: Key, label: string, right = true) => (
+    <th className={right ? "text-right" : ""}><button type="button" className={`heat-th ${sort[0] === k ? "on" : ""}`} onClick={() => setSort(([k0, d]) => [k, k0 === k ? (d === 1 ? -1 : 1) : k === "name" ? 1 : -1])}>{label}{sort[0] === k ? (sort[1] === 1 ? " ▲" : " ▼") : ""}</button></th>
+  );
+  const COL = ["#C24F8B", "#6E5BC7", "#C9861A", "#2E9A68", "#3E86B5", "#D0543F", "#BDB3BC"];
+  return (
+    <div className="overflow-x-auto -mx-1">
+      <table className="ledger min-w-[680px]">
+        <thead><tr>{th("name", "Platform", false)}{th("orders", "Orders")}{th("spent", "Spent")}<th className="w-[22%]">Share</th>{th("per", "Per order")}{th("every", "Every")}{th("last", "Last")}</tr></thead>
+        <tbody>
+          {list.map((r) => { const i = rows.indexOf(r); const c = COL[i % COL.length]; const share = total ? r.spent / total : 0; return (
+            <tr key={r.name}>
+              <td className="font-semibold"><span className="inline-block w-2.5 h-2.5 rounded-[4px] mr-2 align-middle" style={{ background: `color-mix(in oklab, ${c} 70%, #fff)` }} />{r.name}</td>
+              <td className="text-right num"><span className="inline-block min-w-[30px] text-center rounded-full px-2 py-0.5 font-bold" style={{ background: `color-mix(in oklab, ${c} ${Math.round(10 + (r.orders / maxO) * 40)}%, transparent)` }}>{r.orders}</span></td>
+              <td className="text-right num font-bold">{money(r.spent)}</td>
+              <td><div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full overflow-hidden" style={{ background: "color-mix(in oklab, var(--ink) 7%, transparent)" }}><div className="h-full rounded-full" style={{ width: `${Math.max(2, share * 100)}%`, background: `linear-gradient(90deg, color-mix(in oklab, ${c} 38%, #fff), color-mix(in oklab, ${c} 82%, #fff))` }} /></div><span className="num text-[12.5px] w-10 text-right">{Math.round(share * 100)}%</span></div></td>
+              <td className="text-right num">{money(r.spent / r.orders)}</td>
+              <td className="text-right num">{r.every ? `${r.every.toFixed(1)} d` : "—"}</td>
+              <td className="text-right">{new Date(r.last).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td>
+            </tr>
+          ); })}
+          {!rows.length && <tr><td colSpan={7} className="text-muted">No online orders in this period.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* "What you buy online, by type": compact vertical bars, height by amount, tap one to filter the page */
+function TypeColumns({ rows, total, money, short, picked, onPick }: { rows: { label: string; value: number }[]; total: number; money: (n: number) => string; short: (n: number) => string; picked: string | null; onPick: (l: string) => void }) {
+  const [hv, setHv] = useState<number | null>(null);
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  const COL = ["#C24F8B", "#6E5BC7", "#C9861A", "#2E9A68", "#3E86B5", "#D0543F", "#BDB3BC", "#B8649E"];
+  if (!rows.length) return <p className="text-[13px] text-muted">No online orders in this period.</p>;
+  // phones: each bar keeps a readable width and the row scrolls sideways instead of squeezing the labels
+  return (
+    <div className="overflow-x-auto no-scrollbar -mx-1 px-1"><div className="relative" style={{ minWidth: rows.length * 58 }}>
+      <div className="flex items-end gap-2 h-[190px] pt-6" onMouseLeave={() => setHv(null)}>
+        {rows.map((r, i) => { const c = COL[i % COL.length]; const on = picked === r.label; const dim = picked && !on; return (
+          <button key={r.label} type="button" onClick={() => onPick(r.label)} onMouseEnter={() => setHv(i)} aria-label={`${r.label}: ${money(r.value)}`}
+            className="type-col relative flex-1 min-w-0 h-full flex flex-col justify-end items-center" style={{ opacity: dim ? 0.4 : 1 }}>
+            <span className="num text-[11px] font-bold text-ink2 mb-1">{total ? Math.round((r.value / total) * 100) : 0}%</span>
+            <span className="w-full max-w-[46px] rounded-t-[10px] bar-grow" style={{ height: `${Math.max(3, (r.value / max) * 100 - 14)}%`, background: `linear-gradient(180deg, color-mix(in oklab, ${c} 82%, #fff), color-mix(in oklab, ${c} 40%, #fff))`, boxShadow: on ? `0 0 0 2px ${c}` : undefined }} />
+            {hv === i && <span className="tip absolute bottom-full mb-1 left-1/2 -translate-x-1/2 px-2.5 py-1.5 text-[11.5px] whitespace-nowrap z-30 pointer-events-none"><b>{r.label}</b> · {money(r.value)}</span>}
+          </button>
+        ); })}
+      </div>
+      <div className="flex gap-2 mt-2">
+        {rows.map((r) => <div key={r.label} className="flex-1 min-w-0 text-center"><div className="text-[11px] font-semibold leading-tight line-clamp-2 break-words" title={r.label}>{r.label}</div><div className="text-[11px] text-muted num">{short(r.value)}</div></div>)}
+      </div>
+    </div></div>
   );
 }
