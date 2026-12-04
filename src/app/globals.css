@@ -323,3 +323,22 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 .notif { color: var(--ink); }
 .notif .text-muted { color: var(--muted); }
 @media (min-width: 768px) { .notif { top: 58px; } }
+
+/* sign in: dark plum story on the left, the app's light desk on the right */
+.auth-hero { background: var(--mast-bg); color: #F6EEF5; box-shadow: 0 30px 60px -30px rgba(50,15,50,.6); }
+.auth-card { border-radius: 24px; background: rgba(255,255,255,.86); border: 1px solid rgba(255,255,255,.9);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 30px 70px -36px rgba(60,20,60,.45), 0 2px 6px -2px rgba(60,20,60,.08); }
+.auth-label { display: block; font-size: 11.5px; font-weight: 700; color: var(--ink2); margin: 0 0 6px 2px; }
+.auth-input { width: 100%; height: 44px; padding: 0 14px; border-radius: 12px; font-size: 14px; color: var(--ink);
+  background: #fff; border: 1px solid color-mix(in oklab, var(--ink) 14%, transparent); box-shadow: 0 1px 2px rgba(40,10,40,.04);
+  transition: border-color 160ms ease, box-shadow 160ms ease; }
+.auth-input::placeholder { color: color-mix(in oklab, var(--muted) 75%, transparent); }
+.auth-input:focus { outline: none; border-color: #8E5A86; box-shadow: 0 0 0 4px rgba(142,90,134,.16); }
+.auth-btn { width: 100%; height: 46px; margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 12px; font-size: 14.5px; font-weight: 700; letter-spacing: .01em; color: #fff;
+  background: linear-gradient(180deg, #7B4672 0%, #5A2C55 100%); border: 1px solid rgba(255,255,255,.12);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 10px 24px -10px rgba(90,44,85,.7);
+  transition: transform 160ms var(--ease-out), filter 160ms ease, box-shadow 160ms ease; }
+.auth-btn:hover { filter: brightness(1.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 14px 28px -10px rgba(90,44,85,.75); }
+.auth-btn:active { transform: scale(0.985); }
+.auth-btn:disabled { opacity: .5; pointer-events: none; }

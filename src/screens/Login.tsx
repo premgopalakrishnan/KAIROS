@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Hourglass, Mail, Sparkles, Wallet } from "lucide-react";
+import { ArrowRight, Hourglass, Mail, Sparkles, Wallet } from "lucide-react";
 import { sb } from "@/lib/sb";
 import { Mark, Pills } from "@/ui/kit";
 
@@ -30,8 +30,8 @@ export default function Login() {
   };
 
   return (
-    <main className="scene-dark min-h-dvh grid md:grid-cols-[1.05fr_1fr] p-3 gap-3">
-      <section className="glass rounded-[26px] relative overflow-hidden flex flex-col justify-between p-7 md:p-12 min-h-[44dvh]">
+    <main className="min-h-dvh grid md:grid-cols-[1.05fr_1fr] p-3 gap-3">
+      <section className="auth-hero rounded-[26px] relative overflow-hidden flex flex-col justify-between p-7 md:p-12 min-h-[44dvh]">
         <div className="flex items-center gap-3"><Mark size={44} /><div><div className="font-extrabold text-[20px] tracking-tight leading-none">Kairos</div><div className="text-[12px] opacity-75 mt-1">Hackathon Batch 30</div></div></div>
         <div className="rise max-w-md">
           <h1 className="text-[38px] md:text-[54px] font-extrabold tracking-tight leading-[1.02]">A moment closer to <span style={{ color: "#F2C26B" }}>your goal.</span></h1>
@@ -46,26 +46,24 @@ export default function Login() {
       </section>
 
       <section className="flex items-center justify-center p-4 md:p-10">
-        <div className="card w-full max-w-sm p-6 space-y-4 rise">
-          <div>
-            <h2 className="text-[22px] font-extrabold tracking-tight">Sign in</h2>
-            <p className="text-muted text-[13px]">Use the login an admin gave you. Every login opens the same Kairos.</p>
-          </div>
-          <Pills size="sm" className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
-            options={[{ value: "signin", label: "Password" }, { value: "link", label: "Email link" }]} />
-          <form className="space-y-3" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
-            <label className="block"><span className="label">Username or email</span>
-              <input className="input mt-1" type="text" autoComplete="username" autoCapitalize="none" required placeholder="Username or email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <div className="auth-card w-full max-w-[380px] p-7 rise">
+          <h2 className="text-[24px] font-extrabold tracking-tight">Welcome back</h2>
+          <p className="text-muted text-[13px] mt-1">Sign in with the login an admin gave you.</p>
+          <div className="mt-5"><Pills size="sm" className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
+            options={[{ value: "signin", label: "Password" }, { value: "link", label: "Email link" }]} /></div>
+          <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
+            <label className="block"><span className="auth-label">Username or email</span>
+              <input className="auth-input" type="text" autoComplete="username" autoCapitalize="none" required placeholder="e.g. judge1" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             {mode !== "link" && (
-              <label className="block"><span className="label">Password</span>
-                <input className="input mt-1" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+              <label className="block"><span className="auth-label">Password</span>
+                <input className="auth-input" type="password" autoComplete="current-password" required placeholder="••••••••" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
             )}
-            <button className="btn btn-primary w-full h-12" disabled={busy || !email || (mode !== "link" && !pw)}>
-              {busy ? "One moment…" : mode === "link" ? <><Mail size={16} /> Send me a link</> : "Sign in"}
+            <button className="auth-btn" disabled={busy || !email || (mode !== "link" && !pw)}>
+              {busy ? "One moment…" : mode === "link" ? <><Mail size={15} /> Send me a link</> : <>Sign in <ArrowRight size={15} /></>}
             </button>
           </form>
-          {msg && <p className="text-[13px] text-ink2">{msg}</p>}
-          <p className="text-[11.5px] text-muted">Single sign-on with Google and Microsoft is coming later.</p>
+          {msg && <p className="text-[13px] text-ink2 mt-3">{msg}</p>}
+          <p className="text-[11.5px] text-muted mt-5">Single sign-on with Google and Microsoft is coming later.</p>
         </div>
       </section>
     </main>

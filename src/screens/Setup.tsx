@@ -1,50 +1,46 @@
 "use client";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
-import { freeDailyEarning, inr, monthName, suggestSplit, timeLabel, extraDays } from "@/engine/budget";
+import { freeDailyEarning, inr, monthName, timeLabel, extraDays } from "@/engine/budget";
+import { GROWTH, futureValue } from "@/engine/goal";
 import { todayIST } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { Mark, Pills } from "@/ui/kit";
 
-type Row = { name: string; amount: string; kind?: string; day?: number; month?: number };
+type Row = { name: string; amount: string; kind?: string; day?: number; month?: number; pct?: string };
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
-const LIVING: [string, number][] = [["Groceries", 0.3], ["Eating out", 0.13], ["Fuel and transport", 0.16], ["Shopping", 0.18], ["Health", 0.07], ["Entertainment and other", 0.16]];
-const round500 = (n: number) => Math.round(n / 500) * 500;
+const LIVING = ["Groceries", "Eating out", "Fuel and transport", "Shopping", "Health", "Entertainment and other"];
 
 export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void; onSample?: () => void; onSkip?: () => void }) {
   const { data } = useStore();
   const [step, setStep] = useState(0);
   const [fullName, setFullName] = useState(data!.hh.name && data!.hh.name !== "Kairos" ? data!.hh.name : "");
   const [incomes, setIncomes] = useState<Row[]>([{ name: "Salary", amount: "", kind: "salary", day: 1 }]);
-  const [fixed, setFixed] = useState<Row[]>([{ name: "Home loan or rent", amount: "" }, { name: "Car or other EMI", amount: "" }, { name: "Maid and help", amount: "" }, { name: "Insurance and subscriptions", amount: "" }]);
   const [saved, setSaved] = useState("");
+  const [fixed, setFixed] = useState<Row[]>([{ name: "Home loan or rent", amount: "" }, { name: "Car or other EMI", amount: "" }, { name: "Maid and help", amount: "" }, { name: "Insurance and subscriptions", amount: "" }]);
+  const [living, setLiving] = useState<Row[]>(LIVING.map((n) => ({ name: n, amount: "", pct: "" })));
   const [busy, setBusy] = useState(false);
   const income = incomes.reduce((s, r) => s + num(r.amount), 0);
   const fixedTotal = fixed.reduce((s, r) => s + num(r.amount), 0);
-  const split = suggestSplit(income, fixedTotal);
-  const [savings, setSavings] = useState<Row[] | null>(null);
-  const [planned, setPlanned] = useState<Row[] | null>(null);
-  const [living, setLiving] = useState<Row[] | null>(null);
+  const available = Math.max(0, income - fixedTotal);
+  const amt = (r: Row) => Math.round((available * num(r.pct ?? "")) / 100);
+  const livingTotal = living.reduce((s, r) => s + amt(r), 0);
+  const pctTotal = living.reduce((s, r) => s + num(r.pct ?? ""), 0);
+  const monthlySave = available - livingTotal;
   const fde = freeDailyEarning(income, fixedTotal).value;
-
-  const toSplit = () => {
-    setSavings([{ name: "SIPs", amount: String(round500(split.savings / 2)) }, { name: "Savings", amount: String(split.savings - round500(split.savings / 2)) }]);
-    setPlanned([{ name: "Festivals", amount: String(round500(split.planned * 12 * 0.5)), month: 10 }, { name: "Yearly renewals", amount: String(round500(split.planned * 12 * 0.5)), month: 6 }]);
-    setLiving(LIVING.map(([n, f]) => ({ name: n, amount: String(round500(split.living * f)) })));
-    setStep(2);
-  };
+  const past = num(saved);
 
   const finish = async () => {
     if (busy) return;
+    if (monthlySave < 0) { alert("Daily living is more than what's left after fixed commitments. Bring the percentages down to 100% or less."); return; }
     setBusy(true);
     const uid = data!.hh.id;
     const month1 = todayIST().slice(0, 7) + "-01";
     const cats = [
       ...fixed.filter((r) => r.name.trim() && num(r.amount)).map((r) => ({ name: r.name.trim(), bucket: "fixed", monthly_target: num(r.amount) })),
-      ...(savings ?? []).filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), bucket: "savings", monthly_target: num(r.amount) })),
-      ...(planned ?? []).filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), bucket: "planned", monthly_target: 0, annual_amount: num(r.amount), due_month: r.month ?? 12 })),
-      ...(living ?? []).filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), bucket: "living", monthly_target: num(r.amount) })),
+      ...living.filter((r) => r.name.trim() && amt(r)).map((r) => ({ name: r.name.trim(), bucket: "living", monthly_target: amt(r) })),
+      ...(monthlySave > 0 ? [{ name: "Savings", bucket: "savings", monthly_target: monthlySave }] : []),
     ]
       // one line per name: the database keeps category names unique
       .filter((c, i, all) => all.findIndex((x) => x.name.toLowerCase() === c.name.toLowerCase()) === i)
@@ -55,13 +51,13 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
     await sb().from("categories").delete().eq("user_id", uid);
     const e1 = (await sb().from("income_sources").insert(streams)).error;
     const e2 = (await sb().from("categories").insert(cats)).error;
-    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: num(saved), tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
+    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: past, tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
     setBusy(false);
     const err = e1 ?? e2 ?? e3;
     if (err) alert(/duplicate|unique/i.test(err.message) ? "Two lines have the same name. Rename one and try again." : err.message); else onDone();
   };
 
-  const steps = ["Income", "Fixed", "Your split"];
+  const steps = ["Money in", "Fixed", "Daily living"];
   return (
     <div className="min-h-dvh px-4 py-6 md:py-12">
       <div className="mx-auto max-w-[1120px] space-y-4">
@@ -72,69 +68,113 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
             {onSkip && <button className="btn btn-ghost h-9 px-3 text-[13px]" onClick={onSkip}>Skip to Settings</button>}
           </div>
         </div>
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px] items-start">
+        <div className="grid gap-4 lg:grid-cols-[1fr_360px] items-start">
         <div className="space-y-4 min-w-0">
 
         {step === 0 && (
           <section className="card p-5 space-y-3 rise">
             <label className="block"><span className="label">Whose money is this? Full name</span>
               <input className="input mt-1" placeholder="e.g. Arjun Mehta" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-              <span className="text-[12px] text-muted">Kairos greets you by this name. You can change it any time in Settings.</span></label>
+              <span className="text-[12px] text-muted">Kairos greets you by this name. You can change it any time in Configure.</span></label>
             <h1 className="text-[24px] font-extrabold tracking-tight pt-2">What comes in each month?</h1>
-            <p className="text-[14px] text-ink2">Add every income stream and roughly how much you expect. Salary, rent, freelance work, anything. You can add more later.</p>
+            <p className="text-[14px] text-ink2">Every income stream and roughly how much. Salary, rent, freelance, interest, anything. You can add more later.</p>
             <Rows rows={incomes} setRows={setIncomes} amountLabel="₹ a month" withDay addLabel="Add income stream" />
-            <div className="flex justify-between text-[14px] pt-2"><span className="text-muted">Expected each month</span><b>{inr(income)}</b></div>
+            <div className="flex justify-between text-[14px] pt-1"><span className="text-muted">Expected each month</span><b>{inr(income)}</b></div>
+            <div className="tile tint-savings mt-2">
+              <label className="block"><span className="font-extrabold text-[14px]">Past savings</span>
+                <span className="block text-[12.5px] text-muted mb-2">Everything you have saved so far, in one figure: mutual funds, FDs, stocks, cash, all of it.</span>
+                <input className="input" inputMode="numeric" placeholder="₹ total saved so far" value={saved} onChange={(e) => setSaved(e.target.value)} /></label>
+              <div className="text-[12px] text-muted mt-1.5">Kairos counts this as your starting point and grows it at {Math.round(GROWTH * 100)}% a year.</div>
+            </div>
             <button className="btn btn-primary w-full" disabled={!income || !fullName.trim()} onClick={() => setStep(1)}>Next <ArrowRight size={16} /></button>
-            {onSample && <button className="btn btn-ghost w-full" onClick={onSample}>Or load sample data (Arjun, six months of history)</button>}
+            {onSample && <button className="btn btn-ghost w-full" onClick={onSample}>Or load dummy data (a made-up person, six months of history)</button>}
           </section>
         )}
 
         {step === 1 && (
           <section className="card p-5 space-y-3 rise">
             <h1 className="text-[24px] font-extrabold tracking-tight">What goes out first?</h1>
-            <p className="text-[14px] text-ink2">Fixed commitments: the same amount every month. EMIs, rent, maid, insurance, subscriptions.</p>
+            <p className="text-[14px] text-ink2">Fixed commitments: the same amount every month. EMIs, rent, maid, insurance, subscriptions. Enter your own amounts; leave a row empty to skip it.</p>
             <Rows rows={fixed} setRows={setFixed} amountLabel="₹ a month" addLabel="Add commitment" />
-            <div className="card-soft p-3 text-[13.5px] space-y-1">
-              <div className="flex justify-between"><span className="text-muted">Income</span><b>{inr(income)}</b></div>
-              <div className="flex justify-between"><span className="text-muted">Fixed commitments</span><b>− {inr(fixedTotal)}</b></div>
-              <div className="flex justify-between pt-1 border-t" style={{ borderColor: "var(--glass-edge)" }}><span>Your free daily earning</span><b className="t-acc">{inr(fde)} a day</b></div>
-              <div className="text-[12px] text-muted">So a ₹30,000 purchase would cost you {timeLabel(extraDays(30000, fde).value)} of extra work.</div>
-            </div>
-            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" onClick={toSplit}>Suggest my split <ArrowRight size={16} /></button></div>
+            <div className="flex justify-between text-[14px] pt-1"><span className="text-muted">Fixed each month</span><b>{inr(fixedTotal)}</b></div>
+            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={!income} onClick={() => setStep(2)}>Next <ArrowRight size={16} /></button></div>
           </section>
         )}
 
-        {step === 2 && savings && planned && living && (
+        {step === 2 && (
           <section className="card p-5 space-y-4 rise">
             <div>
-              <h1 className="text-[24px] font-extrabold tracking-tight">Here&apos;s a split for the rest</h1>
-              <p className="text-[14px] text-ink2">{inr(split.left)} is left after fixed commitments. Kairos suggests this; change any number. It stays the same each month, and on the 1st Kairos asks if you want to change it.</p>
+              <h1 className="text-[24px] font-extrabold tracking-tight">Your day-to-day budget</h1>
+              <p className="text-[14px] text-ink2"><b className="text-ink">{inr(available)}</b> is left after fixed commitments. Give each category a share of it. Whatever you don&apos;t give out is what you save each month.</p>
             </div>
-            <div className="grid gap-3">
-            <div className="tile tint-savings"><div className="font-extrabold text-[14px] mb-2">Savings and investments</div><Rows rows={savings} setRows={(r) => setSavings(r)} amountLabel="₹ a month" addLabel="Add" /></div>
-            <div className="tile tint-planned"><div className="font-extrabold text-[14px]">Planned extras</div><div className="text-[12px] text-muted mb-2">Costs that don&apos;t come every month. Enter the yearly amount and the month it&apos;s due.</div><Rows rows={planned} setRows={(r) => setPlanned(r)} amountLabel="₹ a year" withMonth addLabel="Add" /></div>
-            <div className="tile tint-living"><div className="font-extrabold text-[14px] mb-2">Daily living</div><Rows rows={living} setRows={(r) => setLiving(r)} amountLabel="₹ a month" addLabel="Add" /></div>
+            <div className="space-y-2">
+              {living.map((r, i) => {
+                const set = (p: Partial<Row>) => setLiving(living.map((x, j) => (j === i ? { ...x, ...p } : x)));
+                return (
+                  <div key={i} className="grid grid-cols-[1fr_84px_110px_36px] gap-2 items-center">
+                    <input className="input input-sm min-w-0" value={r.name} placeholder="Category" onChange={(e) => set({ name: e.target.value })} />
+                    <div className="relative"><input className="input input-sm w-full text-right pr-6" inputMode="decimal" value={r.pct} placeholder="0" onChange={(e) => set({ pct: e.target.value.replace(/[^\d.]/g, "") })} aria-label={`${r.name} share`} /><span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-muted">%</span></div>
+                    <div className="text-right text-[13.5px] font-bold num">{amt(r) ? inr(amt(r)) : <span className="text-muted font-normal">₹0</span>}</div>
+                    <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove" onClick={() => setLiving(living.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
+                  </div>
+                );
+              })}
+              <button className="chip" onClick={() => setLiving([...living, { name: "", amount: "", pct: "" }])}><Plus size={13} /> Add category</button>
             </div>
-            <label className="block"><span className="label">Savings you already have (optional)</span><input className="input mt-1" inputMode="numeric" placeholder="₹0" value={saved} onChange={(e) => setSaved(e.target.value)} />
-              <span className="text-[12px] text-muted">Counted in your time banked: {timeLabel(fde ? num(saved) / fde : 0)}.</span></label>
-            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(1)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy} onClick={finish}>{busy ? "Saving…" : "Start tracking"}</button></div>
+            <div className="h-2.5 rounded-full overflow-hidden flex" style={{ background: "color-mix(in oklab, var(--ink) 8%, transparent)" }}>
+              <div style={{ width: `${Math.min(100, pctTotal)}%`, background: pctTotal > 100 ? "var(--bad)" : "var(--t-living)", transition: "width .4s var(--ease-out)" }} />
+              <div style={{ width: `${Math.max(0, 100 - pctTotal)}%`, background: "var(--t-savings)", opacity: 0.8, transition: "width .4s var(--ease-out)" }} />
+            </div>
+            <div className="flex justify-between text-[13px]"><span>Daily living <b>{Math.round(pctTotal)}%</b> · {inr(livingTotal)}</span><span className={monthlySave < 0 ? "t-bad font-bold" : "t-ok font-bold"}>{monthlySave < 0 ? `${inr(-monthlySave)} over` : `Saved each month ${inr(monthlySave)}`}</span></div>
+            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(1)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy || monthlySave < 0} onClick={finish}>{busy ? "Saving…" : "Start tracking"}</button></div>
           </section>
         )}
         </div>
-        <aside className="card p-5 space-y-3 hidden lg:block sticky top-6">
-          <div className="kicker">Why Kairos asks</div>
-          <p className="text-[14px] text-ink2">Kairos turns money into time. Income minus fixed commitments, spread over 30 days, is your <b className="text-ink">free daily earning</b>.</p>
-          <div className="card-soft p-3 text-[13px] space-y-1.5">
-            <div className="flex justify-between"><span className="text-muted">Expected income</span><b>{inr(income)}</b></div>
-            <div className="flex justify-between"><span className="text-muted">Fixed commitments</span><b>{inr(fixedTotal)}</b></div>
-            <div className="flex justify-between"><span className="text-muted">Free daily earning</span><b>{inr(fde)}</b></div>
-          </div>
-          <p className="text-[13px] text-muted">{fde ? `A ₹30,000 phone would be ${timeLabel(extraDays(30000, fde).value)} of extra work.` : "Add income to see what a purchase costs in time."}</p>
-          <p className="text-[12px] text-muted">Everything here can be changed later in Settings.</p>
-        </aside>
+        <Summary income={income} fixed={fixedTotal} living={livingTotal} save={monthlySave} past={past} fde={fde} step={step} />
         </div>
       </div>
     </div>
+  );
+}
+
+function Line({ l, v, sign, dim }: { l: string; v: number; sign?: string; dim?: boolean }) {
+  return <div className={`flex justify-between ${dim ? "opacity-45" : ""}`}><span className="text-muted">{l}</span><b className="num">{sign}{inr(v)}</b></div>;
+}
+
+/* the running picture on the right: in, out, what's saved, and what the savings become */
+function Summary({ income, fixed, living, save, past, fde, step }: { income: number; fixed: number; living: number; save: number; past: number; fde: number; step: number }) {
+  const s = Math.max(0, save);
+  const at = (y: number) => futureValue(past, step === 2 ? s : 0, y * 12);
+  return (
+    <aside className="card p-5 space-y-4 lg:sticky lg:top-6">
+      <div>
+        <div className="kicker">Each month</div>
+        <div className="mt-2 space-y-1.5 text-[13.5px]">
+          <Line l="Expected income" v={income} />
+          <Line l="Fixed commitments" v={fixed} sign="− " dim={step < 1} />
+          <Line l="Daily living" v={living} sign="− " dim={step < 2} />
+          <div className="pt-2 mt-1 border-t border-[color:var(--glass-edge)] flex justify-between items-baseline">
+            <span className="font-bold">You save</span>
+            <span className={`text-[22px] font-extrabold num ${step === 2 && save < 0 ? "t-bad" : "t-ok"}`}>{step === 2 ? inr(save) : "—"}</span>
+          </div>
+          {step === 2 && save > 0 && fde > 0 && <div className="text-[12px] text-muted text-right">{timeLabel(save / fde)} of your life bought back every month</div>}
+        </div>
+      </div>
+      <div className="card-soft p-3.5">
+        <div className="kicker">What your savings become</div>
+        <div className="text-[12px] text-muted mt-1">{past ? `Past savings ${inr(past)}` : "Add past savings on step 1"}{step === 2 && s ? ` + ${inr(s)} a month` : ""}, growing at {Math.round(GROWTH * 100)}% a year.</div>
+        <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+          {[1, 5, 10].map((y) => (
+            <div key={y} className="rounded-xl py-2" style={{ background: "color-mix(in oklab, var(--t-savings) 10%, transparent)" }}>
+              <div className="text-[11px] text-muted font-bold">{y} yr{y > 1 ? "s" : ""}</div>
+              <div className="text-[14px] font-extrabold num">{inr(Math.round(at(y)))}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11.5px] text-muted mt-2">This adds to your net worth and brings any goal closer. Set your goal after setup.</p>
+      </div>
+      {fde > 0 && <p className="text-[12.5px] text-muted">Free daily earning <b className="text-ink">{inr(fde)}</b>: a ₹30,000 phone costs {timeLabel(extraDays(30000, fde).value)} of extra work.</p>}
+    </aside>
   );
 }
 

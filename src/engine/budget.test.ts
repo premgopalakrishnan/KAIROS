@@ -97,20 +97,25 @@ describe("insights", () => {
   });
 });
 
-import { raiseTo, sizeOf, sooner, goalStatus, yearsMonths } from "./goal";
+import { raiseTo, sizeOf, sooner, goalStatus, yearsMonths, futureValue, monthsToReach } from "./goal";
 describe("goal coach", () => {
   const g = { amount: 5000000, saved: 375000, pace: 30000, income: 145000, living: 45000 };
-  it("sizes a goal by months at today's pace", () => {
-    expect(sizeOf(g)).toEqual({ size: "huge", months: 155 });
+  it("grows savings at 11% a year", () => {
+    expect(Math.round(futureValue(100000, 0, 12))).toBe(111572); // monthly compounding
+    expect(monthsToReach(5000000, 375000, 30000)).toBeLessThan(155); // growth gets there sooner than plain saving
+  });
+  it("sizes a goal by months at today's pace, with growth", () => {
+    expect(sizeOf(g).size).toBe("big");
     expect(sizeOf({ ...g, amount: 600000 }).size).toBe("small");
   });
   it("suggests a bigger goal for a small one", () => {
     expect(raiseTo({ ...g, amount: 600000 })).toBeGreaterThan(1200000 - 1);
   });
   it("splits the gap into cuts and extra income, cuts never above a fifth of living", () => {
-    const s = sooner(g, 60); // 46.25L over 60 months = 77,083 a month
-    expect(Math.round(s.perMonth)).toBe(77083);
-    expect(s.cut).toBe(9000);
+    const s = sooner(g, 60); // with 11% growth the monthly need is below the plain 77,083
+    expect(s.perMonth).toBeLessThan(77083);
+    expect(s.perMonth).toBeGreaterThan(50000);
+    expect(s.cut).toBeLessThanOrEqual(9000);
     expect(s.extra + s.cut).toBeGreaterThanOrEqual(Math.round(s.gap));
   });
   it("reports on-track against an agreed date", () => {

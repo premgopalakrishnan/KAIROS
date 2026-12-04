@@ -6,6 +6,22 @@ import { addMonths, monthOf, type Txn } from "./budget";
 
 export interface GoalInput { amount: number; saved: number; pace: number; income: number; living: number }
 
+/** Savings are assumed to grow at 11% a year (a long-run equity/MF return), compounded monthly. */
+export const GROWTH = 0.11;
+const R = GROWTH / 12;
+/** What `saved` today plus `pace` a month becomes after `months`. */
+export function futureValue(saved: number, pace: number, months: number) {
+  const f = Math.pow(1 + R, months);
+  return saved * f + pace * ((f - 1) / R);
+}
+/** Months until saved + pace, growing at 11%, reaches `amount`. */
+export function monthsToReach(amount: number, saved: number, pace: number) {
+  if (saved >= amount) return 0;
+  if (pace <= 0 && saved <= 0) return Infinity;
+  for (let n = 1; n <= 1200; n++) if (futureValue(saved, pace, n) >= amount) return n;
+  return Infinity;
+}
+
 /** Average a month put into Savings over the last three complete months; falls back to the savings target. */
 export function savingPace(txns: Txn[], savingsIds: Set<string>, today: string, target: number) {
   const months = [1, 2, 3].map((b) => monthOf(addMonths(today, -b)));
@@ -17,8 +33,7 @@ export function savingPace(txns: Txn[], savingsIds: Set<string>, today: string, 
 export type Size = "small" | "fair" | "big" | "huge";
 /** small: done inside a year at today's pace; huge: more than ten years. */
 export function sizeOf(g: GoalInput): { size: Size; months: number } {
-  const left = Math.max(0, g.amount - g.saved);
-  const months = g.pace > 0 ? Math.ceil(left / g.pace) : Infinity;
+  const months = monthsToReach(g.amount, g.saved, g.pace);
   const size: Size = months <= 12 ? "small" : months <= 60 ? "fair" : months <= 120 ? "big" : "huge";
   return { size, months };
 }
@@ -32,8 +47,9 @@ export function raiseTo(g: GoalInput) {
 
 /** To hit the goal in `months`: what is needed a month, the gap over today's pace, and one way to close it. */
 export function sooner(g: GoalInput, months: number) {
-  const left = Math.max(0, g.amount - g.saved);
-  const perMonth = months > 0 ? left / months : left;
+  // the monthly saving that, with what's saved and 11% growth, reaches the amount in `months`
+  const f = Math.pow(1 + R, Math.max(1, months));
+  const perMonth = Math.max(0, (g.amount - g.saved * f) * R / (f - 1));
   const gap = Math.max(0, perMonth - g.pace);
   const cut = Math.round(Math.min(gap * 0.4, g.living * 0.2) / 500) * 500; // never more than a fifth of Daily living
   const extra = Math.max(0, Math.ceil((gap - cut) / 500) * 500);

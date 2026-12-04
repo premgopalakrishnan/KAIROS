@@ -5,6 +5,8 @@ import { Ctx, type Data } from "@/lib/store";
 import { buildPersona2 } from "@/demo/persona2";
 import { demoNudges } from "@/demo/nudges";
 import Shell from "@/screens/Shell";
+import Login from "@/screens/Login";
+import Setup from "@/screens/Setup";
 import type { Category, Transaction } from "@/engine/types";
 
 function fake(): Data {
@@ -41,5 +43,7 @@ export default function Preview() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setData(fake()); }, []);
   const value = useMemo(() => ({ data, loading: !data, error: null, refresh: async () => {}, eye, setEye, patch: (fn: (d: Data) => Data) => setData((d) => (d ? fn(d) : d)) }), [data, eye]);
-  return <Ctx.Provider value={value}><Shell /></Ctx.Provider>;
+  const screen = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("screen") : null;
+  if (screen === "login") return <Login />;
+  return <Ctx.Provider value={value}>{screen === "setup" && data ? <Setup onDone={() => {}} /> : <Shell />}</Ctx.Provider>;
 }
