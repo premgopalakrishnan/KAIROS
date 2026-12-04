@@ -178,6 +178,14 @@ function WishList({ toast }: { toast: (m: string) => void }) {
   const bought = (data!.wishes ?? []).filter((x) => x.bought_at);
   const total = open.reduce((s, w) => s + w.amount, 0);
   const ranked = useRef(false);
+  // until Kairos has ranked it: one blunt line from the numbers
+  const blunt = (cost: number, d: number) => {
+    const work = timeLabel(k.days(cost));
+    if (!g || d <= 0) return `That's ${work} of work. Worth it? Think twice.`;
+    return d >= 365 ? `Buy this and you work ${span(d)} longer before you're free. ${work} of salary, gone. Don't.`
+      : d >= 60 ? `${work} of work, and freedom slips ${span(d)} because that money stops growing. Wait.`
+      : `${work} of work; freedom slips ${span(d)}. Fine, if you really want it.`;
+  };
 
   const rank = async () => {
     if (!open.length) return;
@@ -210,7 +218,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
       </div>
       {(
         <div className="wish-ribbon mt-3">
-          <span><b>{open.length}</b> wishes</span><span><b><Money v={total} short /></b> in all</span><span><b>{timeLabel(k.days(total), { short: true })}</b> of work</span>{g && <span>freedom <b className={total ? "t-bad" : ""}>{total ? `+${span(delay(total))}` : "unchanged"}</b></span>}
+          <span><b>{open.length}</b> wishes</span><span><b><Money v={total} short /></b> in all</span><span><b>{timeLabel(k.days(total), { short: true })}</b> of your pay</span>{g && <span>buy them all: free <b className={total ? "t-bad" : ""}>{total ? `${span(delay(total))} later` : "on the same day"}</b></span>}
         </div>
       )}
       <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); add(); }}>
@@ -225,11 +233,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
             <motion.div key={w.id} layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ layout: { type: "spring", duration: 0.5, bounce: 0.15 }, delay: i * 0.03 }} className="wish-row">
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2"><span className="font-bold text-[14px] truncate">{w.name}</span><b className="num text-[14px] shrink-0"><Money v={w.amount} /></b></div>
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  <span className="pill p-mute">{timeLabel(k.days(w.amount), { short: true })} of work</span>
-                  {g && d > 0 && <span className="pill p-bad">freedom +{span(d)}</span>}
-                </div>
-                {w.ai_note && <div className="text-[12.5px] text-ink2 mt-1.5 italic">“{w.ai_note}”</div>}
+                <div className="wish-say"><span className="wish-say-who">Kairos</span>{w.ai_note || blunt(w.amount, d)}</div>
                 <div className="flex gap-1.5 mt-2">
                   <button className="chip h-7" onClick={() => buyIt(w.id, w.name)}><Check size={13} /> Bought it</button>
                   <button className="chip h-7" onClick={() => remove(w.id)}><Trash2 size={13} /> Remove</button>

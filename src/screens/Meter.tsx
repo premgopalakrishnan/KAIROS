@@ -17,37 +17,61 @@ import type { Route } from "./Shell";
 const WIN = "#2E9A68", EVEN = "#D9A23A", LOSS = "#D0543F";
 export const askKairos = (q: string) => { try { sessionStorage.setItem("kairos.ask", q); } catch {} window.dispatchEvent(new CustomEvent("kairos:ask", { detail: q })); };
 
-/* Kairos says: his callouts for today, in the same voice as the chat. Refreshed once a day or when new spends land. */
-type Callout = { text: string; mood?: string; go?: string };
-function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
+/* Kairos says: his callouts for today, in the chat's voice. Each is a flag, a recommendation, praise or a heads-up,
+   tinted to match; tap to go and act on it, or mark it done. Refreshed once a day or when new spends land. */
+type Callout = { text: string; mood?: string; kind?: string; go?: string };
+const KIND_LABEL: Record<string, string> = { flag: "Flag", recommendation: "Do this", praise: "Well done", info: "Heads-up" };
+const cid = (c: Callout) => [...c.text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7).toString(36);
+export function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
   const { data, eye } = useStore();
   const n = data?.transactions?.length ?? 0;
-  const key = `kairos.says.${k.today}.${n}.${eye ? 1 : 0}`;
+  const key = `kairos.says2.${k.today}.${n}.${eye ? 1 : 0}`;
+  const doneKey = `kairos.says.done.${k.today}`;
   const [items, setItems] = useState<Callout[] | null>(() => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } });
+  const [done, setDone] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(doneKey) ?? "[]"); } catch { return []; } });
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
-    if (items) return;
+    if (items && !nonce) return;
     let live = true;
+    setItems(null);
     callFn<{ items?: Callout[]; text?: string }>("chat", { mode: "tip", facts: facts(k, ""), hide_amounts: eye })
       .then((r) => { if (!live) return; const list = r.items?.length ? r.items : r.text ? [{ text: r.text }] : []; setItems(list); try { localStorage.setItem(key, JSON.stringify(list)); } catch {} })
       .catch(() => live && setItems([]));
     return () => { live = false; };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const face = moodFace(items?.[0]?.mood);
+  }, [key, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  const finish = (c: Callout) => { const next = [...done, cid(c)]; setDone(next); try { localStorage.setItem(doneKey, JSON.stringify(next)); } catch {} };
+  const open = (items ?? []).filter((c) => !done.includes(cid(c)));
+  const face = moodFace(open[0]?.mood);
   return (
-    <div className="ks mt-4">
-      <div className="ks-face" aria-hidden><Portrait face={items === null ? "thinking" : face} size="sm" nod={0} /></div>
-      <div className="ks-body">
-        <div className="kicker ks-kicker">Kairos says</div>
-        {items === null && <div className="ks-bubble ks-wait">Going through your records…</div>}
-        {items?.length === 0 && <div className="ks-bubble">Nothing to scold you about yet. Add a few spends and I will.</div>}
-        {items?.map((c, i) => (
-          <button key={i} type="button" className="ks-bubble rise" style={{ animationDelay: `${i * 70}ms` }} onClick={() => c.go && onGo(c.go as Route)} disabled={!c.go}>
-            {moodSay(c.mood) && <span className="mood-cap">Kairos {moodSay(c.mood)}</span>}
-            <span>{c.text}</span>
-          </button>
-        ))}
+    <section className="card p-4 md:p-5 rise">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[16px] font-extrabold">Kairos says</h2>
+        <div className="flex items-center gap-2 text-[12px] text-muted">
+          {items && items.length > 0 && <span>{open.length ? `${open.length} open` : "all done"}{done.length ? ` · ${items.length - open.length} done` : ""}</span>}
+          <button type="button" className="chip h-7" onClick={() => { setDone([]); try { localStorage.removeItem(doneKey); } catch {} setNonce((x) => x + 1); }}>Ask again</button>
+        </div>
       </div>
-    </div>
+      <div className="ks mt-3">
+        <div className="ks-face" aria-hidden><Portrait face={items === null ? "thinking" : open.length ? face : "pleased"} size="sm" nod={0} /></div>
+        <div className="ks-body">
+          {items === null && <div className="ks-bubble ks-wait">Kairos is going through your records…</div>}
+          {items?.length === 0 && <div className="ks-bubble">Nothing to scold you about yet. Add a few spends and I will.</div>}
+          {items && items.length > 0 && !open.length && <div className="ks-bubble ks-praise">All dealt with. Even I have nothing to add. Rare.</div>}
+          {open.map((c, i) => (
+            <div key={cid(c)} className={`ks-bubble ks-${c.kind ?? "info"} rise`} style={{ animationDelay: `${i * 70}ms` }}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="ks-tag">{KIND_LABEL[c.kind ?? "info"] ?? "Heads-up"}{moodSay(c.mood) ? ` · Kairos ${moodSay(c.mood)}` : ""}</span>
+                <span className="flex gap-1 shrink-0">
+                  {c.go && <button type="button" className="ks-act" onClick={() => onGo(c.go as Route)}>Open</button>}
+                  <button type="button" className="ks-act" aria-label="Mark done" onClick={() => finish(c)}>Done</button>
+                </span>
+              </div>
+              <div className="mt-1">{c.text}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -77,7 +101,6 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
           { label: "Planned extras", v: P.planned, sub: P.plannedTarget ? `of ${inr(P.plannedTarget)} set aside this month` : "Nothing planned this month", pct: P.plannedTarget ? P.planned / P.plannedTarget : null, bad: P.planned > P.plannedTarget },
         ]} onClick={() => onGo("spend")} />
       </div>
-      <KairosSays k={k} onGo={onGo} />
     </section>
   );
 }

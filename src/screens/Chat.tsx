@@ -108,20 +108,24 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
       setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal, mood: r.mood ?? null }]);
       setNod((n) => n + 1);
       sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal, mood: r.mood ?? null } }]).then(() => {});
-    } catch {
-      setMsgs([...next, { role: "assistant", content: "That didn't go through. Check your connection and try again.", failed: true, q }]);
+    } catch (e) {
+      const why = (e as Error).message || "";
+      const msg = /fetch|network|Failed to send/i.test(why) ? "Couldn't reach Kairos. Check your connection and try again." : `Kairos couldn't answer that one (${why.slice(0, 140)}). Try again.`;
+      setMsgs([...next, { role: "assistant", content: msg, failed: true, q }]);
     }
     setWait(null); setBusy(false);
   };
   sendRef.current = send;
   const retry = (i: number) => { const m = msgs[i]; if (m?.q) send(m.q, msgs.slice(0, i - 1)); };
   const chips = [
-    "How did I do this month?",
     scenario?.changed ? "Show me what changed" : null,
-    topWish && topWish.amount > 0 ? "Can I afford my top wish?" : null,
+    "How did I do this month?",
+    topWish && topWish.amount > 0 ? `Can I afford the ${topWish.name}?` : null,
+    "Where am I wasting money?",
+    "What's safe to spend this week?",
+    "How do I reach freedom sooner?",
+    "What bills are coming up?",
   ].filter(Boolean) as string[];
-  if (chips.length < 2) chips.push("What's safe to spend?");
-  const fill = (c: string) => { setText(c); requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(c.length, c.length); }); };
   const active = msgs.length > 0 || showPast;
   const lastMood = [...msgs].reverse().find((m) => m.role === "assistant")?.mood ?? null;
   const face: Face = busy && wait ? wait.face : lastMood ? moodFace(lastMood) : "neutral";
@@ -159,8 +163,8 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
         ))}
         <div aria-live="polite" className="min-h-0">{busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><span className="w-2 h-2 rounded-full think-dot" style={{ background: "#A5729B" }} /><span key={line} className="kh-line">{wait ? wait.lines[line] : `${name} is thinking…`}</span></div>}</div>
       </div>
-      <div className="px-3 pt-2 pb-1 flex flex-wrap gap-2 shrink-0" aria-label="Suggested questions">
-        {chips.slice(0, 3).map((c) => <button key={c} type="button" className="chip h-8" onClick={() => fill(c)}>{c}</button>)}
+      <div className="px-3 pt-2 pb-1 flex gap-2 overflow-x-auto no-scrollbar shrink-0" aria-label="Suggested questions">
+        {chips.filter((c) => !msgs.some((m) => m.role === "user" && m.content === c)).slice(0, 5).map((c) => <button key={c} type="button" className="chip h-8 shrink-0" disabled={busy} onClick={() => send(c)}>{c}</button>)}
       </div>
       <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input ref={inputRef} aria-label={`Ask ${name}`} className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />

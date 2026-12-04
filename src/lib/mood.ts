@@ -48,45 +48,45 @@ export function waitingScript(q: string, f: F, name: string, hide: boolean): { f
 
   if (/(worr|scared|stress|anxious|panic|debt|loan|can'?t pay|cannot pay|lost (my )?job|laid off|broke|short of money|struggl|help me)/.test(s))
     return { face: "reassuring", lines: [
-      `${K} puts the chai down…`,
-      `${K} is looking for room in your budget…`,
-      `${K} is checking what's safe to spend this week…`,
-      `${K} is working out the next small step…`,
+      `${K} puts the chai down. He's listening…`,
+      `${K} looks concerned, not cross…`,
+      `${K} is gentle today. Looking for room in your budget…`,
+      `${K} is calm. You should be too…`,
     ] };
 
   if (/(buy|purchase|afford|iphone|macbook|ipad|laptop|phone|car\b|bike|scooter|watch|tv\b|television|trip|holiday|vacation|gold|jewel|sofa|ps5|playstation|wish)/.test(s))
     return { face: "skeptical", lines: [
       pick([`${K} raises an eyebrow…`, `${K} peers at you over his glasses…`, `${K} sets down his chai, slowly…`], seed),
-      `${K} is turning the price into days of your life…`,
-      wish ? `${K} remembers ${wish.label} is still on your wish list…` : `${K} is checking what this does to your freedom day…`,
-      `${K} is drafting something polite. It isn't working…`,
+      `${K} is not impressed. Not yet…`,
+      wish ? `${K} sighs. ${wish.label} is still on your wish list…` : `${K} frowns at your freedom day…`,
+      `${K} is suppressing a lecture. Barely…`,
     ] };
 
   if (/(saved|save more|cut (down|back)?|cancel|extra income|bonus|hike|increment|raise|paid off|cleared)/.test(s))
     return { face: "pleased", lines: [
       `${K} is trying not to look impressed…`,
-      `${K} is counting the days you just won back…`,
-      `${K} is checking you'll keep it up…`,
+      `${K} is quietly pleased…`,
+      `${K} is almost smiling. Almost…`,
     ] };
 
   if (/(how did i|how am i|this month|where.*(money|going)|wast|overspen|spent|spend)/.test(s))
     return { face: over ? "skeptical" : "thinking", lines: [
-      `${K} is going through your ledger…`,
-      store ? `${K} found ${store.label}${rs(store.value)} near the top…` : `${K} is adding up this month, twice…`,
-      over ? `${K} is staring at ${over.label}…` : `${K} is looking for a leak. Hopefully none…`,
+      over ? `${K} frowns at your ledger…` : `${K} squints at your ledger…`,
+      store ? `${K} winces at ${store.label}${rs(store.value)}…` : `${K} is suspicious. Habitually…`,
+      over ? `${K} is not amused by ${over.label}…` : `${K} is hoping for good news…`,
       `${K} has an opinion. Of course he does…`,
     ] };
 
   if (/(what if|change|slider|freedom|retire|sooner|later|goal)/.test(s))
     return { face: "thinking", lines: [
-      `${K} is moving your freedom day around…`,
-      `${K} is comparing before and after…`,
-      `${K} is checking the assumption behind it…`,
+      `${K} is curious now…`,
+      `${K} leans in…`,
+      `${K} is weighing it. Carefully…`,
     ] };
 
   return { face: "thinking", lines: [
-    pick([`${K} is going through your records…`, `${K} is reading your numbers…`, `${K} is flipping through the ledger…`], seed),
-    `${K} is adding it up, twice…`,
+    pick([`${K} strokes his moustache…`, `${K} adjusts his glasses…`, `${K} hums, thoughtfully…`], seed),
+    `${K} is unconvinced, so far…`,
     `${K} is choosing his words. Mostly…`,
   ] };
 }

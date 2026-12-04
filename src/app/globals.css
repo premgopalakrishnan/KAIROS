@@ -532,15 +532,19 @@ button:active > .nav-plus { transform: scale(0.94); }
 .qa-note{border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.45;background:color-mix(in oklab,#7A3E70 7%,var(--card));border:1px solid color-mix(in oklab,#7A3E70 18%,var(--line))}
 .qa-quiet{background:transparent;border-style:dashed;color:var(--muted);font-size:12.5px}
 /* Home: Kairos says, as speech bubbles from the uncle */
-.ks{display:flex;gap:10px;align-items:flex-end}
+.ks{display:flex;gap:12px;align-items:flex-start}
 .ks-face{flex:none;width:112px;height:112px;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 70%,color-mix(in oklab,#BC96B7 45%,transparent),transparent 70%)}
 .ks-face .kp{margin:0}
 .ks-face .kp-sm{width:112px;height:112px}
 .ks-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .ks-kicker{margin-left:4px}
-.ks-bubble{text-align:left;font-size:13.5px;line-height:1.45;color:var(--ink2);padding:9px 13px;border-radius:16px 16px 16px 6px;background:color-mix(in oklab,#7A3E70 7%,var(--card));border:1px solid color-mix(in oklab,#7A3E70 16%,var(--line));transition:background .15s ease,transform .16s cubic-bezier(.23,1,.32,1)}
-.ks-bubble .mood-cap{display:block}
-button.ks-bubble:not(:disabled):hover{background:color-mix(in oklab,#7A3E70 11%,var(--card))}
-button.ks-bubble:not(:disabled):active{transform:scale(.99)}
+.ks-bubble{--k:#7A3E70;text-align:left;font-size:13.5px;line-height:1.45;color:var(--ink);padding:10px 13px;border-radius:16px 16px 16px 6px;background:linear-gradient(110deg,color-mix(in oklab,var(--k) 13%,var(--card)) 0%,color-mix(in oklab,var(--k) 4%,var(--card)) 70%);border:1px solid color-mix(in oklab,var(--k) 22%,var(--line))}
+.ks-flag{--k:#D0543F}.ks-recommendation{--k:#C98A1E}.ks-praise{--k:#2E9A68}.ks-info{--k:#7A3E70}
+.ks-tag{font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:color-mix(in oklab,var(--k) 75%,var(--ink))}
+.ks-act{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;color:color-mix(in oklab,var(--k) 80%,var(--ink));background:color-mix(in oklab,var(--k) 12%,transparent);transition:background .15s ease,transform .16s cubic-bezier(.23,1,.32,1)}
+.ks-act:hover{background:color-mix(in oklab,var(--k) 20%,transparent)}.ks-act:active{transform:scale(.96)}
 .ks-wait{color:var(--muted);font-style:italic}
+.ks-kicker{display:none}
 @media (max-width:639px){.ks-face{width:64px;height:64px}.ks-face .kp-sm{width:64px;height:64px}}
+.wish-say{margin-top:6px;font-size:13px;line-height:1.45;color:var(--ink);padding:7px 10px;border-radius:12px 12px 12px 4px;background:color-mix(in oklab,#7A3E70 7%,var(--card))}
+.wish-say-who{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8B456F;margin-right:6px}

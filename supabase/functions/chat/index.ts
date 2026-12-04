@@ -80,14 +80,15 @@ const TIP_TOOL = {
   input_schema: { type: "object", properties: { items: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", properties: {
     text: { type: "string", description: "one or two short sentences in character, with the household's real numbers from FACTS" },
     mood: { type: "string", enum: MOODS },
+    kind: { type: "string", enum: ["flag", "recommendation", "praise", "info"], description: "flag = something wrong or missing (income late, overspend); recommendation = a move to make; praise = something done well; info = a heads-up (bill due)" },
     go: { type: "string", enum: ["budget", "spend", "plan", "next", "whatif", "clarify", "ledger", "home"], description: "the screen where they can act on it" },
-  }, required: ["text", "mood", "go"] } } }, required: ["items"] },
+  }, required: ["text", "mood", "kind", "go"] } } }, required: ["items"] },
 };
 const WISH_TOOL = {
   name: "rank",
   description: "Order the wish list, most sensible first.",
   input_schema: { type: "object", properties: { items: { type: "array", items: { type: "object", properties: {
-    id: { type: "string" }, priority: { type: "integer", description: "1 = buy first" }, note: { type: "string", description: "one short in-character line: why this rank" },
+    id: { type: "string" }, priority: { type: "integer", description: "1 = buy first" }, note: { type: "string", description: "one blunt in-character line: what buying it costs in work and in freedom, and whether to buy" },
   }, required: ["id", "priority", "note"] } } }, required: ["items"] },
 };
 
@@ -102,7 +103,7 @@ Deno.serve(async (req) => {
     const FACTS = `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`;
 
     if (mode === "tip") {
-      const out = await claudeTool<{ items: { text: string; mood: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 600, tool: TIP_TOOL,
+      const out = await claudeTool<{ items: { text: string; mood: string; kind: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 600, tool: TIP_TOOL,
         messages: [{ role: "user", content: `${FACTS}\n\nYou are looking over this household's money today, like the uncle who manages it. Write 2 to 4 callouts, most important first, each about a different thing. Look for:
 - income that was expected and hasn't arrived (FACTS.alerts and datasets.income_this_month): ask where it is;
 - a budget line over target or racing ahead (datasets.budget_vs_spent): call out the blunder, with the number and what it costs in days;
@@ -116,7 +117,7 @@ Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one 
       const list = (wishes ?? []).slice(0, 30);
       if (!list.length) return json({ items: [] });
       const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: WISH_TOOL,
-        messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One in-character line each.` }] });
+        messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One blunt in-character line each, using that wish's days of work and freedom delay, ending with a clear verdict (buy it, wait, or don't).` }] });
       return json({ items: out.items ?? [] });
     }
 
@@ -126,11 +127,23 @@ Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one 
       { role: "user", content: `${FACTS}\n\nUSER: ${message}` },
     ];
     while (msgs.length && msgs[0].role !== "user") msgs.shift();
-    const out = await claudeTool<{ text: string; visual?: unknown; proposal?: unknown }>({ model: MODEL_CHAT, system: sys, messages: msgs, tool: CHAT_TOOL, max_tokens: 500 });
+    // the API wants turns to alternate: fold any back-to-back turns from the same side into one
+    const turns: { role: string; content: string }[] = [];
+    for (const m of msgs) { const last = turns[turns.length - 1]; if (last && last.role === m.role) last.content += "\n\n" + m.content; else turns.push({ ...m }); }
+    type Reply = { text: string; visual?: unknown; proposal?: unknown };
+    let out: Reply;
+    try {
+      out = await claudeTool<Reply>({ model: MODEL_CHAT, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 600 });
+    } catch (e) {
+      // the bigger model is busy or refused: answer with the fast one rather than fail the person
+      console.error("chat: main model failed, falling back", (e as Error).message);
+      out = await claudeTool<Reply>({ model: MODEL_FAST, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 600 });
+    }
     const ds = facts?.datasets ?? {};
     const v = out.visual as { dataset?: string } | null | undefined;
     return json({ text: out.text, mood: (out as { mood?: string }).mood ?? null, visual: v && v.dataset && ds[v.dataset] ? v : null, proposal: out.proposal ?? null });
   } catch (e) {
+    console.error("chat failed:", (e as Error).message);
     return json({ error: (e as Error).message }, 400);
   }
 });

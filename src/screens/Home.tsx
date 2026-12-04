@@ -11,7 +11,7 @@ import { firstName, fmtDay, greeting } from "@/lib/fmt";
 import { Bar, Money, Rolling, Sheet } from "@/ui/kit";
 import { DayBars, Spark } from "@/ui/charts";
 import { CoverSheet } from "./Budget";
-import { DailyDose, SliceCard, TimeMeter } from "./Meter";
+import { DailyDose, KairosSays, SliceCard, TimeMeter } from "./Meter";
 import type { Route } from "./Shell";
 
 export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast: (m: string) => void }) {
@@ -49,6 +49,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
       </header>
 
       <TimeMeter k={k} onGo={onGo} />
+      <KairosSays k={k} onGo={onGo} />
 
       <div className={`grid gap-3 ${k.on("goal") ? "lg:grid-cols-[1.15fr_1fr]" : ""}`}>
         {k.on("goal") && <GoalCard onCoach={() => setCoach(true)} />}
