@@ -67,8 +67,12 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
             {u.role === "pending" && <span className="pill p-warn">Waiting</span>}
             <Pills size="sm" value={u.role === "pending" ? "" : u.role} onChange={(v) => v !== u.role && run({ action: "update", id: u.id, role: v }, `${u.email} is now ${ROLE_LABEL[v as "admin" | "user"]}`)}
               options={[{ value: "user", label: "User" }, { value: "admin", label: "Admin" }]} />
-            {!u.me && <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Reset password" title="Reset password" onClick={() => resetPw(u)}><KeyRound size={14} /></button>}
-            {!u.me && <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove login" title="Remove login" onClick={() => remove(u)}><Trash2 size={14} /></button>}
+            {u.me
+              ? <span className="w-[80px] text-[11px] text-muted text-center leading-tight">your password:<br />see above</span>
+              : <>
+                <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Reset password" title="Reset password" onClick={() => resetPw(u)}><KeyRound size={14} /></button>
+                <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove login" title="Remove login" onClick={() => remove(u)}><Trash2 size={14} /></button>
+              </>}
           </div>
         ))}
       </div>

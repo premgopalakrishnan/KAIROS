@@ -245,3 +245,34 @@ table.ledger tr:hover td { background: color-mix(in oklab, var(--accent) 5%, tra
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   * { transition-duration: 0ms !important; }
 }
+
+/* ---------- the time meter ---------- */
+.meter-card { position: relative; overflow: hidden; }
+.meter-card::before { content: ""; position: absolute; inset: -40% 30% auto; height: 120%; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--m) 14%, transparent), transparent); transition: background 600ms ease; }
+.meter-card > * { position: relative; }
+.meter-arc { stroke-dasharray: 1; stroke-dashoffset: 1; animation: arcdraw 900ms cubic-bezier(.23,1,.32,1) 80ms forwards; }
+@keyframes arcdraw { to { stroke-dashoffset: 0; } }
+.meter-lbl { font-size: 11px; font-weight: 800; }
+.meter-breathe { animation: breathe 3.2s ease-in-out infinite; }
+@keyframes breathe { 0%,100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.4deg); } }
+.meter-hub { transform-box: fill-box; transform-origin: center; animation: hub 2.4s ease-in-out infinite; }
+@keyframes hub { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: .7; } }
+.meter-glow { animation: glow 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes glow { 0%,100% { opacity: .55; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+.driver { transition: transform 160ms var(--ease-out), box-shadow 200ms ease; }
+.driver:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .driver:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -14px rgba(60,20,60,.5); } }
+
+/* today's dose */
+.dose { background: color-mix(in oklab, var(--ink) 3.5%, var(--glass)); border: 1px solid var(--glass-edge); transition: transform 160ms var(--ease-out), background-color 200ms ease, box-shadow 200ms ease; }
+.dose:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .dose:hover { background: color-mix(in oklab, var(--accent) 7%, var(--glass)); box-shadow: 0 10px 24px -18px rgba(60,20,60,.6); } }
+.dose-ic { width: 32px; height: 32px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: var(--plum); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+.dose-n { width: 20px; height: 20px; border-radius: 99px; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--muted); border: 1px solid var(--glass-edge); }
+.bar-grow { transform-origin: bottom; animation: growY 600ms cubic-bezier(.23,1,.32,1) both; }
+.bar-grow-x { transform-origin: left; animation: grow 600ms cubic-bezier(.23,1,.32,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .meter-arc { animation: none; stroke-dashoffset: 0; }
+  .meter-breathe, .meter-hub, .meter-glow, .bar-grow, .bar-grow-x { animation: none !important; }
+}

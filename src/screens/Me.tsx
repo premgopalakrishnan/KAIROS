@@ -5,6 +5,8 @@ import { Bell, Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, Sli
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { loadDemo, resetKairos } from "@/demo/load";
+import { fillSampleHistory } from "@/demo/fill";
+import { todayIST } from "@/lib/kairos";
 import { importRows, readFile } from "@/lib/statement";
 import { Pills, Section } from "@/ui/kit";
 import { hashPin, hasPasskey, registerPasskey } from "./Lock";
@@ -73,6 +75,12 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
     if (!confirm("Load the sample persona (Arjun)? This replaces all of Kairos's money data for every login. Connected mailboxes stay.")) return;
     setBusy("reset");
     try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Sample data loaded"); } catch (e) { toast((e as Error).message); }
+    setBusy(null);
+  };
+  const fill = async () => {
+    if (!confirm("Fill six months of sample transactions around this budget? Real transactions stay; earlier sample ones are replaced.")) return;
+    setBusy("fill");
+    try { const n = await fillSampleHistory(sb(), todayIST(), (s) => toast(s)); await refresh(); toast(`${n} sample transactions added. Every screen now has history.`); } catch (e) { toast((e as Error).message); }
     setBusy(null);
   };
   const startOver = async () => {
@@ -149,11 +157,12 @@ export default function Me({ toast }: { toast: (m: string) => void }) {
       {isAdmin && (
         <Section title="Sample data and reset">
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><RotateCcw size={16} /> Load sample data (Arjun)</button>
+            <button className="btn btn-primary" disabled={busy === "fill"} onClick={fill}><RotateCcw size={16} /> {busy === "fill" ? "Filling…" : "Fill 6 months of sample history for this budget"}</button>
+            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><RotateCcw size={16} /> Replace everything with Arjun</button>
             <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample transactions</button>
             <button className="btn btn-ghost t-bad" disabled={busy === "reset"} onClick={startOver}><RotateCcw size={16} /> Start over (run setup again)</button>
           </div>
-          <p className="text-[12px] text-muted mt-2">A made-up persona with six months of history, for demos. It is tagged, so it can be removed in one go.</p>
+          <p className="text-[12px] text-muted mt-2"><b>Fill history</b> keeps your setup and adds six months of made-up Indian transactions around it (salary, EMIs, SIPs, Blinkit, Swiggy, Amazon, Myntra…). <b>Arjun</b> replaces everything with a ready-made person. <b>Start over</b> wipes the money data so you can record setup from scratch. Sample rows are tagged, so they can be removed in one go.</p>
         </Section>
       )}
     </div>
@@ -173,10 +182,10 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
   const scan = async () => {
     setScanning(true);
     try {
-      const r = await callFn<{ found: number; added: number; skipped: number; wait?: number }>("mail-scan", { mailbox_id: mb.id, trigger: "manual" });
+      const r = await callFn<{ found: number; added: number; skipped: number; money?: number; not_bank?: number; wait?: number }>("mail-scan", { mailbox_id: mb.id, trigger: "manual" });
       if (r.wait) toast(`Next manual scan in ${r.wait}s`);
-      else toast(`Scanned · ${r.found} money mails · ${r.added} new`);
-      await refresh(["transactions", "mailboxes", "scans", "profile", "merchants"]);
+      else toast(`Scanned ${r.found} emails · ${r.money ?? r.found} looked like money · ${r.added} new transactions · ${r.not_bank ?? 0} not banking (see Clarify)`);
+      await refresh(["transactions", "mailboxes", "scans", "profile", "merchants", "mailItems"]);
     } catch (e) { toast((e as Error).message); }
     setScanning(false);
   };

@@ -23,12 +23,13 @@ function fake(): Data {
   return {
     email: "judge@kairos.demo",
     hh: { id: "h", name: "Arjun Mehta", onboarded: true },
-    profile: { id: "u", name: "Arjun", role: "admin", payday: 1, push_level: "balanced", cushion_months_now: null, focus_goal_id: null, idle_lock_minutes: 5, eye_default: false, onboarded: true, last_manual_scan_at: null, scan_interval_minutes: 360, banked_start: p.profile.banked_start, tracking_since: p.profile.tracking_since, budget_month: p.profile.budget_month, wish_monthly: p.profile.wish_monthly },
+    profile: { id: "u", name: "Arjun", role: "admin", payday: 1, push_level: "balanced", cushion_months_now: null, focus_goal_id: null, idle_lock_minutes: 5, eye_default: false, onboarded: true, last_manual_scan_at: null, scan_interval_minutes: 360, banked_start: p.profile.banked_start, tracking_since: p.profile.tracking_since, budget_month: p.profile.budget_month, wish_monthly: p.profile.wish_monthly, goal_name: "Financial freedom fund", goal_amount: 5000000, goal_date: "2031-12-01" },
     incomes: p.streams.map((s, i) => ({ id: "s-" + s.key, kind: s.kind, label: s.label, amount_monthly: s.amount_monthly, payday: s.payday, varies: false, sort: i })),
     goals: [], commitments: [], kitties: [], plans: [], merchants: [],
     categories: [...sys, ...lines], transactions: txns,
     wishes: p.wishes.map((w, i) => ({ id: "w" + i, ...w, bought_at: null, created_at: new Date().toISOString() })),
     modules: [],
+    mailItems: [{ id: "m1", ref: "x", received_at: new Date().toISOString(), sender: "friend@gmail.com", subject: "Dinner plans this weekend?", verdict: "not_bank", reason: "no amount or bank words: not a banking email" }],
     nudges: demoNudges(today, lines, txns, 120000).map((n, i) => ({ id: "n" + i, ...n })),
     mailboxes: [{ id: "m", provider: "gmail", email: "kairos.outskill@gmail.com", status: "active", scan_window_months: 6, last_scan_at: new Date().toISOString() }], scans: [],
   } as unknown as Data;

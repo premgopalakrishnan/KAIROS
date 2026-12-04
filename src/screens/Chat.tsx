@@ -18,6 +18,8 @@ interface Msg { role: "user" | "assistant"; content: string; visual?: Visual | n
 const SUGGEST = ["How am I doing this month?", "What can I buy from my wish list?", "Can I afford a phone for 80k?", "Where is my money going?", "Online shopping this month", "Which category is over?"];
 
 /** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
+const monthLabelS = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
 export function facts(k: Kairos, question: string) {
   const thisMonth = k.txns.filter((t) => monthOf(t.txn_date) === k.month && t.direction === "debit" && k.bucketOf(t) !== "transfer");
   const sum = (xs: typeof thisMonth, key: (t: (typeof thisMonth)[number]) => string) => {
@@ -29,12 +31,15 @@ export function facts(k: Kairos, question: string) {
   const datasets: Record<string, { label: string; value: number; note?: string }[]> = {
     spend_by_category_this_month: sum(thisMonth, (t) => k.categoryName(t)),
     spend_by_store_this_month: sum(thisMonth, (t) => k.merchantName(t)).slice(0, 10),
-    online_shopping_this_month: sum(thisMonth.filter((t) => t.online && /shop/i.test(k.categoryName(t))), (t) => k.merchantName(t)),
+    online_shopping_this_month: sum(thisMonth.filter((t) => t.online), (t) => k.merchantName(t)),
     budget_vs_spent: k.status.lines.map((l) => ({ label: l.cat.name, value: Math.round(l.spent), note: `target ₹${Math.round(l.target)}, ${Math.round(l.pct * 100)}% used, ${l.state}, bucket ${l.bucket}` })),
     wish_list: k.wishes.map((x) => ({ label: x.wish.name, value: x.wish.amount, note: `${x.state === "ready" ? "ready now" : x.state === "soon" ? `in about ${x.months} months` : "hold for now"}, ${timeLabel(x.days)} of extra work` })),
     income_this_month: k.inc.map((s) => ({ label: s.stream.label ?? s.stream.kind, value: s.received, note: `expected ₹${s.stream.amount_monthly} by day ${s.dueDay}, ${s.state}` })),
   };
+  const g = k.goal;
   return {
+    goal: g ? { name: g.name, amount: g.input.amount, saved: Math.round(g.input.saved), progress_pct: Math.round(g.pct * 100), saving_pace_per_month: Math.round(g.input.pace), reach_at_pace: g.eta ? monthLabelS(g.eta) : "never at this pace", time_to_reach: timeLabel(g.months * 30), agreed_date: g.date ?? "not agreed", needed_per_month_for_date: g.need ? Math.round(g.need.perMonth) : null, gap_per_month: g.need ? Math.round(g.need.gap) : null, on_track: g.onTrack } : "no goal set yet",
+    purchase_delay_on_goal: amt && g && g.input.pace ? timeLabel((amt / g.input.pace) * 30) : null,
     today: k.today,
     expected_income_monthly: k.income.value,
     bucket_targets_monthly: k.totals,
@@ -67,6 +72,15 @@ export default function Chat() {
   useEffect(() => {
     try { const p = JSON.parse(localStorage.getItem("kairos.bubble") || "null"); if (p) { x.set(p.x); y.set(p.y); } } catch {}
   }, [x, y]);
+  // "Ask Kairos" buttons elsewhere open the chat with a question
+  const form = useRef<HTMLFormElement>(null);
+  const [auto, setAuto] = useState(0);
+  useEffect(() => { if (auto) { const t = setTimeout(() => form.current?.requestSubmit(), 300); return () => clearTimeout(t); } }, [auto]);
+  useEffect(() => {
+    const on = (e: Event) => { const q = (e as CustomEvent<string>).detail; setOpen(true); if (q) { setText(q); setAuto(Date.now()); } };
+    window.addEventListener("kairos:ask", on);
+    return () => window.removeEventListener("kairos:ask", on);
+  }, []);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
 
   const opening = useMemo(() => {
@@ -149,7 +163,7 @@ export default function Chat() {
             <div className="px-3 pt-2 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
               {SUGGEST.map((s) => <button key={s} className="chip shrink-0" onClick={() => send(s)}>{s}</button>)}
             </div>
-            <form className="p-3 flex gap-2 shrink-0" style={{ paddingBottom: "calc(12px + var(--safe-b))" }} onSubmit={(e) => { e.preventDefault(); send(text); }}>
+            <form ref={form} className="p-3 flex gap-2 shrink-0" style={{ paddingBottom: "calc(12px + var(--safe-b))" }} onSubmit={(e) => { e.preventDefault(); send(text); }}>
               <input className="input" placeholder='Ask, or log: "spent 450 on lunch"' value={text} onChange={(e) => setText(e.target.value)} />
               <button aria-label="Send" className="btn btn-primary w-12 p-0 shrink-0" disabled={!text.trim() || busy}><ArrowUp size={18} /></button>
             </form>

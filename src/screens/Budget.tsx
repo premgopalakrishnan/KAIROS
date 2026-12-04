@@ -5,16 +5,13 @@ import { BUCKET_HINT, BUCKET_LABEL, BUCKETS, inr, monthLabel, plannedPot, timeLa
 import { ordinal, useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { Bar, Money, Pills, Sheet, soft } from "@/ui/kit";
-import { OnlineView, TrendsView } from "./Trends";
+import { Bar, Money, Sheet } from "@/ui/kit";
 import type { Route } from "./Shell";
 
 export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toast: (m: string) => void }) {
   const k = useKairos()!;
   const [cover, setCover] = useState<string | null>(null);
   const [realloc, setRealloc] = useState(false);
-  const [view, setView] = useState<"budget" | "trends" | "online">("budget");
-  const views = [{ value: "budget" as const, label: "Budget" }, ...(k.on("trends") ? [{ value: "trends" as const, label: "Trends" }] : []), ...(k.on("online") ? [{ value: "online" as const, label: "Online shopping" }] : [])];
   const allocated = k.totals.fixed + k.totals.savings + k.totals.planned + k.totals.living;
   const free = k.income.value - allocated;
 
@@ -27,14 +24,10 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
         </div>
         <div className="flex gap-2">
           {k.on("cover") && <button className="btn btn-ghost h-10" onClick={() => setRealloc(true)}><ArrowLeftRight size={16} /> Reallocate</button>}
-          <button className="btn btn-ghost h-10" onClick={() => onGo("settings")}><Settings2 size={16} /> Edit targets</button>
+          <button className="btn btn-ghost h-10" onClick={() => onGo("configure")}><Settings2 size={16} /> Edit targets</button>
         </div>
       </header>
 
-      {views.length > 1 && <Pills value={view} onChange={(v) => soft(() => setView(v))} options={views} />}
-      {view === "trends" && <TrendsView />}
-      {view === "online" && <OnlineView />}
-      {view === "budget" && <>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 stagger">
         <div className="tile"><div className="kicker">Expected income</div><div className="text-[20px] font-extrabold mt-1"><Money v={k.income.value} roll /></div><div className="text-[11.5px] text-muted">{k.streams.length} stream{k.streams.length === 1 ? "" : "s"}</div></div>
         <div className="tile tint-fixed"><div className="kicker">Fixed commitments</div><div className="text-[20px] font-extrabold mt-1"><Money v={k.totals.fixed} roll /></div><div className="text-[11.5px] text-muted">goes out first</div></div>
@@ -52,11 +45,11 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
         </div>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="space-y-4">
         {BUCKETS.map((b) => {
           const x = k.status.buckets[b];
           return (
-            <section key={b} className={`card p-4 ${b === "living" ? "lg:row-span-2" : ""}`}>
+            <section key={b} className={`tile tint-${b} p-4 md:p-5`}>
               <div className="flex items-start justify-between gap-2 mb-1">
                 <div>
                   <h2 className="text-[15px] font-extrabold flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: `var(--t-${b})` }} />{BUCKET_LABEL[b]}</h2>
@@ -67,8 +60,9 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
                   <div className="text-[11.5px] text-muted">of <Money v={x.target} /> · {Math.round(x.pct * 100)}%</div>
                 </div>
               </div>
-              <div className="mt-2 divide-y divide-[color:var(--glass-edge)]">
-                {x.lines.length === 0 && <p className="text-[13px] text-muted py-2">No lines yet. Add them in Settings.</p>}
+              <div className="mt-2"><Bar pct={x.pct} over={b === "living" && x.pct > 1} tint={`var(--t-${b})`} /></div>
+              <div className="mt-3 grid gap-x-8 md:grid-cols-2">
+                {x.lines.length === 0 && <p className="text-[13px] text-muted py-2">No lines yet. Add them in Configure.</p>}
                 {x.lines.map((l) => <LineRow key={l.cat.id} l={l} today={k.today} days={k.days} onCover={k.on("cover") ? () => setCover(l.cat.id) : null} />)}
               </div>
             </section>
@@ -76,7 +70,6 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
         })}
       </div>
 
-      </>}
       <CoverSheet lineId={cover} onClose={() => setCover(null)} toast={toast} />
       <ReallocateSheet open={realloc} onClose={() => setRealloc(false)} toast={toast} />
     </div>
@@ -87,7 +80,7 @@ function LineRow({ l, today, days, onCover }: { l: LineStatus; today: string; da
   const over = l.state === "over";
   const pot = l.bucket === "planned" ? plannedPot(l.cat, today) : null;
   return (
-    <div className="py-2.5">
+    <div className="py-3 border-t border-[color:var(--glass-edge)] flex flex-col">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="font-bold text-[13.5px] truncate">{l.cat.name}</div>
@@ -107,7 +100,7 @@ function LineRow({ l, today, days, onCover }: { l: LineStatus; today: string; da
           {onCover && <button className="chip h-7" data-on="true" onClick={onCover}>Cover it</button>}
         </div>
       )}
-      {!over && l.bucket === "living" && l.target > 0 && <div className="text-[11.5px] text-muted mt-1">{inr(Math.max(0, l.left))} left</div>}
+      {!over && l.bucket === "living" && l.target > 0 && <div className="text-[11.5px] text-muted mt-1">{inr(Math.max(0, l.left))} left · {timeLabel(days(Math.max(0, l.left)))} of freedom</div>}
     </div>
   );
 }

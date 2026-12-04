@@ -1,20 +1,18 @@
 "use client";
 import { useState } from "react";
-import { animate, motion, useMotionValue, useTransform } from "motion/react";
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { BUCKET_LABEL, inr, timeLabel } from "@/engine/budget";
 import type { Transaction } from "@/engine/types";
-import { cleanName, useKairos } from "@/lib/kairos";
+import { cleanName, useKairos, type Kairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { fmtDate } from "@/lib/fmt";
-import { Money } from "@/ui/kit";
+import { Money, soft } from "@/ui/kit";
 
 export default function Clarify({ toast }: { toast: (m: string) => void }) {
   const k = useKairos()!;
   const { refresh, patch } = useStore();
   const queue = k.clarify;
-  const top = queue[0];
   const sys = (name: string) => k.system.find((c) => c.name === name)?.id ?? null;
 
   const drop = (t: Transaction, change: Partial<Transaction>) =>
@@ -56,71 +54,121 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
     refresh(["transactions"]);
   };
 
-  const living = k.lines.filter((l) => l.bucket === "living");
-  const others = k.lines.filter((l) => l.bucket !== "living");
-
+  const [list, setList] = useState<"questions" | "money" | "payees" | "mail">("questions");
+  const [q, setQ] = useState("");
+  const match = (t: Transaction) => !q || `${t.merchant_raw} ${t.amount} ${t.txn_date} ${fmtDate(t.txn_date)}`.toLowerCase().includes(q.toLowerCase());
+  const debits = queue.filter((t) => t.direction === "debit").filter(match);
+  const credits = queue.filter((t) => t.direction === "credit").filter(match);
+  const { data } = useStore();
+  const payees = (data!.merchants ?? []).filter((m) => m.default_category_id && (!q || m.clean_name.toLowerCase().includes(q.toLowerCase())));
+  const mail = (data!.mailItems ?? []).filter((m) => m.verdict !== "transaction" && (!q || `${m.subject} ${m.sender}`.toLowerCase().includes(q.toLowerCase())));
+  const lists = [
+    { v: "questions" as const, t: "Questions for you", sub: "money out, purpose unknown", n: debits.length, hot: true },
+    { v: "money" as const, t: "Money to explain", sub: "money in, source unknown", n: credits.length, hot: true },
+    { v: "payees" as const, t: "Remembered payees", sub: "answered once, applied always", n: payees.length },
+    { v: "mail" as const, t: "Not money emails", sub: "seen in the mailbox, not counted", n: mail.length },
+  ];
   return (
-    <div className="space-y-4 max-w-[620px] mx-auto">
-      <div className="rise">
-        <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Clarify</h1>
-        <p className="text-muted text-[14px]">{queue.length ? `${queue.length} item${queue.length > 1 ? "s" : ""} Kairos wasn't sure about. Answer once and the payee is remembered.` : "All clear. Nothing to clarify."}</p>
-      </div>
-
-      <div className="relative h-[280px]">
-        {queue.slice(0, 3).reverse().map((t, i, arr) => {
-          const depth = arr.length - 1 - i;
-          return depth === 0
-            ? <SwipeCard key={t.id} t={t} days={k.days(t.amount)} onLeft={() => asTransfer(t)} />
-            : <div key={t.id} className="absolute inset-0 card" style={{ transform: `translateY(${depth * 10}px) scale(${1 - depth * 0.04})`, opacity: 1 - depth * 0.3 }} />;
-        })}
-        {!top && <div className="absolute inset-0 card grid place-items-center text-ink2"><div className="text-center"><Check className="mx-auto mb-2 t-ok" size={36} />Everything is clear.</div></div>}
-      </div>
-
-      {top && top.direction === "debit" && (
-        <div className="card p-4 space-y-3">
-          <div className="label">{BUCKET_LABEL.living}</div>
-          <div className="flex flex-wrap gap-2">{living.map((l) => <button key={l.id} className="chip" onClick={() => asSpend(top, l.id, l.name)}>{l.name}</button>)}</div>
-          <div className="label pt-1">Other</div>
-          <div className="flex flex-wrap gap-2">
-            {others.map((l) => <button key={l.id} className="chip" onClick={() => asSpend(top, l.id, l.name)}>{l.name}</button>)}
-            <button className="chip" onClick={() => asTransfer(top)}><ArrowLeft size={13} /> My own transfer</button>
-          </div>
+    <div className="space-y-4">
+      <section className="card p-4 md:p-5">
+        <h1 className="text-[22px] md:text-[26px] font-extrabold tracking-tight">Clarify</h1>
+        <p className="text-[13px] text-muted">Everything Kairos needs from you, and the record of what has been settled. Answer once: the payee is remembered for good.</p>
+        <input className="input mt-3 md:max-w-[560px]" placeholder="Search Clarify: a name, amount or date (e.g. Ravi, 1200, 3 Dec)" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="grid gap-2.5 grid-cols-2 lg:grid-cols-4 mt-4">
+          {lists.map((l) => (
+            <button key={l.v} onClick={() => soft(() => setList(l.v))} className={`text-left rounded-2xl p-3.5 border transition-all ${list === l.v ? "shadow-md" : "hover:-translate-y-0.5"}`}
+              style={{ background: list === l.v ? "linear-gradient(160deg, #F4E3EE, #fff)" : "var(--glass-2)", borderColor: list === l.v ? "color-mix(in oklab, var(--accent) 35%, transparent)" : "var(--glass-brd)" }}>
+              <div className="flex items-start justify-between gap-2"><span className="font-extrabold text-[15px] leading-tight">{l.t}</span><span className={`pill ${l.n && l.hot ? "" : "p-mute"}`} style={l.n && l.hot ? { background: "var(--plum)", color: "#fff" } : undefined}>{l.n}</span></div>
+              <div className="text-[12px] text-muted mt-1">{l.sub}</div>
+            </button>
+          ))}
         </div>
-      )}
-      {top && top.direction === "credit" && (
-        <div className="card p-4 space-y-3">
-          <div className="label">Money in · what is it?</div>
-          <div className="flex flex-wrap gap-2">
-            {k.streams.map((s) => <button key={s.id} className="chip" onClick={() => asIncome(top, s.id, s.label ?? s.kind)}>{s.label ?? s.kind}</button>)}
-            <button className="chip" data-on="true" onClick={() => newStream(top)}>+ New income stream</button>
-            <button className="chip" onClick={() => asRefund(top)}>Refund</button>
-            <button className="chip" onClick={() => asTransfer(top)}>My own transfer</button>
-          </div>
+      </section>
+
+      <section className="card p-4 md:p-5">
+        <h2 className="text-[16px] font-extrabold">{lists.find((l) => l.v === list)!.t}</h2>
+        <p className="text-[12.5px] text-muted mb-1">{list === "questions" ? "Pick what each payment was. Kairos files it and every future payment to the same payee." : list === "money" ? "Is it income, a refund, or your own money moving between accounts?" : list === "payees" ? "Change a payee's category and every future payment follows." : "Emails the scan read but did not count: offers, OTPs, statements and anything that is not a bank alert."}</p>
+        <div className="divide-y divide-[color:var(--glass-edge)]">
+          {list === "questions" && debits.map((t) => <AskRow key={t.id} t={t} k={k} onSpend={asSpend} onTransfer={asTransfer} />)}
+          {list === "money" && credits.map((t) => <MoneyRow key={t.id} t={t} k={k} onIncome={asIncome} onNew={newStream} onRefund={asRefund} onTransfer={asTransfer} />)}
+          {list === "payees" && payees.map((m) => <PayeeRow key={m.id} id={m.id} name={m.clean_name} catId={m.default_category_id!} k={k} toast={toast} />)}
+          {list === "mail" && mail.map((m) => (
+            <div key={m.id} className="py-3 grid grid-cols-[auto_1fr_auto] gap-3 items-center">
+              <span className="pill p-mute">{m.verdict === "not_bank" ? "Not banking" : m.verdict === "promo" ? "Offer" : "Skipped"}</span>
+              <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{m.subject || "(no subject)"}</div><div className="text-[12px] text-muted truncate">from {m.sender} · {fmtDate(m.received_at.slice(0, 10))}{m.reason ? ` · ${m.reason}` : ""}</div></div>
+              <span className="text-[12px] text-muted">not counted</span>
+            </div>
+          ))}
         </div>
-      )}
-      {top && <p className="text-center text-[12px] text-muted">Swipe the card left if it was a transfer between your own accounts.</p>}
+        {((list === "questions" && !debits.length) || (list === "money" && !credits.length) || (list === "payees" && !payees.length) || (list === "mail" && !mail.length)) && (
+          <div className="py-8 text-center text-ink2"><Check className="mx-auto mb-2 t-ok" size={30} />{q ? "Nothing matches the search." : "Nothing here. All clear."}</div>
+        )}
+      </section>
     </div>
   );
 }
 
-function SwipeCard({ t, days, onLeft }: { t: Transaction; days: number | null; onLeft: () => void }) {
-  const x = useMotionValue(0);
-  const rot = useTransform(x, [-200, 200], [-7, 7]);
-  const leftHint = useTransform(x, [-120, -20], [1, 0]);
-  const credit = t.direction === "credit";
+const prio = (a: number) => (a >= 5000 ? ["High", "p-bad"] : a >= 1000 ? ["Medium", "p-warn"] : ["Low", "p-mute"]);
+
+function AskRow({ t, k, onSpend, onTransfer }: { t: Transaction; k: Kairos; onSpend: (t: Transaction, id: string, name: string) => void; onTransfer: (t: Transaction) => void }) {
+  const [pick, setPick] = useState("");
+  const [p, cls] = prio(t.amount);
   return (
-    <motion.div
-      className={`absolute inset-0 tile ${credit ? "tint-ok" : "tint-living"} p-6 flex flex-col touch-none cursor-grab active:cursor-grabbing`}
-      style={{ x, rotate: rot }}
-      drag="x" dragElastic={0.6} dragConstraints={{ left: 0, right: 0 }}
-      onDragEnd={(_, i) => { if (i.offset.x < -110 || i.velocity.x < -600) animate(x, -600, { duration: 0.25 }).then(onLeft); }}
-      initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25 }}
-    >
-      <motion.div style={{ opacity: leftHint }} className="absolute top-4 left-4 pill p-mute">OWN TRANSFER</motion.div>
-      <div className="text-[12.5px] text-muted mt-5">{fmtDate(t.txn_date)} · {t.channel.toUpperCase()} · {credit ? "money in" : "money out"}</div>
-      <div className="text-[46px] font-extrabold tracking-tight leading-none mt-2"><Money v={t.amount} /></div>
-      <div className="text-[16px] font-semibold mt-3 break-all">{t.merchant_raw}</div>
-      <div className="mt-auto text-[13px] text-ink2">{credit ? `If this is income, it adds ${inr(t.amount)} to this month.` : <>If this was spending, it cost <b className="t-acc">{timeLabel(days)} of extra work</b>.</>}</div>
-    </motion.div>
+    <div className="py-3.5 grid gap-3 md:grid-cols-[1fr_380px] items-center">
+      <div className="min-w-0">
+        <div className="flex items-start gap-2"><span className={`pill ${cls} shrink-0 mt-0.5`}>{p}</span>
+          <span className="font-bold text-[15px]"><Money v={t.amount} /> to {cleanName(t.merchant_raw)} on {fmtDate(t.txn_date)}: what was it?</span></div>
+        <div className="text-[12.5px] text-muted mt-1 ml-1">{t.channel.toUpperCase()} · {t.merchant_raw} · cost {timeLabel(k.days(t.amount))} of work</div>
+      </div>
+      <div className="flex gap-2">
+        <select className="input input-sm flex-1" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose a category…</option>
+          {(["living", "planned", "fixed", "savings"] as const).map((b) => (
+            <optgroup key={b} label={BUCKET_LABEL[b]}>{k.lines.filter((l) => l.bucket === b).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>
+          ))}
+          <option value="__transfer">My own transfer (not spend)</option>
+        </select>
+        <button className="btn btn-primary h-[38px] px-4" disabled={!pick} onClick={() => (pick === "__transfer" ? onTransfer(t) : onSpend(t, pick, k.lines.find((l) => l.id === pick)!.name))}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+function MoneyRow({ t, k, onIncome, onNew, onRefund, onTransfer }: { t: Transaction; k: Kairos; onIncome: (t: Transaction, id: string, label: string) => void; onNew: (t: Transaction) => void; onRefund: (t: Transaction) => void; onTransfer: (t: Transaction) => void }) {
+  const [pick, setPick] = useState("");
+  const go = () => { if (pick === "__new") onNew(t); else if (pick === "__refund") onRefund(t); else if (pick === "__transfer") onTransfer(t); else { const s = k.streams.find((x) => x.id === pick)!; onIncome(t, s.id, s.label ?? s.kind); } };
+  return (
+    <div className="py-3.5 grid gap-3 md:grid-cols-[1fr_380px] items-center">
+      <div className="min-w-0">
+        <div className="flex items-start gap-2"><span className="pill p-ok shrink-0 mt-0.5">Money in</span><span className="font-bold text-[15px]"><Money v={t.amount} /> from {cleanName(t.merchant_raw)} on {fmtDate(t.txn_date)}: what is it?</span></div>
+        <div className="text-[12.5px] text-muted mt-1 ml-1">If it is income, it adds {inr(t.amount)} to this month and Kairos watches for it next month too.</div>
+      </div>
+      <div className="flex gap-2">
+        <select className="input input-sm flex-1" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose…</option>
+          <optgroup label="Income">{k.streams.map((s) => <option key={s.id} value={s.id}>{s.label ?? s.kind}</option>)}<option value="__new">+ New income stream</option></optgroup>
+          <option value="__refund">Refund (not income)</option>
+          <option value="__transfer">My own transfer</option>
+        </select>
+        <button className="btn btn-primary h-[38px] px-4" disabled={!pick} onClick={go}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+function PayeeRow({ id, name, catId, k, toast }: { id: string; name: string; catId: string; k: Kairos; toast: (m: string) => void }) {
+  const { refresh } = useStore();
+  const change = async (v: string) => {
+    await sb().from("merchants").update({ default_category_id: v }).eq("id", id);
+    toast(`${name} → ${k.catById.get(v)?.name}. Future payments follow.`);
+    refresh(["merchants"]);
+  };
+  return (
+    <div className="py-3 grid grid-cols-[1fr_260px] gap-3 items-center">
+      <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{name}</div><div className="text-[12px] text-muted">always filed as {k.catById.get(catId)?.name ?? "—"}</div></div>
+      <select className="input input-sm" value={catId} onChange={(e) => change(e.target.value)}>
+        {k.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select>
+    </div>
   );
 }

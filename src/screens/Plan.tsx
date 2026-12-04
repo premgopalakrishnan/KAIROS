@@ -1,11 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Check, Gift, Plus, Sparkles, Trash2, TrendingUp } from "lucide-react";
-import { inr, neededForTarget, projectPlan, timeLabel, type WhatIf } from "@/engine/budget";
+import { addMonths, BUCKET_LABEL, BUCKETS, inr, monthLabel, monthlyShare, monthName, neededForTarget, plannedPot, projectPlan, timeLabel, type WhatIf } from "@/engine/budget";
 import { useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
-import { Money, Pills, Rolling } from "@/ui/kit";
+import { Money, Pills, Rolling, soft } from "@/ui/kit";
 import { facts } from "./Chat";
 
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
@@ -21,6 +21,7 @@ export default function Plan({ toast }: { toast: (m: string) => void }) {
   const [read, setRead] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<WhatIf>) => setW((x) => ({ ...x, ...patch }));
+  const [tab, setTab] = useState<"upcoming" | "next" | "whatif">("upcoming");
 
   const askAI = async () => {
     setBusy(true); setRead(null);
@@ -58,6 +59,10 @@ export default function Plan({ toast }: { toast: (m: string) => void }) {
         <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Plan</h1>
       </header>
 
+      <Pills value={tab} onChange={(v) => soft(() => setTab(v))} options={[{ value: "upcoming", label: "Upcoming" }, { value: "next", label: "Plan next month" }, { value: "whatif", label: "What-If and goals" }]} />
+      {tab === "upcoming" && <UpcomingView />}
+      {tab === "next" && <NextMonthView />}
+      {tab === "whatif" && <>
       <div className="grid gap-3 lg:grid-cols-[1.35fr_1fr] items-start">
         <div className="space-y-3">
           <section className="card p-4 md:p-5">
@@ -108,6 +113,7 @@ export default function Plan({ toast }: { toast: (m: string) => void }) {
 
         {k.on("wishlist") && <WishList toast={toast} />}
       </div>
+      </>}
     </div>
   );
 }
@@ -181,5 +187,181 @@ function WishList({ toast }: { toast: (m: string) => void }) {
       </form>
       {bought.length > 0 && <p className="text-[12px] text-muted mt-3">Bought: {bought.map((b) => b.name).join(", ")}</p>}
     </section>
+  );
+}
+
+
+/* ---------- what is coming: one list, dated, built from income streams, fixed and savings lines, and planned extras ---------- */
+type Up = { date: string; label: string; amount: number; kind: "in" | "bill" | "saving" | "planned"; note: string };
+function upcomingItems(k: NonNullable<ReturnType<typeof useKairos>>, horizonDays = 60): Up[] {
+  const out: Up[] = [];
+  const t0 = new Date(k.today + "T00:00:00Z").getTime();
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const onDay = (monthIso: string, day: number) => { const d = new Date(monthIso + "T00:00:00Z"); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); return iso(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), Math.min(day, last))); };
+  const months = [0, 1, 2].map((n) => addMonths(k.today, n));
+  for (const [mi, m] of months.entries()) {
+    for (const s of k.inc) {
+      const date = onDay(m, s.dueDay);
+      if (mi === 0 && s.state === "received") continue;
+      out.push({ date: mi === 0 && s.state === "late" ? k.today : date, label: s.stream.label ?? s.stream.kind, amount: s.stream.amount_monthly, kind: "in", note: mi === 0 && s.state === "late" ? `late · expected by the ${s.dueDay}` : "expected" });
+    }
+    for (const l of k.status.lines) {
+      if (l.bucket !== "fixed" && l.bucket !== "savings") continue;
+      if (mi === 0 && l.spent >= l.target * 0.99) continue;
+      const due = l.cat.due_day ?? 5;
+      const date = onDay(m, due);
+      out.push({ date: mi === 0 && date < k.today ? k.today : date, label: l.cat.name, amount: mi === 0 ? l.target - l.spent : l.target, kind: l.bucket === "savings" ? "saving" : "bill", note: mi === 0 && date < k.today ? "not paid yet" : l.bucket === "savings" ? "goes to savings" : "fixed commitment" });
+    }
+    for (const c of k.lines.filter((x) => x.bucket === "planned" && x.due_month === Number(m.slice(5, 7)))) {
+      const pot = plannedPot(c, k.today);
+      out.push({ date: onDay(m, 15), label: c.name, amount: c.annual_amount ?? 0, kind: "planned", note: `planned extra · ${inr(pot.parked)} parked so far` });
+    }
+  }
+  return out.filter((x) => (new Date(x.date + "T00:00:00Z").getTime() - t0) / 864e5 <= horizonDays && x.amount > 0).sort((a, b) => a.date.localeCompare(b.date));
+}
+const KIND = { in: ["Income", "p-ok"], bill: ["Bill", "p-acc"], saving: ["Saving", "p-mute"], planned: ["Planned", "p-warn"] } as const;
+
+export function UpcomingView() {
+  const k = useKairos()!;
+  const { eye } = useStore();
+  const items = upcomingItems(k, 60);
+  const t0 = new Date(k.today + "T00:00:00Z").getTime();
+  const inDays = (d: string) => Math.round((new Date(d + "T00:00:00Z").getTime() - t0) / 864e5);
+  const out30 = items.filter((x) => x.kind !== "in" && inDays(x.date) <= 30);
+  const out7 = out30.filter((x) => inDays(x.date) <= 7);
+  const in30 = items.filter((x) => x.kind === "in" && inDays(x.date) <= 30);
+  const sum = (xs: Up[]) => xs.reduce((s, x) => s + x.amount, 0);
+  const days = Array.from({ length: 31 }, (_, i) => ({ i, date: new Date(t0 + i * 864e5).toISOString().slice(0, 10) })).map((d) => ({ ...d, out: sum(out30.filter((x) => x.date === d.date)) }));
+  const max = Math.max(1, ...days.map((d) => d.out));
+  const [hover, setHover] = useState<number | null>(null);
+  const short = (n: number) => (eye ? "₹••" : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${Math.round(n)}`);
+  // group the list by week
+  const weeks = new Map<string, Up[]>();
+  for (const x of items.filter((y) => y.kind !== "in")) { const d = new Date(x.date + "T00:00:00Z"); const mon = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); weeks.set(mon, [...(weeks.get(mon) ?? []), x]); }
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
+        <div className="tile tint-bad"><div className="kicker">Next 7 days</div><div className="text-[24px] font-extrabold"><Money v={sum(out7)} roll /></div><div className="text-[12px] text-muted">{out7.length} payments going out</div></div>
+        <div className="tile tint-fixed"><div className="kicker">Next 30 days</div><div className="text-[24px] font-extrabold"><Money v={sum(out30)} roll /></div><div className="text-[12px] text-muted">{out30.length} payments going out</div></div>
+        <div className="tile tint-ok"><div className="kicker">Coming in · 30 days</div><div className="text-[24px] font-extrabold t-ok"><Money v={sum(in30)} roll /></div><div className="text-[12px] text-muted">{in30.length} income {in30.length === 1 ? "credit" : "credits"}</div></div>
+        <div className={`tile ${sum(in30) - sum(out30) >= 0 ? "tint-savings" : "tint-bad"}`}><div className="kicker">Left after these</div><div className="text-[24px] font-extrabold"><Money v={sum(in30) - sum(out30)} roll /></div><div className="text-[12px] text-muted">before daily living</div></div>
+      </div>
+
+      <section className="card p-4 md:p-5">
+        <h2 className="text-[16px] font-extrabold">Next 30 days, day by day</h2>
+        <p className="text-[12.5px] text-muted">Bills, savings and planned extras with a known date · hover a day.</p>
+        <div className="relative h-[180px] mt-6 flex items-end gap-[3px]">
+          {days.map((d) => (
+            <div key={d.i} className="flex-1 h-full flex flex-col justify-end items-center relative" onMouseEnter={() => setHover(d.i)} onMouseLeave={() => setHover(null)}>
+              {hover === d.i && d.out > 0 && <div className="absolute -top-2 z-10 card px-2 py-1 text-[11.5px] whitespace-nowrap -translate-y-full">{new Date(d.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · <b>{short(d.out)}</b></div>}
+              <div className="w-full rounded-t-md" style={{ height: d.out ? `${Math.max(3, (d.out / max) * 100)}%` : 2, background: d.out ? (d.i <= 7 ? "#7E3F68" : "#4B3FA0") : "var(--line)", transformOrigin: "bottom", animation: `growY .5s var(--ease-out) ${d.i * 12}ms both` }} />
+              <div className="h-5 text-[11px] text-muted mt-1">{d.i % 3 === 0 ? Number(d.date.slice(8, 10)) : ""}</div>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-4 text-[12.5px] mt-2"><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[4px]" style={{ background: "#7E3F68" }} />Next 7 days</span><span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[4px]" style={{ background: "#4B3FA0" }} />Later</span></div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] items-start">
+        <section className="card p-4 md:p-5">
+          <h2 className="text-[16px] font-extrabold">What is coming up</h2>
+          <p className="text-[12.5px] text-muted mb-2">Next 60 days, by week.</p>
+          {[...weeks.entries()].map(([w, xs]) => (
+            <div key={w} className="mb-2">
+              <div className="kicker py-2 border-b border-[color:var(--glass-edge)]">Week of {new Date(w).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} · {short(sum(xs))}</div>
+              {xs.map((x, n) => {
+                const d = inDays(x.date);
+                return (
+                  <div key={n} className="grid grid-cols-[72px_1fr_auto_auto] items-center gap-3 py-2.5 border-b border-[color:var(--glass-edge)]">
+                    <div><div className="text-[13.5px]">{new Date(x.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</div><span className={`pill ${d <= 3 ? "p-bad" : "p-mute"}`}>{d <= 0 ? "today" : `in ${d} d`}</span></div>
+                    <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{x.label}</div><div className="text-[12px] text-muted truncate">{x.note}</div></div>
+                    <span className={`pill ${KIND[x.kind][1]} hidden sm:inline-flex`}>{KIND[x.kind][0]}</span>
+                    <b className="num text-right min-w-[80px]"><Money v={x.amount} /></b>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+          {!weeks.size && <p className="text-[13px] text-muted">Nothing dated yet. Add due days to fixed lines in Configure.</p>}
+        </section>
+        <section className="card p-4 md:p-5">
+          <h2 className="text-[16px] font-extrabold">Money coming in</h2>
+          <p className="text-[12.5px] text-muted mb-2">Income streams expected in the next 60 days.</p>
+          {items.filter((x) => x.kind === "in").map((x, n) => (
+            <div key={n} className="flex items-start justify-between gap-3 py-2.5 border-b border-[color:var(--glass-edge)]">
+              <div><div className="font-semibold text-[14px]">{x.label}</div><div className="text-[12px] text-muted">{new Date(x.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} · {x.note}</div></div>
+              <b className="num t-ok">+<Money v={x.amount} /></b>
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- next month: the one number to keep aside, and how it is built ---------- */
+export function NextMonthView() {
+  const k = useKairos()!;
+  const next = addMonths(k.today, 1);
+  const [basis, setBasis] = useState<"budget" | "last" | "avg3">("budget");
+  const [buffer, setBuffer] = useState(10);
+  const [off, setOff] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("kairos.nextOff") ?? "[]")); } catch { return new Set(); } });
+  const flip = (id: string) => setOff((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); try { localStorage.setItem("kairos.nextOff", JSON.stringify([...n])); } catch {} return n; });
+  const living = k.lines.filter((l) => l.bucket === "living");
+  const spentIn = (id: string, back: number) => (k.txns as { category_id: string | null; direction: string; txn_date: string; amount: number }[]).filter((t) => t.category_id === id && t.direction === "debit" && t.txn_date.slice(0, 7) === addMonths(k.today, -back).slice(0, 7)).reduce((s, t) => s + t.amount, 0);
+  const everyday = (id: string, target: number) => basis === "budget" ? target : basis === "last" ? spentIn(id, 1) : (spentIn(id, 1) + spentIn(id, 2) + spentIn(id, 3)) / 3;
+  const groups = [
+    { title: "Fixed commitments", rows: k.lines.filter((l) => l.bucket === "fixed").map((l) => ({ id: l.id, name: l.name, note: l.due_day ? `due on the ${l.due_day}` : "monthly", amount: l.monthly_target })) },
+    { title: "Savings and investments", rows: k.lines.filter((l) => l.bucket === "savings").map((l) => ({ id: l.id, name: l.name, note: "goes to savings", amount: l.monthly_target })) },
+    { title: "Planned extras, parked", rows: k.lines.filter((l) => l.bucket === "planned").map((l) => ({ id: l.id, name: l.name, note: `${inr(l.annual_amount ?? 0)} due in ${monthName(l.due_month ?? 12)}`, amount: monthlyShare(l) })) },
+    { title: `Daily living · ${basis === "budget" ? "your targets" : basis === "last" ? "last full month" : "3-month average"}`, rows: living.map((l) => ({ id: l.id, name: l.name, note: `target ${inr(l.monthly_target)}`, amount: Math.round(everyday(l.id, l.monthly_target)) })) },
+  ];
+  const sub = (rows: { id: string; amount: number }[]) => rows.filter((r) => !off.has(r.id)).reduce((s, r) => s + r.amount, 0);
+  const base = groups.reduce((s, g) => s + sub(g.rows), 0);
+  const buf = (sub(groups[3].rows) * buffer) / 100;
+  const keep = Math.ceil((base + buf) / 1000) * 1000;
+  const income = k.income.value;
+  return (
+    <div className="space-y-4">
+      <section className="card p-5 md:p-6">
+        <div className="serif text-[26px] md:text-[30px] leading-tight">Keep aside for {monthLabel(next)}: the full amount you pay</div>
+        <div className="text-[44px] md:text-[54px] font-extrabold tracking-tight leading-none mt-2 t-acc"><Money v={keep} roll /></div>
+        <div className="text-[14px] mt-2">Expected income <b><Money v={income} /></b> · {income - keep >= 0 ? <>left over <b className="t-ok"><Money v={income - keep} /></b></> : <>short by <b className="t-bad"><Money v={keep - income} /></b></>}</div>
+        <div className="grid gap-4 md:grid-cols-[auto_auto_1fr] items-end mt-5">
+          <div><div className="label mb-2">Everyday spend based on</div><Pills size="sm" value={basis} onChange={(v) => setBasis(v)} options={[{ value: "budget", label: "My targets" }, { value: "last", label: "Last full month" }, { value: "avg3", label: "3-month average" }]} /></div>
+          <div className="min-w-[220px]"><div className="label mb-1">Buffer on daily living · {buffer}%</div><input type="range" className="slider" min={0} max={30} step={5} value={buffer} style={{ "--p": `${(buffer / 30) * 100}%` } as React.CSSProperties} onChange={(e) => setBuffer(Number(e.target.value))} /></div>
+          <div className="flex h-3 rounded-full overflow-hidden self-center">
+            {(["fixed", "savings", "planned", "living"] as const).map((b, i) => { const v = sub(groups[i].rows) + (b === "living" ? buf : 0); return v > 0 ? <div key={b} style={{ width: `${(v / (base + buf || 1)) * 100}%`, background: `var(--t-${b})` }} /> : null; })}
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] items-start">
+        <section className="card p-4 md:p-5">
+          <h2 className="text-[16px] font-extrabold">How the figure is built</h2>
+          <p className="text-[12.5px] text-muted mb-2">Untick a line to leave it out · remembered on this device.</p>
+          {groups.map((g) => (
+            <div key={g.title}>
+              <div className="flex justify-between items-center px-2 py-2.5 mt-2 rounded-xl text-[14px] font-extrabold" style={{ background: "var(--soft)" }}><span>{g.title}</span><span className="num"><Money v={sub(g.rows)} /></span></div>
+              {g.rows.map((r) => (
+                <label key={r.id} className={`grid grid-cols-[22px_1fr_auto] items-center gap-3 px-2 py-2.5 border-b border-[color:var(--glass-edge)] cursor-pointer ${off.has(r.id) ? "opacity-45" : ""}`}>
+                  <input type="checkbox" className="w-4 h-4 accent-[#6E3A66]" checked={!off.has(r.id)} onChange={() => flip(r.id)} />
+                  <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{r.name}</div><div className="text-[12px] text-muted">{r.note}</div></div>
+                  <span className="num font-bold"><Money v={r.amount} /></span>
+                </label>
+              ))}
+            </div>
+          ))}
+          {buffer > 0 && <div className="flex justify-between px-2 py-2.5 text-[14px]"><span>Buffer {buffer}% on daily living</span><b className="num"><Money v={buf} /></b></div>}
+        </section>
+        <section className="card p-4 md:p-5 space-y-3 text-[13.5px] text-ink2">
+          <h2 className="text-[16px] font-extrabold text-ink">Assumptions</h2>
+          <p><b className="text-ink">Fixed commitments and savings</b> come from your budget in Configure, at their monthly targets.</p>
+          <p><b className="text-ink">Planned extras</b> are parked a twelfth at a time, so the yearly bill never lands as a shock.</p>
+          <p><b className="text-ink">Daily living</b> uses {basis === "budget" ? "your targets" : basis === "last" ? "what you actually spent last month" : "the average of the last three months"}, plus a {buffer}% buffer for the month that never goes to plan.</p>
+          <p>Rounded up to the next thousand. Change any target in <b className="text-ink">Configure</b>.</p>
+        </section>
+      </div>
+    </div>
   );
 }

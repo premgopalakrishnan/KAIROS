@@ -21,6 +21,9 @@ export interface Profile {
   tracking_since: string | null;
   budget_month: string | null;
   wish_monthly: number;
+  goal_name?: string | null;
+  goal_amount?: number | null;
+  goal_date?: string | null;
 }
 
 export interface IncomeSource {

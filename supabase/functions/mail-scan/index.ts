@@ -2,7 +2,7 @@
 // Manual scans are limited to one every 2 minutes per user (enforced in the database).
 // A call with {scheduled:true} scans only mailboxes whose schedule is due.
 import { admin, asUser, claudeTool, cors, json, MODEL_FAST, userId, member } from "../_shared/util.ts";
-import { accessToken, listMoneyMails, type Mail } from "../_shared/mail.ts";
+import { accessToken, listMoneyMails, looksLikeMoney, type Mail } from "../_shared/mail.ts";
 
 const CATS = ["Salary", "Other income", "Rent", "EMI", "Insurance", "Bills & Utilities", "Groceries", "Transport", "Fuel", "Health", "Household", "Education", "Food & Dining", "Shopping", "Entertainment", "Subscriptions", "Travel", "Personal care", "Gifts", "Savings & SIP", "Transfers"];
 
@@ -13,7 +13,8 @@ const tool = (cats: string[]) => ({
     type: "object",
     properties: { items: { type: "array", items: { type: "object", properties: {
       i: { type: "integer", description: "index of the mail" },
-      is_transaction: { type: "boolean", description: "false for offers, OTPs, statements-ready notices, failed or declined payments" },
+      is_transaction: { type: "boolean", description: "true only for a completed debit or credit from a bank, card or UPI alert (forwarded alerts count). False for offers, OTPs, statement-ready notices, failed or declined payments, and personal or work mail" },
+      reason: { type: "string", description: "when is_transaction is false: a few words, e.g. 'offer', 'OTP', 'personal email, not a banking alert', 'payment failed'" },
       merchant: { type: "string", description: "short clean payee or payer name, e.g. Swiggy, BESCOM, Ravi Shetty" },
       amount: { type: "number" }, date: { type: "string", description: "transaction date YYYY-MM-DD as written in the alert (Indian alerts are day first). For forwarded mails use the original alert's date." },
       direction: { type: "string", enum: ["debit", "credit"] },
@@ -25,7 +26,7 @@ const tool = (cats: string[]) => ({
   },
 });
 
-type Item = { i: number; is_transaction: boolean; merchant?: string; amount?: number; date?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
+type Item = { i: number; is_transaction: boolean; reason?: string; merchant?: string; amount?: number; date?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
 
 async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
   const out: Item[] = [];
@@ -55,7 +56,12 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
     const since = mb.last_scan_at
       ? new Date(new Date(mb.last_scan_at).getTime() - 2 * 864e5).toISOString()
       : new Date(Date.now() - mb.scan_window_months * 30.44 * 864e5).toISOString();
-    const mails = await listMoneyMails(mb.provider, token, since, mb.last_scan_at ? 40 : 120);
+    const all = await listMoneyMails(mb.provider, token, since, mb.last_scan_at ? 60 : 150);
+    // anything without an amount and a money word is not a banking email: logged, never sent to the model
+    const notMoney = all.filter((m) => !looksLikeMoney(m));
+    const mails = all.filter(looksLikeMoney);
+    const log = (m: Mail, verdict: string, reason: string | null) => ({ user_id: mb.user_id, mailbox_id: mb.id, ref: m.id, received_at: m.date, sender: m.from.slice(0, 200), subject: m.subject.slice(0, 300), verdict, reason });
+    if (notMoney.length) await db.from("mail_items").upsert(notMoney.map((m) => log(m, "not_bank", "no amount or bank words: not a banking email")), { onConflict: "user_id,ref", ignoreDuplicates: true });
     // skip mails already recorded
     const refs = mails.map((m) => m.id);
     const { data: seen } = refs.length ? await db.from("transactions").select("source_ref").eq("user_id", mb.user_id).in("source_ref", refs) : { data: [] };
@@ -88,9 +94,16 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       return near.length === 1 ? near[0] : null;
     };
     const rows = [];
+    const logs = [];
     for (const it of items) {
       const m = fresh[it.i];
-      if (!m || !it.is_transaction || !it.amount || it.amount <= 0 || !it.direction) continue;
+      if (!m) continue;
+      if (!it.is_transaction || !it.amount || it.amount <= 0 || !it.direction) {
+        const r = (it.reason ?? "").toLowerCase();
+        logs.push(log(m, /offer|promo|cashback|sale/.test(r) ? "promo" : /personal|work|not a bank/.test(r) ? "not_bank" : "skipped", it.reason ?? "not a completed transaction"));
+        continue;
+      }
+      logs.push(log(m, "transaction", `${it.direction} ${it.amount}`));
       const name = (it.merchant ?? "").trim();
       // remembered merchants decide the category (the user's answer beats the model's guess)
       const known = merchants?.find((x: { clean_name: string; aliases: string[] }) => x.clean_name.toLowerCase() === name.toLowerCase() || (x.aliases ?? []).some((a) => a && name.toLowerCase().includes(a.toLowerCase())));
@@ -105,6 +118,7 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
         confidence: Math.max(0, Math.min(1, conf)), needs_sort: it.direction === "credit" ? !stream && it.category !== "Own transfer" : !category || conf < 0.7,
       });
     }
+    if (logs.length) await db.from("mail_items").upsert(logs, { onConflict: "user_id,ref", ignoreDuplicates: true });
     let added = 0;
     if (rows.length) {
       const { data: ins, error } = await db.from("transactions").upsert(rows, { onConflict: "user_id,source_ref", ignoreDuplicates: true }).select("id,income_source_id,amount,txn_date");
@@ -122,8 +136,8 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       }
     }
     await db.from("mailbox_connections").update({ last_scan_at: new Date().toISOString(), status: "active" }).eq("id", mb.id);
-    await db.from("scans").update({ status: "done", finished_at: new Date().toISOString(), found: mails.length, added, skipped: mails.length - added }).eq("id", scan!.id);
-    return { found: mails.length, added, skipped: mails.length - added };
+    await db.from("scans").update({ status: "done", finished_at: new Date().toISOString(), found: all.length, added, skipped: all.length - added }).eq("id", scan!.id);
+    return { found: all.length, money: mails.length, not_bank: notMoney.length, added, skipped: all.length - added };
   } catch (e) {
     const msg = (e as Error).message;
     if (/invalid_grant|expired|revoked/i.test(msg)) await db.from("mailbox_connections").update({ status: "expired" }).eq("id", mb.id);

@@ -96,3 +96,27 @@ describe("insights", () => {
     expect(typeOf("Myntra (sale)")).toBe("Clothes");
   });
 });
+
+import { raiseTo, sizeOf, sooner, goalStatus, yearsMonths } from "./goal";
+describe("goal coach", () => {
+  const g = { amount: 5000000, saved: 375000, pace: 30000, income: 145000, living: 45000 };
+  it("sizes a goal by months at today's pace", () => {
+    expect(sizeOf(g)).toEqual({ size: "huge", months: 155 });
+    expect(sizeOf({ ...g, amount: 600000 }).size).toBe("small");
+  });
+  it("suggests a bigger goal for a small one", () => {
+    expect(raiseTo({ ...g, amount: 600000 })).toBeGreaterThan(1200000 - 1);
+  });
+  it("splits the gap into cuts and extra income, cuts never above a fifth of living", () => {
+    const s = sooner(g, 60); // 46.25L over 60 months = 77,083 a month
+    expect(Math.round(s.perMonth)).toBe(77083);
+    expect(s.cut).toBe(9000);
+    expect(s.extra + s.cut).toBeGreaterThanOrEqual(Math.round(s.gap));
+  });
+  it("reports on-track against an agreed date", () => {
+    const st = goalStatus(g, "2026-12-04", "2031-12-01");
+    expect(st.monthsToDate).toBe(60);
+    expect(st.onTrack).toBe(false);
+    expect(yearsMonths(155)).toBe("12 years 11 months");
+  });
+});

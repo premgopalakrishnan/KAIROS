@@ -1,15 +1,17 @@
 "use client";
+import { GoalCard, GoalCoach } from "./Goal";
 import { useState } from "react";
 import { ArrowRight, Bell, CalendarClock, Hourglass, Info, Sparkles, Wallet } from "lucide-react";
-import { BUCKET_LABEL, BUCKETS, daysInMonth, dayOfMonth, inr, monthLabel, timeLabel } from "@/engine/budget";
+import { daysInMonth, dayOfMonth, inr, monthLabel, timeLabel } from "@/engine/budget";
 import { parseAmount } from "@/lib/parse";
 import { useKairos, ordinal, type Alert, type Kairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
 import { firstName, fmtDay, greeting } from "@/lib/fmt";
 import { Bar, Money, Rolling, Sheet } from "@/ui/kit";
-import { DayBars, Donut, Spark } from "@/ui/charts";
+import { DayBars, Spark } from "@/ui/charts";
 import { CoverSheet } from "./Budget";
+import { DailyDose, SliceCard, TimeMeter } from "./Meter";
 import type { Route } from "./Shell";
 
 export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast: (m: string) => void }) {
@@ -17,6 +19,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
   const { data, refresh, eye, patch } = useStore();
   const [explain, setExplain] = useState<null | "banked" | "safe">(null);
   const [cover, setCover] = useState<string | null>(null);
+  const [coach, setCoach] = useState(false);
   const day = dayOfMonth(k.today), dim = daysInMonth(k.today);
   const living = k.status.buckets.living;
   const received = k.inc.filter((s) => s.state === "received").length;
@@ -29,7 +32,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
 
   // the answer to "your rent hasn't arrived" is kept, so Kairos doesn't ask again this month
   const ack = async (a: Alert, answer: string) => {
-    if (answer === "Amount changed") { onGo("settings"); toast("Update the expected amount here."); return; }
+    if (answer === "Amount changed") { onGo("configure"); toast("Update the expected amount here."); return; }
     const row = { kind: "income_ack", body: answer, data: { stream_id: a.streamId, answer }, read_at: new Date().toISOString() };
     patch((d) => ({ ...d, nudges: [{ id: "tmp-" + Date.now(), created_at: new Date().toISOString(), ...row }, ...d.nudges] }));
     await sb().from("nudges").insert(row);
@@ -44,6 +47,13 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
           <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight leading-tight">{greeting()}, {firstName(data!.hh.name) || data!.profile.name || "there"}</h1>
         </div>
       </header>
+
+      <TimeMeter k={k} onGo={onGo} />
+
+      <div className={`grid gap-3 ${k.on("goal") ? "lg:grid-cols-[1.15fr_1fr]" : ""}`}>
+        {k.on("goal") && <GoalCard onCoach={() => setCoach(true)} />}
+        <DailyDose k={k} onGo={onGo} />
+      </div>
 
       {/* the three numbers that matter */}
       <div className="grid gap-3 md:grid-cols-[1.25fr_1fr_1fr] stagger">
@@ -64,7 +74,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
           <div className="mt-3"><Bar pct={living.pct} over={living.pct > 1} tint="var(--t-living)" /></div>
         </button>
 
-        <button className="tile tint-fixed text-left p-4 md:p-5" onClick={() => onGo("settings")}>
+        <button className="tile tint-fixed text-left p-4 md:p-5" onClick={() => onGo("configure")}>
           <span className="kicker flex items-center gap-1.5"><CalendarClock size={13} /> Income this month</span>
           <div className="text-[26px] font-extrabold tracking-tight mt-1">{received} of {k.inc.length} in</div>
           <div className="mt-2 space-y-1.5">
@@ -90,42 +100,16 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
       )}
 
       <div className={`grid gap-3 ${k.on("time_calc") ? "md:grid-cols-[1.6fr_1fr]" : ""}`}>
-        {/* the four buckets */}
-        <section className="card p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[15px] font-extrabold">This month, by bucket</h2>
-            <button className="text-[12px] font-bold t-acc flex items-center gap-1" onClick={() => onGo("budget")}>Open budget <ArrowRight size={13} /></button>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-4 items-center">
-            <Donut size={156} parts={BUCKETS.map((b) => ({ label: BUCKET_LABEL[b].split(" ")[0], value: k.totals[b], color: `var(--t-${b})` }))}
-              center={<div><div className="text-[11px] text-muted font-bold">Income</div><div className="text-[16px] font-extrabold"><Money v={k.income.value} short /></div></div>} />
-            <div className="grid gap-2.5 sm:grid-cols-2 flex-1 w-full">
-            {BUCKETS.map((b) => {
-              const x = k.status.buckets[b];
-              return (
-                <button key={b} onClick={() => onGo("budget")} className={`tile tint-${b} text-left`}>
-                  <div className="kicker">{BUCKET_LABEL[b]}</div>
-                  <div className="flex items-baseline justify-between mt-1">
-                    <span className="text-[18px] font-extrabold"><Money v={x.spent} roll /></span>
-                    <span className="text-[12px] text-muted">of <Money v={x.target} short /></span>
-                  </div>
-                  <div className="mt-2"><Bar pct={x.pct} over={b === "living" && x.pct > 1} tint={`var(--t-${b})`} /></div>
-                  <div className="text-[11.5px] text-muted mt-1.5">{Math.round(x.pct * 100)}% used{k.income.value ? ` · ${Math.round((x.target / k.income.value) * 100)}% of income` : ""}</div>
-                </button>
-              );
-            })}
-            </div>
-          </div>
-        </section>
+        <SliceCard k={k} onGo={onGo} />
 
         {k.on("time_calc") && <TimeCalc k={k} />}
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[1fr_1fr]">
-      <section className="card p-4">
+      <section className="card p-4 flex flex-col">
         <h2 className="text-[15px] font-extrabold">Daily living, last 14 days</h2>
         <p className="text-[12px] text-muted mb-6">Each bar is a day. Red days went over your even daily share.</p>
-        <DayBars days={k.daily.days} pace={k.daily.pace} fmt={(n) => (eye ? "₹••" : inr(n))} />
+        <div className="flex-1 flex flex-col justify-end"><DayBars days={k.daily.days} pace={k.daily.pace} fmt={(n) => (eye ? "₹••" : inr(n))} /></div>
       </section>
       <section className="card p-4">
         <div className="flex items-center justify-between mb-2">
@@ -165,6 +149,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
           </div>
         )}
       </Sheet>
+      <GoalCoach open={coach} onClose={() => setCoach(false)} toast={toast} />
       <CoverSheet lineId={cover} onClose={() => setCover(null)} toast={toast} />
     </div>
   );
@@ -177,7 +162,7 @@ function AlertCard({ a, cover, onKeep, onGo, onCover, onAck }: { a: Alert; cover
       <div className="font-extrabold text-[14px]">{a.title}</div>
       <div className="text-[13px] text-ink2 mt-0.5">{a.body}</div>
       <div className="flex flex-wrap gap-1.5 mt-2.5">
-        {a.kind === "new_month" && <><button className="chip" data-on="true" onClick={onKeep}>Same split</button><button className="chip" onClick={() => onGo("settings")}>Change it</button></>}
+        {a.kind === "new_month" && <><button className="chip" data-on="true" onClick={onKeep}>Same split</button><button className="chip" onClick={() => onGo("configure")}>Change it</button></>}
         {a.kind === "over" && <>{cover && <button className="chip" data-on="true" onClick={() => onCover(a.lineId!)}>Cover it</button>}<button className="chip" onClick={() => onGo("budget")}>See budget</button></>}
         {a.kind === "near" && <button className="chip" onClick={() => onGo("budget")}>See category</button>}
         {a.kind === "late_income" && ["Coming late", "Not this month", "Amount changed"].map((x) => <button key={x} className="chip" onClick={() => onAck(a, x)}>{x}</button>)}
@@ -199,7 +184,7 @@ function TimeCalc({ k }: { k: Kairos }) {
       <input className="input mt-2" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder="₹30,000" />
       <div className="mt-3 text-[13px] text-ink2">At your free daily earning of <b className="text-ink">{inr(k.fde.value)}</b>, this costs</div>
       <div className="text-[30px] font-extrabold tracking-tight leading-tight upd" key={Math.round(d ?? 0)}>{d ? timeLabel(d) : "—"}</div>
-      <div className="text-[12px] text-muted">of extra work. Your time banked goes back by the same.</div>
+      <div className="text-[13px] font-semibold mt-1">{blunt(d ?? 0, k)}</div>
       <div className="flex flex-wrap gap-1.5 mt-3">
         {[["Dinner out", "3,000"], ["Shoes", "6,500"], ["Weekend trip", "35,000"], ["New phone", "80,000"]].map(([l, a]) => (
           <button key={l} className="chip h-7" data-on={v === a} onClick={() => setV(a)}>{l} · ₹{a}</button>
@@ -207,4 +192,15 @@ function TimeCalc({ k }: { k: Kairos }) {
       </div>
     </section>
   );
+}
+
+/* the blunt line under a price: honest about what it costs in life */
+function blunt(d: number, k: Kairos) {
+  if (!d) return "";
+  const goal = k.goal;
+  const push = goal && k.goal!.input.pace ? ` It also pushes "${goal.name}" back by ${timeLabel((d * k.fde.value) / k.goal!.input.pace * 30)}.` : "";
+  if (d >= 365) return `That's ${timeLabel(d)} of your life at work. Is it worth that?${push}`;
+  if (d >= 30) return `More than a month of work for this. Sleep on it.${push}`;
+  if (d >= 7) return `A week or more of work. Only if you'd still want it next month.${push}`;
+  return `Small. If it makes you happy, enjoy it.`;
 }

@@ -57,7 +57,8 @@ export async function accessToken(provider: "gmail" | "outlook", tok: { refresh_
 
 export interface Mail { id: string; date: string; from: string; subject: string; text: string }
 
-const MONEY_Q = `(debited OR credited OR "UPI" OR "transaction" OR "spent" OR "payment of" OR "Rs." OR "INR" OR "₹") -category:promotions -category:social`;
+// every mail in the inbox, whoever sent it: forwarded HDFC or UPI alerts count the same as the bank's own. Social mail is left out.
+const MONEY_Q = `in:inbox -category:social`;
 
 function strip(html: string) {
   return html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#8377;|&#x20b9;/gi, "₹").replace(/\s+/g, " ").trim();
@@ -104,8 +105,13 @@ export async function listMoneyMails(provider: "gmail" | "outlook", token: strin
       url = j["@odata.nextLink"] ?? "";
     }
   }
-  // keep only mails that look like a money alert: an amount and a debit/credit word
+  return out.slice(0, max);
+}
+
+/** Does the text look like a money alert? An amount and a debit/credit word, anywhere in the subject or body. */
+export function looksLikeMoney(m: Mail) {
   const money = /(₹|rs\.?|inr)\s?[\d,]+(\.\d+)?/i;
-  const verb = /debited|credited|spent|paid|payment|transaction|upi|withdrawn|purchase|received/i;
-  return out.filter((m) => money.test(m.subject + " " + m.text) && verb.test(m.subject + " " + m.text)).slice(0, max);
+  const verb = /debited|credited|spent|paid|payment|transaction|upi|withdrawn|purchase|received|txn/i;
+  const t = m.subject + " " + m.text;
+  return money.test(t) && verb.test(t);
 }

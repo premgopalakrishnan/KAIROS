@@ -1,18 +1,20 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, Plus, ReceiptText, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
+import { BarChart3, Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreHorizontal, PieChart, Plus, ReceiptText, Settings2, ShoppingBag, SlidersHorizontal, Sliders, Wallet } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
 import { loadDemo } from "@/demo/load";
 import { callFn, sb } from "@/lib/sb";
 import { registerSW } from "@/lib/push";
-import { Mark, soft, Toast, useFollow, useToast } from "@/ui/kit";
+import { Mark, Sheet, soft, Toast, useFollow, useToast } from "@/ui/kit";
 import { Splash } from "./Root";
 import Home from "./Home";
 import Budget from "./Budget";
 import Clarify from "./Clarify";
 import Ledger from "./Ledger";
 import Settings from "./Settings";
+import Configure from "./Configure";
+import { SpendView, TrendsPage, OnlinePage } from "./Spend";
 import Plan from "./Plan";
 import QuickAdd from "./QuickAdd";
 import Chat from "./Chat";
@@ -20,7 +22,7 @@ import Lock, { useIdleLock } from "./Lock";
 import Setup from "./Setup";
 import Notifications from "./Notifications";
 
-export type Route = "home" | "budget" | "plan" | "clarify" | "ledger" | "settings";
+export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" | "clarify" | "ledger" | "configure" | "settings";
 
 export default function Shell() {
   const { data, loading, error, refresh, eye, setEye } = useStore();
@@ -73,6 +75,9 @@ export default function Shell() {
   const nav = ([
     { r: "home", label: "Home", icon: <HomeIcon size={19} /> },
     { r: "budget", label: "Budget", icon: <Wallet size={19} />, mod: "budget" },
+    { r: "spend", label: "Spend", icon: <PieChart size={19} /> },
+    { r: "trends", label: "Trends", icon: <BarChart3 size={19} />, mod: "trends" },
+    { r: "online", label: "Online shopping", icon: <ShoppingBag size={19} />, mod: "online" },
     { r: "plan", label: "Plan", icon: <SlidersHorizontal size={19} />, mod: "plan" },
     { r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length, mod: "clarify" },
     { r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
@@ -80,7 +85,7 @@ export default function Shell() {
   const bellOn = k.on("notifications");
   const addOn = k.on("quick_add");
   const alertsN = k.alerts.length + k.unread.length;
-  const allowed = (r: Route) => r === "home" || r === "settings" || nav.some((n) => n.r === r);
+  const allowed = (r: Route) => r === "home" || r === "settings" || r === "configure" || nav.some((n) => n.r === r);
   const view: Route = allowed(route) ? route : "home";
 
   return (
@@ -103,7 +108,7 @@ export default function Shell() {
             </div>
           </div>
           <div className="flex justify-center mt-3">
-            <MastNav items={[...nav, { r: "settings", label: "Settings", icon: <Settings2 size={16} /> }]} route={view} onGo={go} />
+            <MastNav items={[...nav, { r: "configure", label: "Configure", icon: <Sliders size={16} /> }, { r: "settings", label: "Settings", icon: <Settings2 size={16} /> }]} route={view} onGo={go} />
           </div>
         </div>
       </header>
@@ -127,11 +132,15 @@ export default function Shell() {
           {view === "plan" && <Plan toast={toast.show} />}
           {view === "clarify" && <Clarify toast={toast.show} />}
           {view === "ledger" && <Ledger toast={toast.show} />}
+          {view === "spend" && <SpendView />}
+          {view === "trends" && <TrendsPage />}
+          {view === "online" && <OnlinePage />}
+          {view === "configure" && <Configure toast={toast.show} />}
           {view === "settings" && <Settings toast={toast.show} />}
         </main>
       </div>
 
-      <BottomNav items={nav} route={view} onGo={go} onAdd={addOn ? () => setAdd(true) : null} />
+      <BottomNav items={nav.filter((n) => ["home", "budget", "plan", "clarify"].includes(n.r))} more={[...nav.filter((n) => !["home", "budget", "plan", "clarify"].includes(n.r)), { r: "configure" as Route, label: "Configure", icon: <Sliders size={19} /> }, { r: "settings" as Route, label: "Settings", icon: <Settings2 size={19} /> }]} route={view} onGo={go} onAdd={addOn ? () => setAdd(true) : null} />
 
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
       <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
@@ -168,25 +177,38 @@ function MastNav({ items, route, onGo }: { items: { r: Route; label: string; ico
   );
 }
 
-function BottomNav({ items, route, onGo, onAdd }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void; onAdd: (() => void) | null }) {
-  const f = useFollow<HTMLDivElement>(route, "x");
-  const left = items.slice(0, 2), right = items.slice(2);
-  const Btn = (i: (typeof items)[number]) => (
-    <button key={i.r} data-k={i.r} onClick={() => onGo(i.r)} className={`relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold ${route === i.r ? "text-white" : "text-muted"}`}>
-      <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
-      {i.label}
-    </button>
-  );
-  const active = items.some((i) => i.r === route);
+/* Phone: Quick add first, then the main screens; More opens the rest. A plum pill follows the finger and sits under the current screen. */
+function BottomNav({ items, more, route, onGo, onAdd }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; more: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void; onAdd: (() => void) | null }) {
+  const inMore = more.some((m) => m.r === route);
+  const f = useFollow<HTMLDivElement>(inMore ? "more" : route, "x");
+  const [open, setOpen] = useState(false);
+  const cell = "relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold";
   return (
-    <nav className="md:hidden fixed left-3 right-3 z-40 glass rounded-[22px]" style={{ bottom: "calc(10px + var(--safe-b))" }}>
-      <div ref={f.ref} className="relative flex items-center px-1">
-        {f.hl && active && <span className="ind" style={{ top: 6, height: 52, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, borderRadius: 16 }} />}
-        {left.map(Btn)}
-        {onAdd && <button aria-label="Quick add" onClick={onAdd} className="press relative z-10 mx-1 w-12 h-12 shrink-0 rounded-full grid place-items-center btn-primary"><Plus size={22} /></button>}
-        {right.map(Btn)}
-      </div>
-    </nav>
+    <>
+      <nav className="md:hidden fixed left-3 right-3 z-40 glass rounded-[22px]" style={{ bottom: "calc(10px + var(--safe-b))" }}>
+        <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center px-1">
+          {f.hl && <span className="ind" style={{ top: 6, height: 52, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, borderRadius: 16 }} />}
+          {onAdd && <button data-k="add" aria-label="Quick add" onPointerEnter={f.enter} onClick={onAdd} className={`${cell} text-ink`}>
+            <span className="w-7 h-7 rounded-full grid place-items-center text-white" style={{ background: "var(--plum)" }}><Plus size={16} /></span>Add</button>}
+          {items.map((i) => (
+            <button key={i.r} data-k={i.r} onPointerEnter={f.enter} onClick={() => onGo(i.r)} className={`${cell} ${route === i.r ? "text-white" : "text-muted"}`}>
+              <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
+              {i.label}
+            </button>
+          ))}
+          <button data-k="more" onPointerEnter={f.enter} onClick={() => setOpen(true)} className={`${cell} ${inMore ? "text-white" : "text-muted"}`}><MoreHorizontal size={19} />More</button>
+        </div>
+      </nav>
+      <Sheet open={open} onClose={() => setOpen(false)} title="More">
+        <div className="grid grid-cols-2 gap-2 pb-3">
+          {more.map((m) => (
+            <button key={m.r} onClick={() => { setOpen(false); onGo(m.r); }} className={`tile text-left flex items-center gap-2.5 ${route === m.r ? "tint-living" : ""}`}>
+              <span className="t-acc">{m.icon}</span><span className="font-bold text-[14px]">{m.label}</span>
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </>
   );
 }
 
