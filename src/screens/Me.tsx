@@ -7,7 +7,7 @@ import { callFn, sb } from "@/lib/sb";
 import { loadDemo, resetKairos } from "@/demo/load";
 import { fillSampleHistory } from "@/demo/fill";
 import { todayIST } from "@/lib/kairos";
-import { importRows, readFile } from "@/lib/statement";
+import { ACCEPT, importRows, readFile } from "@/lib/statement";
 import { Pills, Section } from "@/ui/kit";
 import { ChangePasskey } from "./Lock";
 import { disablePush, enablePush, isSubscribed, pushSupported } from "@/lib/push";
@@ -48,14 +48,28 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
     } catch (e) { toast((e as Error).message); setBusy(null); }
   };
 
-  const upload = async (f: File) => {
+  // one or several files: statements (PDF, CSV, Excel) or screenshots of single payments, picked or dropped
+  const [drag, setDrag] = useState(false);
+  const [lastRead, setLastRead] = useState<string | null>(null);
+  const upload = async (files: File[]) => {
+    if (!files.length || busy === "statement") return;
     setBusy("statement");
-    try {
-      const rows = await readFile(f);
-      const r = await importRows(rows, data!.transactions, data!.merchants, data!.categories, f.name, data!.incomes);
-      toast(`${r.found} rows read · ${r.added} added · ${r.matched} already there${r.cleared ? ` · ${r.cleared} cleared from Clarify` : ""}`);
-      refresh(["transactions"]);
-    } catch (e) { toast((e as Error).message); }
+    let found = 0, added = 0, matched = 0, cleared = 0; const failed: string[] = [];
+    let txns = data!.transactions;
+    for (const f of files) {
+      try {
+        if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name} is larger than 10 MB`);
+        const rows = await readFile(f);
+        const r = await importRows(rows, txns, data!.merchants, data!.categories, f.name, data!.incomes);
+        found += r.found; added += r.added; matched += r.matched; cleared += r.cleared ?? 0;
+        // later files in the same drop must see the rows this one added, or a screenshot of the same payment would be added twice
+        if (r.added) txns = [...txns, ...r.addedRows.map((x, i) => ({ id: `new:${f.name}:${i}`, txn_date: x.date, amount: x.amount, direction: x.direction, needs_sort: false }) as unknown as (typeof txns)[number])];
+      } catch (e) { failed.push((e as Error).message); }
+    }
+    const line = `${files.length > 1 ? `${files.length} files · ` : ""}${found} ${found === 1 ? "payment" : "rows"} read · ${added} added · ${matched} already there${cleared ? ` · ${cleared} cleared from Clarify` : ""}`;
+    setLastRead(failed.length ? `${line}. ${failed.join(" ")}` : line);
+    toast(failed.length && !found ? failed[0] : line);
+    if (added || cleared) refresh(["transactions"]);
     setBusy(null);
   };
 
@@ -108,9 +122,20 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
       </Section>}
 
       {part === "connections" && on("statement") && <Section title={<span className="flex items-center gap-1.5"><FileUp size={14} /> Bank statement</span>}>
-        <p className="text-[14px] text-ink2 mb-3">Missing alerts? Upload a statement (PDF, CSV or Excel). Kairos adds what&apos;s missing, skips duplicates (same amount, within 2 days) and clears matching items from Clarify.</p>
-        <input ref={fileRef} type="file" accept=".pdf,.csv,.xlsx,.xls" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-        <button className="btn btn-primary" disabled={busy === "statement"} onClick={() => fileRef.current?.click()}>{busy === "statement" ? "Reading…" : "Upload statement"}</button>
+        <p className="text-[14px] text-ink2 mb-3">Missing alerts? Add a bank statement (PDF, CSV or Excel) or a screenshot of a payment (PNG or JPG). Kairos adds what&apos;s missing, skips duplicates (same amount, within 2 days) and clears matching items from Clarify.</p>
+        <input ref={fileRef} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; upload(fs); }} />
+        <div role="button" tabIndex={0} aria-label="Drop a statement or payment screenshot here, or press to choose files"
+          className={`drop ${drag ? "drop-on" : ""} ${busy === "statement" ? "drop-busy" : ""}`}
+          onClick={() => busy !== "statement" && fileRef.current?.click()}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
+          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (!drag) setDrag(true); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); upload(Array.from(e.dataTransfer.files ?? [])); }}>
+          <FileUp size={22} className="t-acc" />
+          <div className="font-bold text-[14.5px] mt-1.5">{busy === "statement" ? "Kairos is reading it…" : drag ? "Drop it here" : "Drop files here, or tap to choose"}</div>
+          <div className="text-[12px] text-muted mt-0.5">Statements: PDF, CSV, Excel · Payment screenshots: PNG, JPG · several at once is fine · up to 10 MB each</div>
+        </div>
+        {lastRead && <p className="text-[12.5px] text-ink2 mt-2">Last upload: {lastRead}</p>}
       </Section>}
 
       {part === "settings" && <>

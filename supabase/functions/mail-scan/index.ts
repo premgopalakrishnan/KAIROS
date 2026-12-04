@@ -60,7 +60,7 @@ async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
   for (let s = 0; s < mails.length; s += 12) {
     const batch = mails.slice(s, s + 12);
     const text = batch.map((m, j) => `#${s + j} | ${m.date.slice(0, 10)} | from ${m.from} | ${m.subject}\n${digest(m.text)}`).join("\n---\n");
-    const r = await claudeTool<{ items: Item[] }>({
+    const r = await claudeTool<{ items: Item[] }>({ feature: "Mail scan",
       model: MODEL_FAST, max_tokens: 1800,
       system: SYSTEM,
       messages: [{ role: "user", content: text }], tool: tool(cats),

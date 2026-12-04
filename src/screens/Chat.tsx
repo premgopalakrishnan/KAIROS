@@ -11,12 +11,26 @@ import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
 
-type Visual = { kind: "bar" | "table"; dataset: string; title?: string };
+type Visual = { kind: "donut" | "bar" | "table"; dataset: string; title?: string };
 interface Msg { role: "user" | "assistant"; content: string; failed?: boolean; q?: string; mood?: string | null; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
 
 
 /** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
 const monthLabelS = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+const BUCKET_WORD: Record<string, string> = { fixed: "Fixed", living: "Daily living", planned: "Planned extras", savings: "Savings", other: "To be clarified" };
+/** The last six full-or-current months, for month-on-month questions. Computed here, never by the model. */
+function byMonth(k: Kairos) {
+  const months = [...new Set(k.txns.map((t) => monthOf(t.txn_date)))].sort().slice(-6);
+  const tot = (m: string, f: (t: Kairos["txns"][number]) => boolean) => Math.round(k.txns.filter((t) => monthOf(t.txn_date) === m && f(t)).reduce((s, t) => s + t.amount, 0));
+  const spend = (t: Kairos["txns"][number]) => t.direction === "debit" && !["transfer", "savings"].includes(k.bucketOf(t));
+  return {
+    spend_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, spend) })),
+    living_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "debit" && k.bucketOf(t) === "living") })),
+    saved_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "debit" && k.bucketOf(t) === "savings") })),
+    income_vs_spend_by_month: months.map((m) => { const inc = tot(m, (t) => t.direction === "credit" && k.bucketOf(t) !== "transfer"), out = tot(m, spend); return { label: monthLabelS(m + "-01"), value: inc - out, note: `in ₹${inc.toLocaleString("en-IN")}, spent ₹${out.toLocaleString("en-IN")}` }; }),
+  };
+}
 
 export function facts(k: Kairos, question: string) {
   const thisMonth = k.txns.filter((t) => monthOf(t.txn_date) === k.month && t.direction === "debit" && k.bucketOf(t) !== "transfer");
@@ -33,6 +47,8 @@ export function facts(k: Kairos, question: string) {
     budget_vs_spent: k.status.lines.map((l) => ({ label: l.cat.name, value: Math.round(l.spent), note: `target ₹${Math.round(l.target)}, ${Math.round(l.pct * 100)}% used, ${l.state}, bucket ${l.bucket}` })),
     wish_list: k.wishes.map((x) => ({ label: x.wish.name, value: x.wish.amount, note: `${x.state === "ready" ? "ready now" : x.state === "soon" ? `in about ${x.months} months` : "hold for now"}, ${timeLabel(x.days)} of extra work` })),
     income_this_month: k.inc.map((s) => ({ label: s.stream.label ?? s.stream.kind, value: s.received, note: `expected ₹${s.stream.amount_monthly} by day ${s.dueDay}, ${s.state}` })),
+    spend_by_bucket_this_month: sum(thisMonth, (t) => BUCKET_WORD[k.bucketOf(t)] ?? "Other"),
+    ...byMonth(k),
   };
   const g = k.goal;
   return {
@@ -76,9 +92,9 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
 
   useEffect(() => {
     sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
-      .then(({ data: rows }) => setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))));
+      .then(({ data: rows }) => { if ((rows ?? []).length) setShowPast(true); setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))); });
   }, []);
-  useEffect(() => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [msgs, busy, showPast]);
+  useEffect(() => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [msgs, busy, showPast, past.length]);
   const sendRef = useRef<(q: string) => void>(() => {});
   const ready = !!k && !!data;
   useEffect(() => {
@@ -104,10 +120,15 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
       const base = facts(k, q);
       setWait(waitingScript(q, base, name, eye));
       const f = { ...base, what_if_sliders: scenario?.changed ? scenario.summary : scenario ? { ...scenario.summary, note: "no sliders moved" } : null };
-      const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"]; mood?: string | null }>("chat", { message: q, history, facts: f, hide_amounts: eye });
+      // never leave the person staring at the waiting lines: give up after 45 seconds and say so
+      const r = await Promise.race([
+        callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"]; mood?: string | null }>("chat", { message: q, history, facts: f, hide_amounts: eye }),
+        new Promise<never>((_, no) => setTimeout(() => no(new Error("Kairos took too long to answer")), 45000)),
+      ]);
+      if (!r?.text || !String(r.text).trim()) throw new Error("Kairos sent back an empty answer");
       setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal, mood: r.mood ?? null }]);
       setNod((n) => n + 1);
-      sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal, mood: r.mood ?? null } }]).then(() => {});
+      sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal, mood: r.mood ?? null } }]).then(({ error }) => { if (error) console.warn("chat not saved:", error.message); });
     } catch (e) {
       const why = (e as Error).message || "";
       const msg = /fetch|network|Failed to send/i.test(why) ? "Couldn't reach Kairos. Check your connection and try again." : `Kairos couldn't answer that one (${why.slice(0, 140)}). Try again.`;
@@ -140,31 +161,33 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
         </div>
         {past.length > 0 && <div className="self-end pb-3 pr-3 shrink-0"><button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button></div>}
       </div>
-      <div ref={scroller} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[260px]">
+      <div ref={scroller} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 scroll-soft">
         <AnimatePresence initial={false}>
           {showPast && (
             <motion.div key="past" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden space-y-3">
               {past.map((mm, i) => (
-                <Bubble key={"p" + i} role={mm.role} initial={me}><div className="whitespace-pre-wrap">{mm.content}</div></Bubble>
+                <Bubble key={"p" + i} role={mm.role} initial={me}><Rich text={mm.content} /></Bubble>
               ))}
               <div className="flex items-center gap-2 text-[11px] text-muted font-bold uppercase tracking-wide"><span className="h-px flex-1 bg-[color:var(--glass-edge)]" />today<span className="h-px flex-1 bg-[color:var(--glass-edge)]" /></div>
             </motion.div>
           )}
         </AnimatePresence>
         <Bubble role="assistant"><span>{opening}</span></Bubble>
+        {/* suggested questions: wrapped rows inside the chat window, no sideways scrolling */}
+        {(() => { const left = chips.filter((c) => !msgs.some((m) => m.role === "user" && m.content === c)).slice(0, 6); return left.length > 0 && (
+          <div className="flex flex-wrap gap-2 pl-1" aria-label="Suggested questions">
+            {left.map((c) => <button key={c} type="button" className="chip h-8" disabled={busy} onClick={() => send(c)}>{c}</button>)}
+          </div>); })()}
         {msgs.map((mm, i) => (
           <Bubble key={i} role={mm.role} initial={me}>
             {mm.role === "assistant" && moodSay(mm.mood) && <div className="mood-cap">{name} {moodSay(mm.mood)}</div>}
-            <div className="whitespace-pre-wrap">{mm.content}</div>
+            {mm.role === "assistant" ? <Rich text={mm.content} /> : <div className="whitespace-pre-wrap">{mm.content}</div>}
             {mm.failed && <button className="chip h-7 mt-2" onClick={() => retry(i)}>Try again</button>}
             {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
             {mm.proposal && <ProposalCard p={mm.proposal} />}
           </Bubble>
         ))}
         <div aria-live="polite" className="min-h-0">{busy && <div className="flex items-center gap-2 pl-1 text-[13.5px] italic text-ink2"><span className="w-2 h-2 rounded-full think-dot" style={{ background: "#A5729B" }} /><span key={line} className="kh-line">{wait ? wait.lines[line] : `${name} is thinking…`}</span></div>}</div>
-      </div>
-      <div className="px-3 pt-2 pb-1 flex gap-2 overflow-x-auto no-scrollbar shrink-0" aria-label="Suggested questions">
-        {chips.filter((c) => !msgs.some((m) => m.role === "user" && m.content === c)).slice(0, 5).map((c) => <button key={c} type="button" className="chip h-8 shrink-0" disabled={busy} onClick={() => send(c)}>{c}</button>)}
       </div>
       <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input ref={inputRef} aria-label={`Ask ${name}`} className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />
@@ -188,30 +211,92 @@ function Bubble({ role, children, initial }: { role: "user" | "assistant"; child
   );
 }
 
+/** Kairos' words, lightly formatted: **bold**, "- " lists, paragraphs. No HTML from the model is ever rendered. */
+function Rich({ text }: { text: string }) {
+  const inline = (t: string) => t.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <b key={i} className="font-bold">{p.slice(2, -2)}</b> : <span key={i}>{p}</span>));
+  const blocks: React.ReactNode[] = []; let list: string[] = [];
+  const flush = () => { if (list.length) { blocks.push(<ul key={"l" + blocks.length} className="rich-list">{list.map((x, i) => <li key={i}>{inline(x)}</li>)}</ul>); list = []; } };
+  for (const raw of String(text ?? "").split("\n")) {
+    const line = raw.trim();
+    if (/^[-•*]\s+/.test(line)) { list.push(line.replace(/^[-•*]\s+/, "")); continue; }
+    flush();
+    if (line) blocks.push(<p key={"p" + blocks.length}>{inline(line)}</p>);
+  }
+  flush();
+  return <div className="rich">{blocks}</div>;
+}
+
+/* Charts and tables drawn by the app itself from the engine's numbers: the model only picks which one */
+// the app's own chart palette (the Home "This month, sliced" colours), softened to the same pastel used across Kairos
+const VIZ = ["#C24F8B", "#6E5BC7", "#C9861A", "#2E9A68", "#3E86B5", "#D0543F", "#BDB3BC"];
+const soft = (c: string, pct = 78) => `color-mix(in oklab, ${c} ${pct}%, #fff)`;
+const softBar = (c: string) => `linear-gradient(90deg, ${soft(c, 38)}, ${soft(c, 82)})`;
 function VisualView({ v, k, q }: { v: Visual; k: Kairos; q: string }) {
   const { eye } = useStore();
-  const rows = (facts(k, q).datasets[v.dataset] ?? []).slice(0, 10);
-  if (!rows.length) return null;
-  const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
-  const money = (n: number) => (eye ? "₹••••" : `₹${fmt(n)}`);
-  const isDays = false;
-  return (
-    <div className="mt-3 rounded-xl card-soft p-3">
-      {v.title && <div className="text-[12px] font-bold text-ink2 mb-2">{v.title}</div>}
-      {v.kind === "bar" ? (
-        <div className="space-y-2">
-          {rows.map((r) => (
-            <div key={r.label}>
-              <div className="flex justify-between text-[12px]"><span className="truncate pr-2">{r.label}</span><b>{isDays ? `${r.value >= 0 ? "+" : ""}${r.value}d` : money(r.value)}</b></div>
-              <div className="h-1.5 rounded-full bg-line mt-1 overflow-hidden"><motion.div className={`h-full rounded-full ${r.value < 0 ? "bg-bad" : "bg-accent"}`} style={{ originX: 0 }} initial={{ scaleX: 0 }} animate={{ scaleX: Math.abs(r.value) / max }} transition={{ duration: 0.5 }} /></div>
+  const [hv, setHv] = useState<number | null>(null);
+  const all = facts(k, q).datasets[v.dataset] ?? [];
+  if (!all.length) return null;
+  const money = (n: number) => (eye ? "₹••••" : `${n < 0 ? "−" : ""}₹${fmt(Math.abs(n))}`);
+  const kind = v.kind === "donut" && all.some((r) => r.value < 0) ? "bar" : v.kind;
+  if (kind === "donut") {
+    // at most seven slices; the rest fold into one
+    const pos = all.filter((r) => r.value > 0);
+    const rows = pos.length > 7 ? [...pos.slice(0, 6), { label: `${pos.length - 6} others`, value: pos.slice(6).reduce((s, r) => s + r.value, 0) }] : pos;
+    const total = rows.reduce((s, r) => s + r.value, 0) || 1;
+    const starts = rows.map((_, i) => -Math.PI / 2 + (rows.slice(0, i).reduce((s, r) => s + r.value, 0) / total) * Math.PI * 2);
+    const arcs = rows.map((r, i) => { const a0 = starts[i], a1 = a0 + (r.value / total) * Math.PI * 2; const big = a1 - a0 > Math.PI ? 1 : 0; const R = 46, r0 = 30;
+      const p = (ang: number, rad: number) => `${60 + rad * Math.cos(ang)},${60 + rad * Math.sin(ang)}`;
+      const d = rows.length === 1 ? `M60,14 A46,46 0 1,1 59.99,14 L59.99,30 A30,30 0 1,0 60,30 Z` : `M${p(a0, R)} A${R},${R} 0 ${big},1 ${p(a1, R)} L${p(a1, r0)} A${r0},${r0} 0 ${big},0 ${p(a0, r0)} Z`;
+      return <path key={i} d={d} fill={soft(VIZ[i % VIZ.length])} stroke="#fff" strokeWidth="1.2" opacity={hv === null || hv === i ? 1 : 0.35} onMouseEnter={() => setHv(i)} onMouseLeave={() => setHv(null)} style={{ transition: "opacity .16s ease" }} />; });
+    const focus = hv !== null ? rows[hv] : null;
+    return (
+      <div className="viz mt-3">
+        {v.title && <div className="viz-title">{v.title}</div>}
+        <div className="flex items-center gap-4 flex-wrap">
+          <svg viewBox="0 0 120 120" className="w-[132px] h-[132px] shrink-0" role="img" aria-label={v.title ?? "share of the total"}>
+            {arcs}
+            <text x="60" y="57" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="var(--muted)">{focus ? focus.label.slice(0, 16) : "Total"}</text>
+            <text x="60" y="70" textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--ink)">{money(focus ? focus.value : total)}</text>
+          </svg>
+          <div className="flex-1 min-w-[160px] space-y-1.5">
+            {rows.map((r, i) => (
+              <div key={r.label} className={`viz-leg ${hv === i ? "on" : ""}`} onMouseEnter={() => setHv(i)} onMouseLeave={() => setHv(null)}>
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: soft(VIZ[i % VIZ.length]) }} />
+                <span className="truncate flex-1">{r.label}</span>
+                <span className="text-muted num">{Math.round((r.value / total) * 100)}%</span>
+                <b className="num w-[84px] text-right">{money(r.value)}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const rows = all.slice(0, 10);
+  if (kind === "bar") {
+    const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
+    return (
+      <div className="viz mt-3">
+        {v.title && <div className="viz-title">{v.title}</div>}
+        <div className="space-y-2.5">
+          {rows.map((r, i) => (
+            <div key={r.label} title={r.note}>
+              <div className="flex justify-between gap-3 text-[12.5px]"><span className="truncate">{r.label}</span><b className={`num ${r.value < 0 ? "t-bad" : ""}`}>{money(r.value)}</b></div>
+              <div className="viz-track mt-1"><motion.div className="viz-bar" style={{ originX: 0, background: r.value < 0 ? softBar("#D0543F") : softBar(VIZ[i % VIZ.length]) }} initial={{ scaleX: 0 }} animate={{ scaleX: Math.abs(r.value) / max }} transition={{ duration: 0.5, delay: i * 0.04, ease: [0.23, 1, 0.32, 1] }} /></div>
+              {r.note && <div className="text-[11.5px] text-muted mt-0.5">{r.note}</div>}
             </div>
           ))}
         </div>
-      ) : (
-        <table className="w-full text-[12px]">
-          <tbody>{rows.map((r) => <tr key={r.label} className="border-b border-line last:border-0"><td className="py-1.5 pr-2">{r.label}{r.note && <div className="text-muted">{r.note}</div>}</td><td className="py-1.5 text-right font-bold">{isDays ? `${r.value}d` : money(r.value)}</td></tr>)}</tbody>
-        </table>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div className="viz mt-3">
+      {v.title && <div className="viz-title">{v.title}</div>}
+      <table className="viz-table">
+        <tbody>{rows.map((r) => <tr key={r.label}><td>{r.label}{r.note && <div className="text-muted text-[11.5px] font-normal">{r.note}</div>}</td><td className={`num ${r.value < 0 ? "t-bad" : ""}`}>{money(r.value)}</td></tr>)}</tbody>
+        {rows.length > 2 && rows.every((r) => r.value >= 0) && <tfoot><tr><td>Total</td><td className="num">{money(rows.reduce((s, r) => s + r.value, 0))}</td></tr></tfoot>}
+      </table>
     </div>
   );
 }

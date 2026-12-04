@@ -53,7 +53,7 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
   const top = (data?.wishes ?? []).filter((w) => !w.bought_at).sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999))[0];
 
   return (
-    <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1.35fr_1fr] items-stretch">
+    <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1.35fr_1fr] items-start">
       <div className="flex flex-col gap-4 min-w-0">
         <section className="card p-4 md:p-5">
           <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">What if</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
@@ -72,7 +72,8 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
         </section>
         {k.on("wishlist") && <WishList toast={toast} />}
       </div>
-      <div className="relative h-[560px] lg:h-auto min-h-0 min-w-0 order-first lg:order-none"><div className="lg:absolute lg:inset-0 h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>
+      {/* the chat keeps one fixed height and scrolls inside; it never grows with the wish list */}
+      <div className="relative h-[600px] lg:h-[min(780px,calc(100dvh-170px))] lg:sticky lg:top-[84px] min-h-0 min-w-0 order-first lg:order-none"><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>
     </div>
   );
 }
@@ -134,7 +135,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
   const remove = async (id: string) => { await sb().from("wishes").delete().eq("id", id); refresh(["wishes"]); };
 
   return (
-    <section className="card p-4 md:p-5 flex-1 flex flex-col">
+    <section className="card p-4 md:p-5 flex flex-col">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[16px] font-extrabold flex items-center gap-2"><Gift size={16} /> Wish list</h2>
         {open.length > 1 && <button className="chip h-8" disabled={ranking} onClick={() => rank()}><Sparkles size={13} /> {ranking ? "Kairos is judging…" : "Re-rank"}</button>}
@@ -149,7 +150,8 @@ function WishList({ toast }: { toast: (m: string) => void }) {
         <input className="input input-sm w-[120px] text-right" inputMode="numeric" placeholder="₹ about" value={amt ? "₹" + num(amt).toLocaleString("en-IN") : ""} onChange={(e) => setAmt(e.target.value.replace(/[^\d]/g, ""))} />
         <button className="btn btn-primary h-[38px] w-[38px] p-0 shrink-0" aria-label="Add wish"><Plus size={16} /></button>
       </form>
-      <div className="mt-3 space-y-2 h-[300px] lg:h-auto lg:flex-1 lg:min-h-[300px] lg:max-h-[420px] overflow-y-auto pr-1 wish-scroll">
+      {/* fixed height: more wishes scroll inside the tile instead of stretching the page */}
+      <div className="mt-3 space-y-2 h-[340px] overflow-y-auto pr-1 wish-scroll">
         {open.map((w, i) => {
           const d = delay(w.amount);
           return (
@@ -185,7 +187,7 @@ function FreedomBoard({ revised, planned, pace, today, pct, touched }: { revised
   const onTime = Math.abs(late) <= 15;
   // how strongly the board leans green (ahead) or red (behind): 0 on time, up to 1 at a year either way
   const lean = onTime ? 0 : Math.min(1, 0.5 + Math.abs(late) / 365 * 0.5);
-  const status = !revised ? "NOT SET" : onTime ? "ON TIME" : late < 0 ? `EARLY BY ${span(-late).toUpperCase()}` : `DELAYED BY ${span(late).toUpperCase()}`;
+  const status = !revised ? "NOT SET" : onTime ? (planned ? "ON TIME" : "NO DATE AGREED") : late < 0 ? `EARLY BY ${span(-late).toUpperCase()}` : `DELAYED BY ${span(late).toUpperCase()}`;
   const kind = onTime ? "ontime" : late < 0 ? "early" : "late";
   const fmt = (d: Date | null) => (d ? `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleDateString("en-IN", { month: "short" }).toUpperCase()} ${d.getFullYear()}` : "-- --- ----");
   const away = revised ? span((revised.getTime() - today.getTime()) / 864e5) : "";

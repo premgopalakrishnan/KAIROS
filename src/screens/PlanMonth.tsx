@@ -62,12 +62,12 @@ function KairosReview({ view, cacheKey, stamp, facts, fallback, title }: { view:
               {rev === "fail" && <div className="text-[12px] text-muted mt-1.5">Kairos couldn&apos;t be reached for his own words just now. <button className="underline font-semibold t-acc" onClick={again}>Ask him again</button></div>}
             </div>
             {rev !== "fail" && rev && rev.stamp !== undefined && rev.stamp !== stamp && <div className="text-[12px] text-muted ml-1">Your records have changed since Kairos read this. <button className="underline font-semibold t-acc" onClick={again}>Read it again</button></div>}
-            {shown.points.length > 0 && <div className="grid gap-2 md:grid-cols-2">
-              {shown.points.map((p, i) => { const [label, cls] = KIND[p.kind] ?? KIND.do; return (
-                <div key={i} className={`ks-bubble ${cls} rise`} style={{ animationDelay: `${80 + i * 70}ms` }}>
-                  <span className="ks-tag">{label}</span>
-                  <div className="font-bold text-[13.5px] mt-0.5">{p.title}</div>
-                  <div className="text-[13px] text-ink2 mt-0.5">{p.text}</div>
+            {/* one clean section: the points grouped by topic, as lists rather than separate boxes */}
+            {shown.points.length > 0 && <div className="rev-groups">
+              {(["slice", "watch", "do", "good"] as const).map((kind) => { const ps = shown.points.filter((p) => (KIND[p.kind] ? p.kind : "do") === kind); if (!ps.length) return null; const [label, cls] = KIND[kind]; return (
+                <div key={kind} className={`rev-group ${cls}`}>
+                  <div className="rev-group-h">{label}</div>
+                  <ul>{ps.map((p, i) => <li key={i}><b>{p.title}.</b> <span className="text-ink2">{p.text}</span></li>)}</ul>
                 </div>
               ); })}
             </div>}
@@ -258,7 +258,6 @@ export function MonthView() {
   const outLeft = out.reduce((s, x) => s + x.amount, 0) - savingLeft;
   return (
     <div className="space-y-4">
-      {k.on("ai_read") && <KairosReview key={`month.${k.today}.${eye}`} view="month" title={`Kairos' read of ${name}`} cacheKey={`month.${k.today}`} stamp={k.txns.length} facts={() => reviewFacts(k, "month", m, null)} fallback={monthFallback(k, m)} />}
 
       <div className="eq eq-3">
         <FlowTile tint="tint-ok" kicker={`Money in · ${name}`} value={m.income.end} sub="expected from your income streams"
@@ -271,6 +270,8 @@ export function MonthView() {
           sub={<>{m.keep.gap >= 0 ? <b className="t-ok">{inr(m.keep.gap)} more</b> : <b className="t-bad">{inr(-m.keep.gap)} less</b>} than the {inr(m.keep.plan)} you planned · {timeLabel(k.days(Math.max(0, m.keep.end)))} of freedom</>}
           bar={{ pct: m.keep.plan ? m.keep.movedSoFar / m.keep.plan : 0, color: "var(--t-savings)", label: m.keep.movedSoFar > 0 ? `${inr(m.keep.movedSoFar)} already moved to savings` : "nothing moved to savings yet this month" }} />
       </div>
+
+      {k.on("ai_read") && <KairosReview key={`month.${k.today}.${eye}`} view="month" title={`Kairos' read of ${name}`} cacheKey={`month.${k.today}`} stamp={k.txns.length} facts={() => reviewFacts(k, "month", m, null)} fallback={monthFallback(k, m)} />}
 
       <IncomeBar title={`Where ${name}'s income is going`} note="Daily living is what you have spent plus your usual pace for the days left" total={m.income.end}
         parts={[{ key: "fixed", label: "Fixed", v: Math.max(m.out.fixedTarget, m.out.fixedPaid) }, { key: "living", label: "Daily living", v: m.out.livingHeading }, { key: "planned", label: "Planned extras", v: Math.max(m.out.plannedSpent, m.out.plannedTarget) }, { key: "savings", label: "You keep", v: Math.max(0, m.keep.end) }]} />
@@ -350,7 +351,6 @@ export function NextView() {
   void m;
   return (
     <div className="space-y-4">
-      {k.on("ai_read") && <KairosReview key={`next.${k.today}.${eye}`} view="next" title={`Kairos on ${name}`} cacheKey={`next.${k.today}`} stamp={k.txns.length} facts={() => reviewFacts(k, "next", m, n)} fallback={nextFallback(k, n)} />}
 
       <div className="eq eq-4">
         <FlowTile tint="tint-ok" kicker={`Coming in · ${name}`} value={n.income.expected} sub={`${n.income.streams.length} income stream${n.income.streams.length === 1 ? "" : "s"}`} />
@@ -362,6 +362,8 @@ export function NextView() {
         <FlowTile tint={n.gap >= 0 ? "tint-savings" : "tint-bad"} big kicker="You can keep" value={Math.max(0, n.canSave)} tone={n.gap >= 0 ? "ok" : "bad"}
           sub={n.canSave < 0 ? <b className="t-bad">short by {inr(-n.canSave)}</b> : <>{n.gap >= 0 ? <b className="t-ok">{inr(n.gap)} more</b> : <b className="t-bad">{inr(-n.gap)} less</b>} than your {inr(n.savePlan)} plan · {timeLabel(k.days(Math.max(0, n.canSave)))} of freedom</>} />
       </div>
+
+      {k.on("ai_read") && <KairosReview key={`next.${k.today}.${eye}`} view="next" title={`Kairos on ${name}`} cacheKey={`next.${k.today}`} stamp={k.txns.length} facts={() => reviewFacts(k, "next", m, n)} fallback={nextFallback(k, n)} />}
 
       <FilterBar>
         <Field label="Everyday spending based on"><Pills value={basis} onChange={(v) => setBasis(v)} options={[{ value: "avg3", label: "3-month average" }, { value: "last", label: "Last month" }, { value: "budget", label: "My targets" }]} /></Field>

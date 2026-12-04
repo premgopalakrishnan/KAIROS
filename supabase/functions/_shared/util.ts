@@ -78,12 +78,25 @@ export async function verify<T>(token: string): Promise<T> {
 // ---- Claude ----
 export const MODEL_FAST = "claude-haiku-5-5";
 export const MODEL_CHAT = "claude-sonnet-5-5";
+// USD per million tokens (input, output). Haiku 5.5 costs five times more once a prompt passes 100,000 tokens.
+const PRICE: Record<string, [number, number]> = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10] };
+/** Every model call is logged (feature, tokens, approximate cost) for Settings › AI usage. Never blocks or breaks the answer. */
+async function logUsage(feature: string, model: string, u: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined) {
+  try {
+    const inp = (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0), out = u?.output_tokens ?? 0;
+    const [pi, po] = PRICE[model] ?? [2, 10];
+    const long = model === "claude-haiku-5-5" && inp > 100_000 ? 5 : 1;
+    const cost = ((inp * pi + out * po) * long) / 1_000_000;
+    await admin().from("ai_usage").insert({ feature, model, input_tokens: inp, output_tokens: out, cost_usd: Math.round(cost * 1e6) / 1e6 });
+  } catch (e) { console.error("usage log failed", (e as Error).message); }
+}
+
 /**
  * One structured answer from Claude, returned through a tool.
  * The fast model is forced to call the tool. The chat model does not accept a forced tool, so it is asked to call it
  * (force: false); if it answers in plain words instead, those words come back under `textKey`.
  */
-export async function claudeTool<T>(opts: { model: string; system: string; messages: unknown[]; tool: { name: string; description: string; input_schema: unknown }; max_tokens?: number; force?: boolean; textKey?: string }): Promise<T> {
+export async function claudeTool<T>(opts: { model: string; system: string; messages: unknown[]; tool: { name: string; description: string; input_schema: unknown }; max_tokens?: number; force?: boolean; textKey?: string; feature?: string }): Promise<T> {
   const force = opts.force ?? opts.model !== MODEL_CHAT;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -95,9 +108,18 @@ export async function claudeTool<T>(opts: { model: string; system: string; messa
   });
   if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = await r.json();
+  await logUsage(opts.feature ?? "Other", opts.model, j.usage);
   const use = j.content?.find((c: { type: string }) => c.type === "tool_use");
-  if (use) return use.input as T;
   const text = (j.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n").trim();
+  if (use) {
+    const input = { ...(use.input ?? {}) } as Record<string, unknown>;
+    // in auto mode the model sometimes writes its answer as plain text and calls the tool only for the mood
+    if (opts.textKey && !(typeof input[opts.textKey] === "string" && (input[opts.textKey] as string).trim())) {
+      if (!text) throw new Error("Claude returned no answer text");
+      input[opts.textKey] = text;
+    }
+    return input as T;
+  }
   if (text && opts.textKey) return { [opts.textKey]: text } as T;
   throw new Error("Claude returned no result");
 }

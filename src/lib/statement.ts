@@ -12,7 +12,7 @@ import { lineFor } from "./lines";
 import type { Merchant } from "./store";
 import { callFn, sb } from "./sb";
 
-export interface Row { date: string; description: string; amount: number; direction: "debit" | "credit" }
+export interface Row { date: string; description: string; amount: number; direction: "debit" | "credit"; channel?: "upi" | "card" | "netbanking" | "cash" | "other"; from_image?: boolean }
 
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
@@ -69,8 +69,31 @@ export function rowsFromTable(table: unknown[][]): Row[] {
   return out;
 }
 
+/** A photo or screenshot, shrunk in the browser to at most 1600 px on the long side so it uploads fast and costs fewer tokens. */
+async function shrinkImage(file: File): Promise<{ data: string; media: string }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("This image couldn't be opened. Try a PNG or JPG.")); i.src = url; });
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    return { data: c.toDataURL("image/jpeg", 0.85).split(",")[1], media: "image/jpeg" };
+  } finally { URL.revokeObjectURL(url); }
+}
+export const isImage = (f: File) => /^image\/(png|jpe?g|webp|gif)$/i.test(f.type) || /\.(png|jpe?g|webp|gif)$/i.test(f.name);
+export const ACCEPT = ".pdf,.csv,.xlsx,.xls,.png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif";
+
 export async function readFile(file: File): Promise<Row[]> {
   const name = file.name.toLowerCase();
+  if (/\.(heic|heif)$/.test(name)) throw new Error("iPhone HEIC photos can't be read. Take a screenshot instead, or share it as JPG.");
+  if (isImage(file)) {
+    const { data, media } = await shrinkImage(file);
+    const today = new Date().toISOString().slice(0, 10);
+    const r = await callFn<{ rows: Row[] }>("statement", { image_base64: data, media_type: media, filename: file.name, today });
+    if (!r.rows?.length) throw new Error(`No payment could be read from ${file.name}.`);
+    return r.rows.map((x) => ({ ...x, from_image: true }));
+  }
   if (name.endsWith(".pdf")) {
     const b64 = await new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(file); });
     const r = await callFn<{ rows: Row[] }>("statement", { pdf_base64: b64, filename: file.name });
@@ -113,9 +136,9 @@ export async function importRows(rows: Row[], existing: Transaction[], merchants
     const cat = stream ? sysId(stream.kind === "salary" ? "Salary" : "Other income") : m?.default_category_id ?? guess;
     return {
       txn_date: r.date, amount: r.amount, direction: r.direction, merchant_raw: r.description.slice(0, 140), merchant_id: m?.id ?? null,
-      category_id: cat, channel: /upi/i.test(r.description) ? "upi" : /nach|ecs/i.test(r.description) ? "nach" : /atm/i.test(r.description) ? "atm" : "netbanking",
+      category_id: cat, channel: r.channel ?? (/upi/i.test(r.description) ? "upi" : /nach|ecs/i.test(r.description) ? "nach" : /atm/i.test(r.description) ? "atm" : r.from_image ? "other" : "netbanking"),
       income_source_id: stream?.id ?? null,
-      source: "statement", statement_id: st?.id, needs_sort: !cat, confidence: cat ? 0.85 : 0.4,
+      source: r.from_image ? "receipt" : "statement", statement_id: st?.id, needs_sort: !cat, confidence: cat ? 0.85 : 0.4,
       source_ref: `st:${r.date}:${r.amount}:${r.description.slice(0, 40)}`,
     };
   });
@@ -123,5 +146,5 @@ export async function importRows(rows: Row[], existing: Transaction[], merchants
     const { error } = await sb().from("transactions").upsert(inserts.slice(i, i + 200), { onConflict: "user_id,source_ref", ignoreDuplicates: true });
     if (error) throw new Error(error.message);
   }
-  return { found: rows.length, added: inserts.length, matched, cleared };
+  return { found: rows.length, added: inserts.length, matched, cleared, addedRows: toAdd };
 }

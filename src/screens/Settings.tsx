@@ -7,6 +7,7 @@ import { Sheet } from "@/ui/kit";
 import Me, { Toggle } from "./Me";
 import Users from "./Users";
 import PersonaCard from "./Persona";
+import AiUsage from "./Usage";
 
 export default function Settings({ toast }: { toast: (m: string) => void }) {
   const { data } = useStore();
@@ -18,6 +19,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
       {p.role === "admin" && <Users toast={toast} />}
       {p.role === "admin" && <AdminModules toast={toast} />}
       <Me toast={toast} part="settings" />
+      {p.role === "admin" && <AiUsage />}
     </div>
   );
 }

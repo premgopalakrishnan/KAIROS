@@ -1,6 +1,6 @@
 "use client";
 /* The goal coach: an assertive, warm voice that agrees a money goal and a date with you, then tracks it on Home. */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Target } from "lucide-react";
 import { inr, monthLabel } from "@/engine/budget";
 import { quoteFor, raiseTo, sizeOf, sooner, timeToReach, yearsMonths } from "@/engine/goal";
@@ -66,6 +66,7 @@ function Say({ children, face = "neutral" }: { children: React.ReactNode; face?:
   );
 }
 
+const STRETCH = 0.15, REALISTIC = 0.35;
 export interface GoalBase { amount: number; saved: number; pace: number; income: number; living: number; rate: number }
 
 /* The goal conversation, used at the end of setup and whenever the goal is edited:
@@ -82,6 +83,15 @@ export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to" }
   const options = [1, 2, 3, 5, 8, 10, 12, 15, 20, 25].filter((y) => y * 12 < sz.months).slice(-4);
   const target = years ? sooner(b, years * 12) : null;
   const soonDate = years ? new Date(now.getFullYear() + years, now.getMonth(), now.getDate()) : null;
+  // how far income can realistically stretch: up to 15% more is doable, up to 35% a stretch, beyond that it isn't happening
+  const reach = (t: ReturnType<typeof sooner> | null) => (!t || t.gap <= 0 || t.incomeRise <= STRETCH ? "doable" : t.incomeRise <= REALISTIC ? "stretch" : "no");
+  const verdict = reach(target);
+  const earliest = useMemo(() => {
+    if (!isFinite(sz.months)) return null;
+    for (let m = 12; m < sz.months; m += 1) if (reach(sooner(b, m)) !== "no") return m;
+    return null;
+  }, [b.amount, b.saved, b.pace, b.income, b.living, b.rate, sz.months]); // eslint-disable-line react-hooks/exhaustive-deps
+  const earliestDate = earliest ? new Date(now.getFullYear(), now.getMonth() + earliest, now.getDate()) : null;
   const span = at ? [at.years ? `${at.years} year${at.years > 1 ? "s" : ""}` : "", at.months ? `${at.months} month${at.months > 1 ? "s" : ""}` : ""].filter(Boolean).join(" ") || "under a month" : "";
 
   if (stage === "verdict") return (
@@ -101,19 +111,25 @@ export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to" }
     <div className="space-y-4">
       <Say face="thinking">You have <b><Money v={b.saved} short /></b> today and you put away about <b><Money v={b.pace} short /> a month</b>. Growing at {Math.round(b.rate * 1000) / 10}% a year, {lakh(b.amount)} takes <b>{at ? span : "more than a lifetime"}</b>{at ? <>: your freedom day is <b>{longDate(at.date)}</b></> : null}. That&apos;s the truth at today&apos;s pace.{options.length ? <> <b>Want it sooner?</b> Pick a year and I&apos;ll tell you what it costs.</> : null}</Say>
       {options.length > 0 && <div className="grid grid-cols-4 gap-2">
-        {options.map((y) => <button key={y} className="chip justify-center h-10" data-on={years === y} onClick={() => setYears(years === y ? null : y)}>in {y} yr{y > 1 ? "s" : ""}</button>)}
+        {options.map((y) => { const no = reach(sooner(b, y * 12)) === "no"; return <button key={y} className={`chip justify-center h-10 ${no ? "opacity-60" : ""}`} data-on={years === y} title={no ? "Not possible on your current income" : undefined} onClick={() => setYears(years === y ? null : y)}>in {y} yr{y > 1 ? "s" : ""}</button>; })}
       </div>}
       {target && years && (target.gap <= 0
         ? <Say face="pleased"><b>You&apos;re already there.</b> Saving <Money v={b.pace} short /> a month gets you {lakh(b.amount)} in {years} years. Don&apos;t slow down.</Say>
+        : verdict === "no"
+        ? <Say face="skeptical"><b>{years} years? Not on your income. Let&apos;s not pretend.</b> You would have to save <b><Money v={target.perMonth} short /> a month</b>, <Money v={target.gap} short /> more than today. Even after cutting <Money v={target.cut} short /> from Daily living, that means <b>{Math.round(target.incomeRise * 100)}% more income</b>, every month, starting now. Unless that money is already coming, it&apos;s a wish, not a plan.
+            {earliestDate ? <div className="mt-2">The earliest date I can honestly sign off on is <b>{longDate(earliestDate)}</b>, and even that asks you to stretch.</div> : <div className="mt-2">At your income, no year sooner than your own pace is realistic. Grow the income first, then come back.</div>}
+          </Say>
         : <Say face="skeptical">To get there in {years} years you need <b><Money v={target.perMonth} short /> a month</b>. That&apos;s <b><Money v={target.gap} short /> more</b> than you save today. No sugar-coating, here is how:
             <ul className="mt-2 space-y-1">
               {target.extra > 0 && <li>• <b>Earn <Money v={target.extra} short /> more a month</b>{target.incomeRise ? ` (${Math.round(target.incomeRise * 100)}% more income)` : ""}: a raise, a side income, rent from something you own.</li>}
               {target.cut > 0 && <li>• <b>Cut <Money v={target.cut} short /> from Daily living</b>. Start with eating out and shopping.</li>}
             </ul>
-            {target.incomeRise > 0.3 && <div className="mt-2 t-bad font-semibold">That&apos;s a big jump in income. If it isn&apos;t realistic, pick a later year.</div>}
+            {verdict === "stretch" && <div className="mt-2 t-bad font-semibold">That&apos;s a stretch. Agree only if that extra income has a name: a raise you&apos;re due, a rent that&apos;s signed.</div>}
           </Say>)}
       <div className="flex flex-wrap gap-2">
-        {years && soonDate
+        {years && soonDate && verdict === "no"
+          ? <>{earliestDate && <button className="btn btn-primary flex-1 min-w-[200px]" disabled={busy} onClick={() => onAgree(isoLocal(earliestDate), amount)}>{busy ? "Saving…" : `${agreeWord} ${longDate(earliestDate)}`}</button>}<button className="btn btn-ghost" disabled={busy} onClick={() => setYears(null)}>Stay with my pace</button></>
+          : years && soonDate
           ? <><button className="btn btn-primary flex-1 min-w-[200px]" disabled={busy} onClick={() => onAgree(isoLocal(soonDate), amount)}>{busy ? "Saving…" : `${agreeWord} ${longDate(soonDate)}`}</button><button className="btn btn-ghost" disabled={busy} onClick={() => setYears(null)}>Stay with my pace</button></>
           : <button className="btn btn-primary flex-1" disabled={busy || !at} onClick={() => onAgree(at ? isoLocal(at.date) : null, amount)}>{busy ? "Saving…" : at ? `${agreeWord} ${longDate(at.date)}` : "Nothing is being saved yet"}</button>}
       </div>

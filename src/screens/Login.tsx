@@ -34,12 +34,16 @@ export default function Login() {
       <section className="auth-hero absolute inset-0 md:relative md:inset-auto md:rounded-[26px] overflow-hidden flex flex-col p-6 md:p-12 md:h-[calc(100dvh-24px)]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/lockup-dark.png" alt="Kairos" className="relative z-10 h-[46px] w-auto self-start" />
-        {/* the image sits in its own space, so the words below never cover the coins */}
-        <div className="relative h-[44dvh] md:h-auto md:flex-1 md:min-h-[200px] -mx-6 md:-mx-12 md:my-2">
+        {/* desktop: the image fills the whole panel (as it first was), pulled back a touch so the coins sit above the words */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/hero.webp" alt="" aria-hidden className="hidden md:block absolute inset-0 w-full h-full object-cover object-[55%_22%] hero-full" />
+        <div className="hidden md:block absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(180deg, rgba(30,10,30,.2) 0%, rgba(30,10,30,0) 28%, rgba(30,10,30,.25) 52%, rgba(25,8,26,.86) 80%, rgba(25,8,26,.94) 100%)" }} />
+        {/* phone: the image in its own band above the card */}
+        <div className="relative h-[44dvh] -mx-6 md:hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/hero.webp" alt="" aria-hidden className="hero-img absolute left-1/2 top-1/2 h-full w-auto max-w-none hero-drift" />
         </div>
-        <div className="relative rise max-w-lg shrink-0 hidden md:block">
+        <div className="relative rise max-w-lg shrink-0 hidden md:block md:mt-auto">
           <div className="text-[11px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/80 mb-4">Money, shown as time</div>
           <h1 className="text-[36px] md:text-[60px] font-extrabold tracking-tight leading-[1.02] text-white">A moment closer to <span className="gold-glass">your goal.</span></h1>
           <p className="mt-4 text-[15.5px] leading-relaxed text-white/85 max-w-md hidden md:block">Every rupee you save buys back time.<br />Kairos shows what each spend really costs: days of your life.</p>

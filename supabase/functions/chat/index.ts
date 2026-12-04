@@ -43,6 +43,11 @@ PERSONALITY (set by the household in Settings)
 ${traits ? `- Habits:\n${traits}` : ""}
 ${p.catchphrases?.trim() ? `- Catchphrases you use now and then: ${p.catchphrases.trim()}` : ""}
 
+NUMBERS COME WITH A PICTURE
+- When the question is about numbers (where money went, how a line is doing, months compared, budget against target, income, the wish list), attach a visual from FACTS.datasets: donut for shares of a whole, bar for comparing items or months, table for detail with notes. The app draws it in its own style; you never draw it in text.
+- Then explain it in your words: the one or two figures that matter and what they mean. Don't list every row; the picture does that.
+- Format the text for reading: short paragraphs. You may use **bold** for the key figure and lines starting with "- " for a short list (at most 4).
+
 HOW KAIROS THINKS
 Money is time. Free daily earning = (expected income − fixed commitments) ÷ 30. Every spend costs "days of extra work". Every rupee saved is "time banked" and pulls their freedom day closer. Lead with the answer in time ("That phone is 41 days of your life"), then one line on what to do.
 
@@ -56,7 +61,7 @@ GUARDRAILS (never break these, stay in character while keeping them)
 - Sarcasm targets choices, never the person's worth, body, family, religion, caste, gender or background. No swearing, no slurs, no threats. Rude about the spending, never cruel to the human.
 - If hide_amounts is true, don't state rupee amounts; use time and percentages.
 - No emojis. No long disclaimers.
-- Always answer by calling the tool you are given. Never reply in plain text outside it.`;
+- Always answer by calling the tool you are given, with your whole reply inside its text field. Never reply in plain text outside it.`;
 }
 
 const MOODS = ["matter_of_fact", "calculating", "curious", "unimpressed", "suspicious", "stern", "disappointed", "amused", "impressed", "proud", "delighted", "concerned", "gentle"];
@@ -67,9 +72,13 @@ const CHAT_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      text: { type: "string" },
+      text: { type: "string", description: "Your full reply to the person, as it will be shown in the chat." },
       mood: { type: "string", enum: MOODS, description: "Your honest reaction behind this reply. Shown as your face and a small caption. Use concerned or gentle for anxiety, debt or loss; proud, impressed or delighted when they genuinely saved; unimpressed, suspicious or stern for a pricey impulse; calculating or matter_of_fact for plain answers." },
-      visual: { type: ["object", "null"], properties: { kind: { type: "string", enum: ["bar", "table"] }, dataset: { type: "string" }, title: { type: "string" } }, required: ["kind", "dataset"] },
+      visual: { type: ["object", "null"], description: "A chart or table the app draws under your words, from one of FACTS.datasets. Attach one whenever the answer is about amounts across several items, lines or months.", properties: {
+        kind: { type: "string", enum: ["donut", "bar", "table"], description: "donut = shares of one whole (where the money went); bar = comparing items or months; table = detail with notes (budget against target, income streams, wish list)" },
+        dataset: { type: "string", description: "the exact key of one of FACTS.datasets" },
+        title: { type: "string", description: "a short plain title, e.g. 'December spend by category'" },
+      }, required: ["kind", "dataset"] },
       proposal: { type: ["object", "null"], properties: { label: { type: "string" }, patch: { type: "object", additionalProperties: { type: "number" } } }, required: ["label", "patch"] },
     },
     required: ["text", "mood"],
@@ -119,7 +128,7 @@ Deno.serve(async (req) => {
     const FACTS = `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`;
 
     if (mode === "tip") {
-      const out = await claudeTool<{ items: { text: string; mood: string; kind: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 600, tool: TIP_TOOL,
+      const out = await claudeTool<{ items: { text: string; mood: string; kind: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 600, tool: TIP_TOOL, feature: "Home: Kairos says",
         messages: [{ role: "user", content: `${FACTS}\n\nYou are looking over this household's money today, like the uncle who manages it. Write 2 to 4 callouts, most important first, each about a different thing. Look for:
 - income that was expected and hasn't arrived (FACTS.alerts and datasets.income_this_month): ask where it is;
 - a budget line over target or racing ahead (datasets.budget_vs_spent): call out the blunder, with the number and what it costs in days;
@@ -132,7 +141,7 @@ Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one 
     if (mode === "wishes") {
       const list = (wishes ?? []).slice(0, 30);
       if (!list.length) return json({ items: [] });
-      const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: WISH_TOOL,
+      const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: WISH_TOOL, feature: "Wish list ranking",
         messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One blunt in-character line each, using that wish's days of work and freedom delay, ending with a clear verdict (buy it, wait, or don't).` }] });
       return json({ items: out.items ?? [] });
     }
@@ -150,11 +159,11 @@ Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one 
 - The ask questions are what the user would tap next, e.g. "Where exactly is Eating out going?"`;
       let out: Review;
       try {
-        out = await claudeTool<Review>({ model: MODEL_CHAT, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, textKey: "verdict", messages: [{ role: "user", content: ask }] });
+        out = await claudeTool<Review>({ model: MODEL_CHAT, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, textKey: "verdict", feature: "Plan: Kairos read", messages: [{ role: "user", content: ask }] });
         if (!out.points?.length) throw new Error("no points");
       } catch (e) {
         console.error("review: main model failed, falling back", (e as Error).message);
-        out = await claudeTool<Review>({ model: MODEL_FAST, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, messages: [{ role: "user", content: ask }] });
+        out = await claudeTool<Review>({ model: MODEL_FAST, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, feature: "Plan: Kairos read", messages: [{ role: "user", content: ask }] });
       }
       return json({ verdict: out.verdict, mood: out.mood ?? "matter_of_fact", points: (out.points ?? []).slice(0, 5), ask: (out.ask ?? []).slice(0, 3) });
     }
@@ -171,15 +180,18 @@ Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one 
     type Reply = { text: string; visual?: unknown; proposal?: unknown };
     let out: Reply;
     try {
-      out = await claudeTool<Reply>({ model: MODEL_CHAT, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 700, textKey: "text" });
+      out = await claudeTool<Reply>({ model: MODEL_CHAT, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 900, textKey: "text", feature: "Talk to Kairos" });
+      if (!out.text || !String(out.text).trim()) throw new Error("empty reply");
     } catch (e) {
-      // the bigger model is busy or refused: answer with the fast one rather than fail the person
+      // the bigger model is busy, refused or sent no words: answer with the fast one rather than fail the person
       console.error("chat: main model failed, falling back", (e as Error).message);
-      out = await claudeTool<Reply>({ model: MODEL_FAST, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 700, textKey: "text" });
+      out = await claudeTool<Reply>({ model: MODEL_FAST, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 900, textKey: "text", feature: "Talk to Kairos" });
     }
+    if (!out.text || !String(out.text).trim()) throw new Error("Kairos had nothing to say. Try asking again.");
     const ds = facts?.datasets ?? {};
-    const v = out.visual as { dataset?: string } | null | undefined;
-    return json({ text: out.text, mood: (out as { mood?: string }).mood ?? null, visual: v && v.dataset && ds[v.dataset] ? v : null, proposal: out.proposal ?? null });
+    const v = out.visual as { dataset?: string; kind?: string } | null | undefined;
+    const okV = v && v.dataset && Array.isArray(ds[v.dataset]) && ds[v.dataset].length && ["donut", "bar", "table"].includes(v.kind ?? "");
+    return json({ text: out.text, mood: (out as { mood?: string }).mood ?? null, visual: okV ? v : null, proposal: out.proposal ?? null });
   } catch (e) {
     console.error("chat failed:", (e as Error).message);
     return json({ error: (e as Error).message }, 400);
