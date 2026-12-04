@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
 import { freeDailyEarning, inr, monthName, timeLabel, extraDays } from "@/engine/budget";
-import { GROWTH, futureValue } from "@/engine/goal";
+import { GROWTH, futureValue, monthsToReach, yearsMonths } from "@/engine/goal";
 import { todayIST } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
@@ -18,6 +18,8 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
   const [fullName, setFullName] = useState(data!.hh.name && data!.hh.name !== "Kairos" ? data!.hh.name : "");
   const [incomes, setIncomes] = useState<Row[]>([{ name: "Salary", amount: "", kind: "salary", day: 1 }]);
   const [saved, setSaved] = useState("");
+  const [goalAmt, setGoalAmt] = useState("");
+  const [goalName, setGoalName] = useState("Financial independence");
   const [fixed, setFixed] = useState<Row[]>([{ name: "Home loan or rent", amount: "" }, { name: "Car or other EMI", amount: "" }, { name: "Maid and help", amount: "" }, { name: "Insurance and subscriptions", amount: "" }]);
   const [living, setLiving] = useState<Row[]>(LIVING.map((n) => ({ name: n, amount: "", pct: "" })));
   const [busy, setBusy] = useState(false);
@@ -51,13 +53,13 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
     await sb().from("categories").delete().eq("user_id", uid);
     const e1 = (await sb().from("income_sources").insert(streams)).error;
     const e2 = (await sb().from("categories").insert(cats)).error;
-    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: past, tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
+    const e3 = (await sb().from("households").update({ name: fullName.trim(), onboarded: true, banked_start: past, goal_name: goalName.trim() || "Financial independence", goal_amount: num(goalAmt) || null, goal_set_at: num(goalAmt) ? new Date().toISOString() : null, tracking_since: month1, budget_month: month1 }).eq("id", uid)).error;
     setBusy(false);
     const err = e1 ?? e2 ?? e3;
     if (err) alert(/duplicate|unique/i.test(err.message) ? "Two lines have the same name. Rename one and try again." : err.message); else onDone();
   };
 
-  const steps = ["Money in", "Fixed", "Daily living"];
+  const steps = ["Your goal", "Money in", "Fixed", "Daily living"];
   return (
     <div className="min-h-dvh px-4 py-6 md:py-12">
       <div className="mx-auto max-w-[1120px] space-y-4">
@@ -72,11 +74,30 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
         <div className="space-y-4 min-w-0">
 
         {step === 0 && (
-          <section className="card p-5 space-y-3 rise">
+          <section className="card p-5 space-y-4 rise">
             <label className="block"><span className="label">Whose money is this? Full name</span>
               <input className="input mt-1" placeholder="e.g. Arjun Mehta" value={fullName} onChange={(e) => setFullName(e.target.value)} />
               <span className="text-[12px] text-muted">Kairos greets you by this name. You can change it any time in Configure.</span></label>
-            <h1 className="text-[24px] font-extrabold tracking-tight pt-2">What comes in each month?</h1>
+            <div>
+              <h1 className="text-[24px] font-extrabold tracking-tight">What do you want to reach?</h1>
+              <p className="text-[14px] text-ink2">Your financial goal, as one amount. The money that would make you free. Kairos works out how long it takes once it knows what comes in and goes out.</p>
+            </div>
+            <label className="block"><span className="label">Goal amount</span>
+              <input className="input mt-1 text-[20px] font-extrabold" inputMode="numeric" placeholder="₹ e.g. 5,00,00,000" value={goalAmt ? "₹" + num(goalAmt).toLocaleString("en-IN") : ""} onChange={(e) => setGoalAmt(e.target.value.replace(/[^\d]/g, ""))} />
+              {num(goalAmt) >= 1e5 && <span className="text-[12.5px] text-muted">{num(goalAmt) >= 1e7 ? `${(num(goalAmt) / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 2 })} crore` : `${(num(goalAmt) / 1e5).toLocaleString("en-IN", { maximumFractionDigits: 2 })} lakh`}</span>}</label>
+            <label className="block"><span className="label">Call it</span>
+              <input className="input mt-1" value={goalName} onChange={(e) => setGoalName(e.target.value)} /></label>
+            <div className="flex flex-wrap gap-1.5">
+              {[["₹1 Cr", 1e7], ["₹2 Cr", 2e7], ["₹5 Cr", 5e7], ["₹10 Cr", 1e8]].map(([l, v]) => <button key={l as string} className="chip" data-on={num(goalAmt) === v} onClick={() => setGoalAmt(String(v))}>{l}</button>)}
+            </div>
+            <button className="btn btn-primary w-full" disabled={!fullName.trim() || !num(goalAmt)} onClick={() => setStep(1)}>Next <ArrowRight size={16} /></button>
+            {onSample && <button className="btn btn-ghost w-full" onClick={onSample}>Or load dummy data (a made-up person, six months of history)</button>}
+          </section>
+        )}
+
+        {step === 1 && (
+          <section className="card p-5 space-y-3 rise">
+            <h1 className="text-[24px] font-extrabold tracking-tight">What comes in each month?</h1>
             <p className="text-[14px] text-ink2">Every income stream and roughly how much. Salary, rent, freelance, interest, anything. You can add more later.</p>
             <Rows rows={incomes} setRows={setIncomes} amountLabel="₹ a month" withDay addLabel="Add income stream" />
             <div className="flex justify-between text-[14px] pt-1"><span className="text-muted">Expected each month</span><b>{inr(income)}</b></div>
@@ -86,22 +107,21 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
                 <input className="input" inputMode="numeric" placeholder="₹ total saved so far" value={saved} onChange={(e) => setSaved(e.target.value)} /></label>
               <div className="text-[12px] text-muted mt-1.5">Kairos counts this as your starting point and grows it at {Math.round(GROWTH * 100)}% a year.</div>
             </div>
-            <button className="btn btn-primary w-full" disabled={!income || !fullName.trim()} onClick={() => setStep(1)}>Next <ArrowRight size={16} /></button>
-            {onSample && <button className="btn btn-ghost w-full" onClick={onSample}>Or load dummy data (a made-up person, six months of history)</button>}
-          </section>
-        )}
-
-        {step === 1 && (
-          <section className="card p-5 space-y-3 rise">
-            <h1 className="text-[24px] font-extrabold tracking-tight">What goes out first?</h1>
-            <p className="text-[14px] text-ink2">Fixed commitments: the same amount every month. EMIs, rent, maid, insurance, subscriptions. Enter your own amounts; leave a row empty to skip it.</p>
-            <Rows rows={fixed} setRows={setFixed} amountLabel="₹ a month" addLabel="Add commitment" />
-            <div className="flex justify-between text-[14px] pt-1"><span className="text-muted">Fixed each month</span><b>{inr(fixedTotal)}</b></div>
             <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(0)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={!income} onClick={() => setStep(2)}>Next <ArrowRight size={16} /></button></div>
           </section>
         )}
 
         {step === 2 && (
+          <section className="card p-5 space-y-3 rise">
+            <h1 className="text-[24px] font-extrabold tracking-tight">What goes out first?</h1>
+            <p className="text-[14px] text-ink2">Fixed commitments: the same amount every month. EMIs, rent, maid, insurance, subscriptions. Enter your own amounts; leave a row empty to skip it.</p>
+            <Rows rows={fixed} setRows={setFixed} amountLabel="₹ a month" addLabel="Add commitment" />
+            <div className="flex justify-between text-[14px] pt-1"><span className="text-muted">Fixed each month</span><b>{inr(fixedTotal)}</b></div>
+            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(1)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={!income} onClick={() => setStep(3)}>Next <ArrowRight size={16} /></button></div>
+          </section>
+        )}
+
+        {step === 3 && (
           <section className="card p-5 space-y-4 rise">
             <div>
               <h1 className="text-[24px] font-extrabold tracking-tight">Your day-to-day budget</h1>
@@ -126,11 +146,11 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
               <div style={{ width: `${Math.max(0, 100 - pctTotal)}%`, background: "var(--t-savings)", opacity: 0.8, transition: "width .4s var(--ease-out)" }} />
             </div>
             <div className="flex justify-between text-[13px]"><span>Daily living <b>{Math.round(pctTotal)}%</b> · {inr(livingTotal)}</span><span className={monthlySave < 0 ? "t-bad font-bold" : "t-ok font-bold"}>{monthlySave < 0 ? `${inr(-monthlySave)} over` : `Saved each month ${inr(monthlySave)}`}</span></div>
-            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(1)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy || monthlySave < 0} onClick={finish}>{busy ? "Saving…" : "Start tracking"}</button></div>
+            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy || monthlySave < 0} onClick={finish}>{busy ? "Saving…" : "Start tracking"}</button></div>
           </section>
         )}
         </div>
-        <Summary income={income} fixed={fixedTotal} living={livingTotal} save={monthlySave} past={past} fde={fde} step={step} />
+        <Summary income={income} fixed={fixedTotal} living={livingTotal} save={monthlySave} past={past} fde={fde} step={step - 1} goal={num(goalAmt)} goalName={goalName} />
         </div>
       </div>
     </div>
@@ -142,11 +162,20 @@ function Line({ l, v, sign, dim }: { l: string; v: number; sign?: string; dim?: 
 }
 
 /* the running picture on the right: in, out, what's saved, and what the savings become */
-function Summary({ income, fixed, living, save, past, fde, step }: { income: number; fixed: number; living: number; save: number; past: number; fde: number; step: number }) {
+function Summary({ income, fixed, living, save, past, fde, step, goal, goalName }: { income: number; fixed: number; living: number; save: number; past: number; fde: number; step: number; goal: number; goalName: string }) {
+  const months = goal ? monthsToReach(goal, past, step === 2 ? Math.max(0, save) : 0) : Infinity;
+  const when = isFinite(months) ? new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + months, 1)).toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : null;
   const s = Math.max(0, save);
   const at = (y: number) => futureValue(past, step === 2 ? s : 0, y * 12);
   return (
     <aside className="card p-5 space-y-4 lg:sticky lg:top-6">
+      {goal > 0 && (
+        <div className="rounded-2xl p-4 text-white" style={{ background: "var(--mast-bg)" }}>
+          <div className="text-[10.5px] font-extrabold tracking-[.09em] uppercase opacity-70">{goalName || "Your goal"}</div>
+          <div className="text-[26px] font-extrabold num leading-tight mt-0.5">{inr(goal)}</div>
+          <div className="text-[13px] mt-2 opacity-90">{step < 2 ? "Fill in your money and Kairos works out how long it takes." : save <= 0 ? "Nothing left to save yet, so at this rate you never get there. Bring daily living down." : isFinite(months) ? <>At this rate you get there in <b className="text-[#F2C26B]">{yearsMonths(months)}</b>, around {when}.</> : "Beyond 100 years at this rate."}</div>
+        </div>
+      )}
       <div>
         <div className="kicker">Each month</div>
         <div className="mt-2 space-y-1.5 text-[13.5px]">
@@ -162,7 +191,7 @@ function Summary({ income, fixed, living, save, past, fde, step }: { income: num
       </div>
       <div className="card-soft p-3.5">
         <div className="kicker">What your savings become</div>
-        <div className="text-[12px] text-muted mt-1">{past ? `Past savings ${inr(past)}` : "Add past savings on step 1"}{step === 2 && s ? ` + ${inr(s)} a month` : ""}, growing at {Math.round(GROWTH * 100)}% a year.</div>
+        <div className="text-[12px] text-muted mt-1">{past ? `Past savings ${inr(past)}` : "Add past savings under Money in"}{step === 2 && s ? ` + ${inr(s)} a month` : ""}, growing at {Math.round(GROWTH * 100)}% a year.</div>
         <div className="grid grid-cols-3 gap-2 mt-3 text-center">
           {[1, 5, 10].map((y) => (
             <div key={y} className="rounded-xl py-2" style={{ background: "color-mix(in oklab, var(--t-savings) 10%, transparent)" }}>
@@ -171,7 +200,7 @@ function Summary({ income, fixed, living, save, past, fde, step }: { income: num
             </div>
           ))}
         </div>
-        <p className="text-[11.5px] text-muted mt-2">This adds to your net worth and brings any goal closer. Set your goal after setup.</p>
+        <p className="text-[11.5px] text-muted mt-2">This adds to your net worth and brings your goal closer.</p>
       </div>
       {fde > 0 && <p className="text-[12.5px] text-muted">Free daily earning <b className="text-ink">{inr(fde)}</b>: a ₹30,000 phone costs {timeLabel(extraDays(30000, fde).value)} of extra work.</p>}
     </aside>
