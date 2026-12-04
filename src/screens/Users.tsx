@@ -39,7 +39,7 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-extrabold flex items-center gap-1.5"><UsersIcon size={15} /> Logins</h2>
-          <p className="text-[12.5px] text-muted">Everyone signs into the same Kairos and sees the same money. <b>Admins</b> can also manage logins, switch modules and connect the mailbox. <b>Users</b> use the app. A login needn&apos;t be a real inbox, e.g. judge@kairos.app.</p>
+          <p className="text-[12.5px] text-muted">Everyone signs into the same Kairos and sees the same money. <b>Admins</b> can also manage logins, switch modules and connect the mailbox. <b>Users</b> use the app. A login can be a plain username like judge1. No email is sent.</p>
         </div>
         <button className="btn btn-primary h-9 px-3 shrink-0" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add login</button>
       </div>
@@ -47,7 +47,7 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
       {adding && (
         <div className="card-soft p-3 mt-3 grid gap-2 md:grid-cols-2">
           <input className="input input-sm" placeholder="Name (e.g. Judge 1)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          <input className="input input-sm" placeholder="Login (e.g. judge1@kairos.app)" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+          <input className="input input-sm" placeholder="Username (e.g. judge1) or email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
           <input className="input input-sm" placeholder="Password (8+ characters)" type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
           <Pills size="sm" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={[{ value: "user", label: "User" }, { value: "admin", label: "Admin" }]} />
           <button className="btn btn-primary md:col-span-2" disabled={busy || !f.email || f.password.length < 8} onClick={create}>{busy ? "Adding…" : "Create login"}</button>
@@ -60,7 +60,7 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
           <div key={u.id} className="card-soft p-2.5 flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-[14px] truncate">{u.name || u.email.split("@")[0]}{u.me && <span className="text-muted font-normal"> · you</span>}</div>
-              <div className="text-[12px] text-muted truncate">{u.email}{u.last_sign_in_at ? ` · last in ${new Date(u.last_sign_in_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : " · never signed in"}</div>
+              <div className="text-[12px] text-muted truncate">{u.email.replace(/@kairos\.app$/, "")}{u.last_sign_in_at ? ` · last in ${new Date(u.last_sign_in_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : " · never signed in"}</div>
             </div>
             {u.role === "pending" && <span className="pill p-warn">Waiting</span>}
             <Pills size="sm" value={u.role === "pending" ? "" : u.role} onChange={(v) => v !== u.role && run({ action: "update", id: u.id, role: v }, `${u.email} is now ${ROLE_LABEL[v as "admin" | "user"]}`)}

@@ -16,7 +16,8 @@ export default function Login() {
 
   const submit = async () => {
     setBusy(true); setMsg(null);
-    const e = email.trim();
+    // a plain username (e.g. "judge1") is stored in Supabase Auth as judge1@kairos.app
+    const e = email.trim().includes("@") ? email.trim() : `${email.trim().toLowerCase()}@kairos.app`;
     if (mode === "link") {
       // links only for logins an admin has created
       const { error } = await sb().auth.signInWithOtp({ email: e, options: { emailRedirectTo: redirectTo, shouldCreateUser: false } });
@@ -53,8 +54,8 @@ export default function Login() {
           <Pills size="sm" className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
             options={[{ value: "signin", label: "Password" }, { value: "link", label: "Email link" }]} />
           <form className="space-y-3" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
-            <label className="block"><span className="label">Login</span>
-              <input className="input mt-1" type="text" autoComplete="username" autoCapitalize="none" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label className="block"><span className="label">Username or email</span>
+              <input className="input mt-1" type="text" autoComplete="username" autoCapitalize="none" required placeholder="Username or email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             {mode !== "link" && (
               <label className="block"><span className="label">Password</span>
                 <input className="input mt-1" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></label>

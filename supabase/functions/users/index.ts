@@ -27,7 +27,10 @@ Deno.serve(async (req) => {
     }
 
     if (b.action === "create") {
-      const email = String(b.email ?? "").trim().toLowerCase();
+      // a plain username becomes username@kairos.app (Supabase Auth needs an email-shaped login; no mail is ever sent)
+      const raw = String(b.email ?? "").trim().toLowerCase();
+      if (!/^[a-z0-9._@+-]+$/.test(raw)) return json({ error: "Use letters, numbers, dots or dashes" }, 400);
+      const email = raw.includes("@") ? raw : `${raw}@kairos.app`;
       const name = String(b.name ?? "").trim().slice(0, 40);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Enter a valid login (it looks like an email, but it needn't be a real inbox)" }, 400);
       if (String(b.password ?? "").length < 8) return json({ error: "Password needs at least 8 characters" }, 400);
