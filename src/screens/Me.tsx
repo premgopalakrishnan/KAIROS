@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Bell, Database, Fingerprint, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Bell, Database, FileUp, Mail, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { loadDemo, resetKairos } from "@/demo/load";
@@ -9,7 +9,7 @@ import { fillSampleHistory } from "@/demo/fill";
 import { todayIST } from "@/lib/kairos";
 import { importRows, readFile } from "@/lib/statement";
 import { Pills, Section } from "@/ui/kit";
-import { hashPin, hasPasskey, registerPasskey } from "./Lock";
+import { ChangePasskey } from "./Lock";
 import { disablePush, enablePush, isSubscribed, pushSupported } from "@/lib/push";
 
 
@@ -22,13 +22,11 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
   const on = (key: string) => !off.has(key);
   const isAdmin = p.role === "admin";
   const [busy, setBusy] = useState<string | null>(null);
-  const [pin, setPin] = useState("");
-  const [pk, setPk] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const canConnect = isAdmin;
 
   const [pushOn, setPushOn] = useState(false);
-  useEffect(() => { setPk(hasPasskey(p.id)); isSubscribed().then(setPushOn); }, [p.id]);
+  useEffect(() => { isSubscribed().then(setPushOn); }, [p.id]);
   const flipPush = async (v: boolean) => {
     setBusy("push");
     try {
@@ -60,14 +58,6 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
     setBusy(null);
   };
 
-  const savePin = async () => {
-    if (!/^\d{4,6}$/.test(pin)) return toast("PIN is 4 to 6 digits");
-    await sb().from("profiles").update({ pin_hash: await hashPin(p.id, pin) }).eq("id", p.id);
-    setPin(""); toast("PIN saved"); refresh(["profile"]);
-  };
-  const addPasskey = async () => {
-    try { await registerPasskey(p.id, data!.email); setPk(true); toast("Passkey added on this device"); } catch (e) { toast((e as Error).message); }
-  };
   const update = async (patch: Record<string, unknown>) => { await sb().from("profiles").update(patch).eq("id", p.id); refresh(["profile"]); };
   const updateHh = async (patch: Record<string, unknown>) => { await sb().from("households").update(patch).eq("id", data!.hh.id); refresh(["profile"]); };
 
@@ -147,12 +137,8 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
       <Section title={<span className="flex items-center gap-1.5"><ShieldCheck size={14} /> Security</span>}>
         <div className="label mb-2">Lock after</div>
         <Pills size="sm" value={String(p.idle_lock_minutes)} onChange={(v) => update({ idle_lock_minutes: Number(v) })} options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} min` }))} />
-        <div className="flex gap-2 mt-4">
-          <input className="input" inputMode="numeric" maxLength={6} placeholder="New 4–6 digit PIN" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
-          <button className="btn btn-ghost shrink-0" onClick={savePin}>Save PIN</button>
-        </div>
-        <button className="btn btn-ghost mt-3" onClick={addPasskey}><Fingerprint size={16} /> {pk ? "Passkey added · add again" : "Unlock with a passkey on this device"}</button>
-        <p className="text-[12px] text-muted mt-2">Idle screens lock instead of signing you out, so getting back in is one touch.</p>
+        <ChangePasskey toast={toast} />
+        <p className="text-[12px] text-muted mt-2">Kairos locks when you leave it idle or open it fresh, and opens again with your 6-digit passkey. Forgot it? An admin can reset it.</p>
       </Section>
 
       {isAdmin && (

@@ -17,7 +17,7 @@ import Configure from "./Configure";
 import { SpendView, TrendsPage, OnlinePage } from "./Spend";
 import Plan from "./Plan";
 import QuickAdd from "./QuickAdd";
-import Lock, { useIdleLock } from "./Lock";
+import Lock, { useLockGate } from "./Lock";
 import Setup from "./Setup";
 import Notifications from "./Notifications";
 import { AccountMenu } from "./Account";
@@ -42,7 +42,7 @@ export default function Shell() {
   const [skipSetup, setSkipSetup] = useState(false);
   const [seeding, setSeeding] = useState<string | null>(null);
   const toast = useToast();
-  const lock = useIdleLock(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
+  const lock = useLockGate(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
 
   // service worker: lets the app install on a phone and receive notifications
   useEffect(() => { registerSW(); }, []);
@@ -160,7 +160,7 @@ export default function Shell() {
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
       <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
       <Toast msg={toast.msg} />
-      {lock.locked && <Lock onUnlock={lock.unlock} />}
+      {lock.mode !== "open" && (lock.mode === "checking" ? <div className="scene-dark fixed inset-0 z-[80]" /> : <Lock mode={lock.mode} onOpen={lock.open} onChange={lock.setMode} />)}
     </div>
   );
 }

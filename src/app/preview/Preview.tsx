@@ -1,4 +1,5 @@
 "use client";
+if (typeof window !== "undefined") (window as unknown as { __kairosPreview?: boolean }).__kairosPreview = true;
 /* Dev only: renders the app on the demo persona in memory, with no network, for screenshots and layout checks. */
 import { useEffect, useMemo, useState } from "react";
 import { Ctx, type Data } from "@/lib/store";
