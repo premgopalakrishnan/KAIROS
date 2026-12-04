@@ -362,3 +362,7 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 /* setup: both columns the same height, actions pinned to the bottom */
 .setup-grid > div > section { flex: 1; display: flex; flex-direction: column; }
 .setup-grid > div > section > :last-child { margin-top: auto; }
+/* setup: the payoff — time to financial freedom */
+.freedom { border-radius: 18px; padding: 14px; color: #F6EEF5; background: var(--mast-bg); box-shadow: 0 16px 34px -20px rgba(50,15,50,.8), inset 0 1px 0 rgba(255,255,255,.12); }
+.freedom-cell { text-align: center; padding: 10px 4px; border-radius: 14px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+.gold-num { background: linear-gradient(180deg, #FFF1C9 0%, #F2C26B 55%, #C98E35 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }

@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
-import { freeDailyEarning, inr, monthName, timeLabel, extraDays } from "@/engine/budget";
-import { futureValue, monthsToReach, yearsMonths } from "@/engine/goal";
+import { inr, monthName } from "@/engine/budget";
+import { futureValue, timeToReach } from "@/engine/goal";
 import { todayIST } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
@@ -27,11 +27,11 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
   const income = incomes.reduce((s, r) => s + num(r.amount), 0);
   const fixedTotal = fixed.reduce((s, r) => s + num(r.amount), 0);
   const available = Math.max(0, income - fixedTotal);
-  const amt = (r: Row) => Math.round((available * num(r.pct ?? "")) / 100);
+  const amt = (r: Row) => num(r.amount);
+  const pctOf = (r: Row) => (available ? (num(r.amount) / available) * 100 : 0);
   const livingTotal = living.reduce((s, r) => s + amt(r), 0);
-  const pctTotal = living.reduce((s, r) => s + num(r.pct ?? ""), 0);
+  const pctTotal = available ? (livingTotal / available) * 100 : 0;
   const monthlySave = available - livingTotal;
-  const fde = freeDailyEarning(income, fixedTotal).value;
   const past = num(saved);
 
   const finish = async () => {
@@ -128,16 +128,16 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
           <section className="card p-5 space-y-4 rise">
             <div>
               <h1 className="text-[24px] font-extrabold tracking-tight">Your day-to-day budget</h1>
-              <p className="text-[14px] text-ink2"><b className="text-ink">{inr(available)}</b> is left after fixed commitments. Give each category a share of it. Whatever you don&apos;t give out is what you save each month.</p>
+              <p className="text-[14px] text-ink2"><b className="text-ink">{inr(available)}</b> is left after fixed commitments. Set a monthly amount for each category; Kairos shows what share of it that is. Whatever you don&apos;t give out is what you save each month.</p>
             </div>
             <div className="space-y-2">
               {living.map((r, i) => {
                 const set = (p: Partial<Row>) => setLiving(living.map((x, j) => (j === i ? { ...x, ...p } : x)));
                 return (
-                  <div key={i} className="grid grid-cols-[1fr_84px_110px_36px] gap-2 items-center">
+                  <div key={i} className="grid grid-cols-[1fr_130px_64px_36px] gap-2 items-center">
                     <input className="input input-sm min-w-0" value={r.name} placeholder="Category" onChange={(e) => set({ name: e.target.value })} />
-                    <div className="relative"><input className="input input-sm w-full text-right pr-6" inputMode="decimal" value={r.pct} placeholder="0" onChange={(e) => set({ pct: e.target.value.replace(/[^\d.]/g, "") })} aria-label={`${r.name} share`} /><span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-muted">%</span></div>
-                    <div className="text-right text-[13.5px] font-bold num">{amt(r) ? inr(amt(r)) : <span className="text-muted font-normal">₹0</span>}</div>
+                    <input className="input input-sm w-full text-right" inputMode="numeric" value={r.amount ? "₹" + num(r.amount).toLocaleString("en-IN") : ""} placeholder="₹ a month" onChange={(e) => set({ amount: e.target.value.replace(/[^\d]/g, "") })} aria-label={`${r.name} a month`} />
+                    <div className="text-right text-[13px] font-bold num text-ink2">{amt(r) ? `${pctOf(r) < 10 ? pctOf(r).toFixed(1) : Math.round(pctOf(r))}%` : <span className="text-muted font-normal">0%</span>}</div>
                     <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove" onClick={() => setLiving(living.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
                   </div>
                 );
@@ -153,7 +153,7 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
           </section>
         )}
         </div>
-        <Summary income={income} fixed={fixedTotal} living={livingTotal} save={monthlySave} past={past} fde={fde} step={step - 1} goal={num(goalAmt)} goalName={goalName} growth={growth} setGrowth={setGrowth} />
+        <Summary income={income} fixed={fixedTotal} living={livingTotal} save={monthlySave} past={past} step={step - 1} goal={num(goalAmt)} goalName={goalName} growth={growth} setGrowth={setGrowth} />
         </div>
       </div>
     </div>
@@ -164,53 +164,60 @@ function Line({ l, v, sign, dim }: { l: string; v: number; sign?: string; dim?: 
   return <div className={`flex justify-between ${dim ? "opacity-45" : ""}`}><span className="text-muted">{l}</span><b className="num">{sign}{inr(v)}</b></div>;
 }
 
-/* the running picture on the right: in, out, what's saved, and what the savings become */
-function Summary({ income, fixed, living, save, past, fde, step, goal, goalName, growth, setGrowth }: { income: number; fixed: number; living: number; save: number; past: number; fde: number; step: number; goal: number; goalName: string; growth: number; setGrowth: (n: number) => void }) {
+/* the running picture on the right: the goal on top, the month in the middle, the time to freedom as the payoff at the bottom */
+function Summary({ income, fixed, living, save, past, step, goal, goalName, growth, setGrowth }: { income: number; fixed: number; living: number; save: number; past: number; step: number; goal: number; goalName: string; growth: number; setGrowth: (n: number) => void }) {
   const rate = growth / 100;
-  const months = goal ? monthsToReach(goal, past, step === 2 ? Math.max(0, save) : 0, rate) : Infinity;
-  const when = isFinite(months) ? new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + months, 1)).toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : null;
   const s = Math.max(0, save);
+  const ready = step === 2 && goal > 0;
+  const t = ready ? timeToReach(goal, past, s, rate) : null;
   const at = (y: number) => futureValue(past, step === 2 ? s : 0, y * 12, rate);
   return (
-    <aside className="card p-5 space-y-4 flex flex-col">
-      {goal > 0 && (
-        <div className="rounded-2xl p-4 text-white" style={{ background: "var(--mast-bg)" }}>
-          <div className="text-[10.5px] font-extrabold tracking-[.09em] uppercase opacity-70">{goalName || "Your goal"}</div>
-          <div className="text-[26px] font-extrabold num leading-tight mt-0.5">{inr(goal)}</div>
-          <div className="text-[13px] mt-2 opacity-90">{step < 2 ? "Fill in your money and Kairos works out how long it takes." : save <= 0 ? "Nothing left to save yet, so at this rate you never get there. Bring daily living down." : isFinite(months) ? <>At this rate you get there in <b className="text-[#F2C26B]">{yearsMonths(months)}</b>, around {when}.</> : "Beyond 100 years at this rate."}</div>
-        </div>
-      )}
-      <div>
-        <div className="kicker">Each month</div>
-        <div className="mt-2 space-y-1.5 text-[13.5px]">
-          <Line l="Expected income" v={income} />
-          <Line l="Fixed commitments" v={fixed} sign="− " dim={step < 1} />
-          <Line l="Daily living" v={living} sign="− " dim={step < 2} />
-          <div className="pt-2 mt-1 border-t border-[color:var(--glass-edge)] flex justify-between items-baseline">
-            <span className="font-bold">You save</span>
-            <span className={`text-[22px] font-extrabold num ${step === 2 && save < 0 ? "t-bad" : "t-ok"}`}>{step === 2 ? inr(save) : "—"}</span>
-          </div>
-          {step === 2 && save > 0 && fde > 0 && <div className="text-[12px] text-muted text-right">{timeLabel(save / fde)} of your life bought back every month</div>}
+    <aside className="card p-5 flex flex-col gap-4">
+      <div className="text-center">
+        <div className="kicker">{goalName || "Financial independence"}</div>
+        <div className="text-[30px] font-extrabold num leading-tight mt-1">{goal ? inr(goal) : "₹—"}</div>
+        <div className="text-[12px] text-muted">{goal ? "your freedom number" : "set it on the first step"}</div>
+      </div>
+
+      <div className="space-y-1.5 text-[13.5px] border-t border-[color:var(--glass-edge)] pt-3">
+        <Line l="Expected income" v={income} />
+        <Line l="Fixed commitments" v={fixed} sign="− " dim={step < 1} />
+        <Line l="Daily living" v={living} sign="− " dim={step < 2} />
+        <div className="pt-2 mt-1 border-t border-[color:var(--glass-edge)] flex justify-between items-baseline">
+          <span className="font-bold">You save each month</span>
+          <span className={`text-[20px] font-extrabold num ${step === 2 && save < 0 ? "t-bad" : "t-ok"}`}>{step === 2 ? inr(save) : "—"}</span>
         </div>
       </div>
-      <div className="card-soft p-3.5">
-        <div className="kicker">What your savings become</div>
-        <div className="text-[12px] text-muted mt-1">{past ? `Past savings ${inr(past)}` : "Add past savings under Money in"}{step === 2 && s ? ` + ${inr(s)} a month` : ""}, growing at {growth}% a year.</div>
-        <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+
+      <div className="card-soft p-3">
+        <div className="flex justify-between items-baseline"><span className="kicker">What your savings become</span><span className="text-[11.5px] text-muted">at {growth}% a year</span></div>
+        <div className="grid grid-cols-3 gap-2 mt-2 text-center">
           {[1, 5, 10].map((y) => (
-            <div key={y} className="rounded-xl py-2" style={{ background: "color-mix(in oklab, var(--t-savings) 10%, transparent)" }}>
-              <div className="text-[11px] text-muted font-bold">{y} yr{y > 1 ? "s" : ""}</div>
-              <div className="text-[14px] font-extrabold num">{inr(Math.round(at(y)))}</div>
+            <div key={y} className="rounded-xl py-1.5" style={{ background: "color-mix(in oklab, var(--t-savings) 10%, transparent)" }}>
+              <div className="text-[10.5px] text-muted font-bold">{y} yr{y > 1 ? "s" : ""}</div>
+              <div className="text-[13px] font-extrabold num">{inr(Math.round(at(y)))}</div>
             </div>
           ))}
         </div>
-        <label className="block mt-3">
-          <span className="flex justify-between text-[12px] font-bold"><span>Expected growth</span><span className="num">{growth}% a year</span></span>
-          <input type="range" className="slider mt-1" min={0} max={20} step={0.5} value={growth} onChange={(e) => setGrowth(Number(e.target.value))} aria-label="Expected growth a year" />
-        </label>
-        <p className="text-[11.5px] text-muted mt-1">11% is a long-run average for equity funds. Lower it if most of your savings sit in FDs or cash. You can change it later in Configure.</p>
+        <input type="range" className="slider mt-2.5" min={0} max={20} step={0.5} value={growth} onChange={(e) => setGrowth(Number(e.target.value))} aria-label="Expected growth a year" />
+        <div className="text-[11px] text-muted">Drag to set expected growth. 11% is a long-run equity average.</div>
       </div>
-      {fde > 0 && <p className="text-[12.5px] text-muted">Free daily earning <b className="text-ink">{inr(fde)}</b>: a ₹30,000 phone costs {timeLabel(extraDays(30000, fde).value)} of extra work.</p>}
+
+      <div className="freedom mt-auto">
+        <div className="text-[10.5px] font-extrabold tracking-[.12em] uppercase opacity-75 text-center">Time to financial freedom</div>
+        {t ? (
+          <>
+            <div className="grid grid-cols-3 gap-2 mt-2.5">
+              {([[t.years, "years"], [t.months, "months"], [t.days, "days"]] as [number, string][]).map(([v, l]) => (
+                <div key={l} className="freedom-cell"><div className="text-[30px] font-extrabold leading-none num gold-num">{v}</div><div className="text-[10.5px] font-bold uppercase tracking-wide opacity-70 mt-1">{l}</div></div>
+              ))}
+            </div>
+            <p className="text-[12.5px] text-center mt-2.5 opacity-90">You work <b>{t.years} years, {t.months} months and {t.days} days</b> more at this rate. Freedom day: <b className="text-[#F2C26B]">{t.date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</b>.</p>
+          </>
+        ) : (
+          <p className="text-[12.5px] text-center mt-2.5 opacity-85">{step < 2 ? "Fill in your money and the countdown to your freedom day appears here." : save <= 0 ? "Nothing left to save yet, so this never arrives. Bring daily living down." : "Beyond 100 years at this rate."}</p>
+        )}
+      </div>
     </aside>
   );
 }

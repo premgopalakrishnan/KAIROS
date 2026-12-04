@@ -15,6 +15,21 @@ export function futureValue(saved: number, pace: number, months: number, rate = 
   const f = Math.pow(1 + R, months);
   return saved * f + pace * ((f - 1) / R);
 }
+/** Exact time until saved + pace reaches `amount`: years, months and days, and the calendar date. */
+export function timeToReach(amount: number, saved: number, pace: number, rate = GROWTH, from = new Date()) {
+  const n = monthsToReach(amount, saved, pace, rate);
+  if (!isFinite(n)) return null;
+  if (n === 0) return { totalDays: 0, years: 0, months: 0, days: 0, date: from };
+  const a = futureValue(saved, pace, n - 1, rate), b = futureValue(saved, pace, n, rate);
+  const frac = b > a ? Math.min(1, Math.max(0, (amount - a) / (b - a))) : 1;
+  const totalDays = Math.round((n - 1 + frac) * 30.4375);
+  const date = new Date(from.getTime() + totalDays * 864e5);
+  // calendar difference, so "14 years 3 months 12 days" lands exactly on `date`
+  let years = date.getFullYear() - from.getFullYear(), months = date.getMonth() - from.getMonth(), days = date.getDate() - from.getDate();
+  if (days < 0) { months -= 1; days += new Date(date.getFullYear(), date.getMonth(), 0).getDate(); }
+  if (months < 0) { years -= 1; months += 12; }
+  return { totalDays, years, months, days, date };
+}
 /** Months until saved + pace, growing at `rate`, reaches `amount`. */
 export function monthsToReach(amount: number, saved: number, pace: number, rate = GROWTH) {
   if (saved >= amount) return 0;
