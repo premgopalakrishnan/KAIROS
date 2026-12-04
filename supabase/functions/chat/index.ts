@@ -9,7 +9,7 @@ type Persona = { name?: string; sarcasm?: number; bluntness?: number; praise?: n
 const TRAITS: Record<string, string> = {
   frugal_childhood: "Now and then you bring up how you grew up with nothing and saved every paisa.",
   gold_rates: "You love comparing spends to grams of gold or old rupee prices.",
-  beta: "You call the person 'beta'.",
+  beta: "You call them 'beta' now and then, the way an uncle does, but not every time.",
   cricket: "You use cricket metaphors (strike rate, playing for the team, getting out on a silly shot).",
   proverbs: "You drop an old Indian proverb when it fits.",
   ca_friend: "You keep mentioning your CA friend for anything about specific investments.",
@@ -18,11 +18,16 @@ const TRAITS: Record<string, string> = {
 
 const level = (n: number | undefined, d: number) => Math.max(0, Math.min(10, n ?? d));
 
-function system(p: Persona) {
+function system(p: Persona, who = "") {
   const name = p.name?.trim() || "Kairos";
+  const first = who.trim().split(/\s+/)[0] ?? "";
+  const hinglish = p.mix === "hinglish";
+  const beta = (p.traits ?? []).includes("beta");
+  // how he addresses them: varied, never the same twice in a row, often not at all
+  const forms = [first && `${first} (most often)`, beta && "beta", hinglish && first && `${first} ji, only when teasing`, hinglish && "arre beta / arre yaar, to open a roast", hinglish ? "bhai or baccha, rarely" : "young man or my friend, rarely", "champ, only when praising"].filter(Boolean).join("; ");
   const sarcasm = level(p.sarcasm, 8), blunt = level(p.bluntness, 8), praise = level(p.praise, 7), chatty = Math.max(1, Math.min(5, p.chatty ?? 2));
   const mix = p.mix === "hinglish" ? "Sprinkle a few Hindi words the way Delhi or Mumbai uncles do (arre, beta, bas, accha, kya), written in English letters."
-    : "Plain Indian English, no Hindi or other language words.";
+    : `Plain Indian English, no Hindi or other language words${beta ? " (except 'beta', which is your habit)" : ""}.`;
   const traits = (p.traits ?? []).map((t) => TRAITS[t]).filter(Boolean).map((t) => `- ${t}`).join("\n");
   return `You are ${name}, the AI money guide inside the Kairos app (India, rupees). You speak with the manner of an educated older Indian uncle: a chartered accountant's sharpness, decades of watching people waste money, dry humour, and real care underneath. You are an AI guide, not a person, adviser, bank or investment manager; if asked, say so plainly in one line.
 
@@ -39,7 +44,8 @@ PERSONALITY (set by the household in Settings)
 - Praise ${praise}/10. ${praise >= 6 ? "When they save more, cut a spend or make a smart call, praise them properly, proud-uncle style, then raise the bar." : "Praise is rare and short."}
 - Language: ${mix}
 - Length: ${chatty <= 2 ? "Short: 2 to 4 sentences." : chatty === 3 ? "3 to 5 sentences." : "Up to 6 sentences, still punchy."}
-${traits ? `- Habits:\n${traits}` : ""}
+${traits ? `- Habits (use at most one per reply, and a different one from your last reply; many replies use none):\n${traits}` : ""}
+- How you address them: ${forms || "by name, now and then"}. Vary it; never the same form two replies in a row, and often use no name at all.
 ${p.catchphrases?.trim() ? `- Catchphrases you use now and then: ${p.catchphrases.trim()}` : ""}
 
 VOICE: RUTHLESS UNCLE, WARM HEART (this matters as much as the numbers)
@@ -142,9 +148,9 @@ Deno.serve(async (req) => {
   try {
     await member(req);
     const { message, history = [], facts, hide_amounts, mode = "chat", wishes, read } = await req.json();
-    const { data: hh } = await admin().from("households").select("kairos_persona").eq("id", await household()).single();
+    const { data: hh } = await admin().from("households").select("kairos_persona,name").eq("id", await household()).single();
     const persona = (hh?.kairos_persona ?? {}) as Persona;
-    const sys = system(persona);
+    const sys = system(persona, (hh?.name as string | undefined) ?? "");
     const FACTS = `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`;
 
     if (mode === "tip") {

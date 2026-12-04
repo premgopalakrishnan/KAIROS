@@ -10,7 +10,7 @@ const DEF: Persona = { name: "Kairos", sarcasm: 8, bluntness: 8, praise: 7, mix:
 const TRAITS: { key: string; label: string }[] = [
   { key: "frugal_childhood", label: "Grew up counting paise" },
   { key: "gold_rates", label: "Quotes old gold rates" },
-  { key: "beta", label: "Calls you beta" },
+  { key: "beta", label: "Calls you beta, now and then" },
   { key: "cricket", label: "Cricket metaphors" },
   { key: "proverbs", label: "Old proverbs" },
   { key: "ca_friend", label: "Brings up his CA friend" },
