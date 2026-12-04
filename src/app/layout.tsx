@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Kairos · a moment closer to your goal",
   description: "Money, shown as time. A budget that looks after itself, and time banked for every rupee you save.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: [{ url: "/brand/mark.svg", type: "image/svg+xml" }, { url: "/brand/icon-64.png", sizes: "64x64" }], apple: "/brand/icon-180.png" },
+  icons: { icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }, { url: "/favicon.ico" }], apple: "/brand/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Kairos", statusBarStyle: "default" },
 };
 

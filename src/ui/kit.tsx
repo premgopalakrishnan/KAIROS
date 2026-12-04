@@ -1,6 +1,6 @@
 "use client";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { fmt, fmtShort } from "@/engine/engine";
 import { useStore } from "@/lib/store";
@@ -96,27 +96,9 @@ export function useFollow<T extends HTMLElement>(activeKey: string, axis: "x" | 
 
 /* ---------- the Kairos mark: a glass hourglass with a gold drop, the moment ---------- */
 export function Mark({ size = 40, pulse = false }: { size?: number; progress?: number; k?: boolean; pulse?: boolean }) {
-  const u = useId().replace(/:/g, "");
-  const id = (s: string) => `${s}${u}`;
-  return (
-    <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden className={pulse ? "moment" : ""} style={{ flex: "none", filter: "drop-shadow(0 1px 2px rgba(0,0,0,.25))" }}>
-      <defs>
-        <linearGradient id={id("kbg")} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5A2C62" /><stop offset="1" stopColor="#26112A" /></linearGradient>
-        <radialGradient id={id("ko1")} cx=".18" cy=".15" r=".6"><stop offset="0" stopColor="#C478AA" stopOpacity=".55" /><stop offset="1" stopColor="#C478AA" stopOpacity="0" /></radialGradient>
-        <linearGradient id={id("kgl")} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".34" /><stop offset="1" stopColor="#fff" stopOpacity=".10" /></linearGradient>
-        <linearGradient id={id("ksd")} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F4D9EC" /><stop offset="1" stopColor="#C995BE" /></linearGradient>
-        <linearGradient id={id("kgd")} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FBD873" /><stop offset="1" stopColor="#D99A1E" /></linearGradient>
-      </defs>
-      <rect width="1024" height="1024" rx="230" fill={`url(#${id("kbg")})`} />
-      <rect width="1024" height="1024" rx="230" fill={`url(#${id("ko1")})`} />
-      <path d="M300 230 H724 Q744 230 738 250 Q700 400 548 494 Q528 512 548 530 Q700 624 738 774 Q744 794 724 794 H300 Q280 794 286 774 Q324 624 476 530 Q496 512 476 494 Q324 400 286 250 Q280 230 300 230 Z" fill={`url(#${id("kgl")})`} stroke="#F4EAF2" strokeOpacity=".75" strokeWidth="16" />
-      <path d="M392 380 H632 Q590 440 530 478 Q512 490 494 478 Q434 440 392 380 Z" fill={`url(#${id("ksd")})`} opacity=".9" />
-      <path d="M330 770 Q350 680 512 640 Q674 680 694 770 Z" fill={`url(#${id("ksd")})`} />
-      <circle cx="512" cy="580" r="34" fill={`url(#${id("kgd")})`} />
-      <rect x="250" y="206" width="524" height="40" rx="20" fill="#F4EAF2" />
-      <rect x="250" y="778" width="524" height="40" rx="20" fill="#F4EAF2" />
-    </svg>
-  );
+  // the glass app tile from the brand kit
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/brand/tile-256.png" width={size} height={size} alt="" aria-hidden className={pulse ? "moment" : ""} style={{ flex: "none", width: size, height: size, borderRadius: size * 0.22, filter: "drop-shadow(0 1px 2px rgba(0,0,0,.25))" }} />;
 }
 
 /* ---------- bottom sheet ---------- */

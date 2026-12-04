@@ -31,18 +31,22 @@ export default function Login() {
 
   return (
     <main className="min-h-dvh grid md:grid-cols-[1.05fr_1fr] p-3 gap-3">
-      <section className="auth-hero rounded-[26px] relative overflow-hidden flex flex-col justify-between p-7 md:p-12 min-h-[44dvh]">
-        <div className="flex items-center gap-3"><Mark size={44} /><div><div className="font-extrabold text-[20px] tracking-tight leading-none">Kairos</div><div className="text-[12px] opacity-75 mt-1">Hackathon Batch 30</div></div></div>
-        <div className="rise max-w-md">
-          <h1 className="text-[38px] md:text-[54px] font-extrabold tracking-tight leading-[1.02]">A moment closer to <span style={{ color: "#F2C26B" }}>your goal.</span></h1>
-          <p className="mt-4 text-[15px] leading-relaxed opacity-85">Kairos shows your money as time. A ₹30,000 phone is 11 days of extra work. Every rupee you save is time banked.</p>
-          <div className="grid grid-cols-3 gap-2 mt-6 text-[12px]">
-            {[[<Hourglass key="a" size={16} />, "Time banked"], [<Wallet key="b" size={16} />, "Safe to spend today"], [<Sparkles key="c" size={16} />, "Budget that looks after itself"]].map(([i, t], n) => (
-              <div key={n} className="rounded-2xl p-3" style={{ background: "rgba(255,255,255,.08)", border: "1px solid rgba(255,255,255,.14)" }}>{i}<div className="mt-1.5 font-semibold leading-snug">{t}</div></div>
+      <section className="auth-hero rounded-[26px] relative overflow-hidden flex flex-col justify-between p-7 md:p-12 min-h-[62dvh] md:min-h-0">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/hero.webp" alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover object-[60%_35%] hero-drift" />
+        <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(30,10,30,.25) 0%, rgba(30,10,30,0) 30%, rgba(30,10,30,.35) 50%, rgba(25,8,26,.9) 78%, rgba(25,8,26,.95) 100%)" }} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/lockup-dark.png" alt="Kairos" className="relative h-[46px] w-auto self-start" />
+        <div className="relative rise max-w-lg">
+          <div className="text-[11px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/80 mb-4">Money, shown as time</div>
+          <h1 className="text-[36px] md:text-[60px] font-extrabold tracking-tight leading-[1.02] text-white">A moment closer to <span className="gold-glass">your goal.</span></h1>
+          <p className="mt-5 text-[15px] leading-relaxed text-white/80 max-w-md hidden md:block">Every rupee you save is time bought back. Kairos shows what each spend costs in days of work, and how close each month brings you to the life you&apos;re working towards.</p>
+          <div className="hidden md:flex flex-wrap gap-2 mt-6 text-[12.5px] font-semibold text-white/90">
+            {[[<Hourglass key="a" size={14} />, "Time banked"], [<Wallet key="b" size={14} />, "Safe to spend today"], [<Sparkles key="c" size={14} />, "A coach that keeps you honest"]].map(([i, t], n) => (
+              <span key={n} className="hero-chip">{i}{t}</span>
             ))}
           </div>
         </div>
-        <div className="pointer-events-none absolute -right-16 -bottom-16 opacity-[.12] rotate-12"><Mark size={320} /></div>
       </section>
 
       <section className="flex items-center justify-center p-4 md:p-10">
