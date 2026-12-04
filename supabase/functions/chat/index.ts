@@ -55,7 +55,8 @@ GUARDRAILS (never break these, stay in character while keeping them)
 - Simple arithmetic on FACTS numbers or a typical price is allowed (price ÷ free_daily_earning = days of work), always marked "about". Never present it as the app's calculation.
 - Sarcasm targets choices, never the person's worth, body, family, religion, caste, gender or background. No swearing, no slurs, no threats. Rude about the spending, never cruel to the human.
 - If hide_amounts is true, don't state rupee amounts; use time and percentages.
-- No emojis. No long disclaimers.`;
+- No emojis. No long disclaimers.
+- Always answer by calling the tool you are given. Never reply in plain text outside it.`;
 }
 
 const MOODS = ["matter_of_fact", "calculating", "curious", "unimpressed", "suspicious", "stern", "disappointed", "amused", "impressed", "proud", "delighted", "concerned", "gentle"];
@@ -133,11 +134,11 @@ Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one 
     type Reply = { text: string; visual?: unknown; proposal?: unknown };
     let out: Reply;
     try {
-      out = await claudeTool<Reply>({ model: MODEL_CHAT, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 600 });
+      out = await claudeTool<Reply>({ model: MODEL_CHAT, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 700, textKey: "text" });
     } catch (e) {
       // the bigger model is busy or refused: answer with the fast one rather than fail the person
       console.error("chat: main model failed, falling back", (e as Error).message);
-      out = await claudeTool<Reply>({ model: MODEL_FAST, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 600 });
+      out = await claudeTool<Reply>({ model: MODEL_FAST, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: 700, textKey: "text" });
     }
     const ds = facts?.datasets ?? {};
     const v = out.visual as { dataset?: string } | null | undefined;

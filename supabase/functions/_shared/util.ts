@@ -78,18 +78,26 @@ export async function verify<T>(token: string): Promise<T> {
 // ---- Claude ----
 export const MODEL_FAST = "claude-haiku-5-5";
 export const MODEL_CHAT = "claude-sonnet-5-5";
-export async function claudeTool<T>(opts: { model: string; system: string; messages: unknown[]; tool: { name: string; description: string; input_schema: unknown }; max_tokens?: number }): Promise<T> {
+/**
+ * One structured answer from Claude, returned through a tool.
+ * The fast model is forced to call the tool. The chat model does not accept a forced tool, so it is asked to call it
+ * (force: false); if it answers in plain words instead, those words come back under `textKey`.
+ */
+export async function claudeTool<T>(opts: { model: string; system: string; messages: unknown[]; tool: { name: string; description: string; input_schema: unknown }; max_tokens?: number; force?: boolean; textKey?: string }): Promise<T> {
+  const force = opts.force ?? opts.model !== MODEL_CHAT;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: opts.model, max_tokens: opts.max_tokens ?? 800, system: opts.system, messages: opts.messages,
-      tools: [opts.tool], tool_choice: { type: "tool", name: opts.tool.name },
+      tools: [opts.tool], tool_choice: force ? { type: "tool", name: opts.tool.name } : { type: "auto" },
     }),
   });
   if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = await r.json();
   const use = j.content?.find((c: { type: string }) => c.type === "tool_use");
-  if (!use) throw new Error("Claude returned no result");
-  return use.input as T;
+  if (use) return use.input as T;
+  const text = (j.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n").trim();
+  if (text && opts.textKey) return { [opts.textKey]: text } as T;
+  throw new Error("Claude returned no result");
 }
