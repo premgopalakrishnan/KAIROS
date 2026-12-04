@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Gift, Plus, Scissors, Sparkles, Trash2 } from "lucide-react";
 import { addMonths, inr, monthLabel, monthlyShare, monthName, plannedPot, timeLabel } from "@/engine/budget";
 import { timeToReach } from "@/engine/goal";
@@ -142,7 +143,7 @@ function WhatIf({ toast }: { toast: (m: string) => void }) {
                 {dates.map((x) => (
                   <div key={x.key} className={`fd-card ${x.key === "new" ? "fd-new" : ""}`} style={{ ["--c" as string]: x.tone }}>
                     <div className="text-[10.5px] font-extrabold uppercase tracking-wide" style={{ color: x.tone }}>{x.label}</div>
-                    <div key={x.d?.toDateString()} className="text-[19px] md:text-[20px] font-extrabold leading-tight mt-1 fd-date">{x.d ? fmtDate(x.d) : "—"}</div>
+                    <div className="text-[19px] md:text-[20px] font-extrabold leading-tight mt-1">{x.d ? <FlipDate d={x.d} /> : "—"}</div>
                     <div className="text-[11.5px] text-muted mt-0.5">{x.d ? `${span((x.d.getTime() - t0) / 864e5)} from today` : x.key === "plan" ? "not agreed yet" : "no saving yet"}</div>
                   </div>
                 ))}
@@ -452,5 +453,32 @@ export function NextMonthView() {
         </section>
       </div>
     </div>
+  );
+}
+
+/* a calendar that turns: each part (day, month, year) flips like a desk calendar page when it changes */
+function FlipDate({ d }: { d: Date }) {
+  const parts = [String(d.getDate()), d.toLocaleDateString("en-IN", { month: "short" }), String(d.getFullYear())];
+  return <span className="flip-date">{parts.map((p, i) => <FlipPart key={i} v={p} />)}</span>;
+}
+function FlipPart({ v }: { v: string }) {
+  const reduce = useReducedMotion();
+  const prev = useRef(v);
+  const dir = useRef(1);
+  if (prev.current !== v) {
+    const a = Number(prev.current), b = Number(v);
+    dir.current = isNaN(a) || isNaN(b) ? 1 : b >= a ? 1 : -1;
+    prev.current = v;
+  }
+  const t = { duration: reduce ? 0 : 0.42, ease: [0.23, 1, 0.32, 1] as const };
+  return (
+    <span className="flip-part">
+      <span className="flip-ghost" aria-hidden>{v}</span>
+      <AnimatePresence initial={false} custom={dir.current}>
+        <motion.span key={v} className="flip-val" custom={dir.current}
+          variants={{ in: (k: number) => ({ y: k > 0 ? "70%" : "-70%", rotateX: k > 0 ? -80 : 80, opacity: 0, filter: "blur(2px)" }), on: { y: "0%", rotateX: 0, opacity: 1, filter: "blur(0px)" }, out: (k: number) => ({ y: k > 0 ? "-70%" : "70%", rotateX: k > 0 ? 80 : -80, opacity: 0, filter: "blur(2px)" }) }}
+          initial="in" animate="on" exit="out" transition={t}>{v}</motion.span>
+      </AnimatePresence>
+    </span>
   );
 }

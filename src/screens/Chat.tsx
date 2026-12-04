@@ -9,7 +9,6 @@ import { firstName } from "@/lib/fmt";
 import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
-import { Mark } from "@/ui/kit";
 
 type Visual = { kind: "bar" | "table"; dataset: string; title?: string };
 interface Msg { role: "user" | "assistant"; content: string; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
@@ -110,13 +109,12 @@ export function KairosPanel() {
   return (
     <section className="card kairos-panel flex flex-col overflow-hidden h-full">
       <div className="kairos-head shrink-0">
-        <div className="uncle-art" aria-hidden><img src="/brand/kairos-uncle.webp" alt="" width={236} height={190} /></div>
+        <div className={`uncle-art ${busy ? "uncle-think" : ""}`} aria-hidden><span className="uncle-glow" /><img src="/brand/kairos-uncle.webp" alt="" width={236} height={190} /></div>
         <div className="min-w-0 flex-1 self-center py-4">
           <div className="serif text-[26px] md:text-[30px] leading-none">Talk to {name}</div>
-          <div className="text-[13px] text-muted mt-1.5">Your money uncle · blunt, sarcastic, usually right</div>
+          <div className="text-[13px] text-muted mt-1.5">{busy ? <span className="uncle-status">thinking it over…</span> : "Your money uncle · blunt, sarcastic, usually right"}</div>
         </div>
-        <div className="flex flex-col items-end justify-between gap-2 py-3 pr-3 shrink-0">
-          <Mark size={36} />
+        <div className="flex flex-col items-end justify-end gap-2 py-3 pr-3 shrink-0">
           {past.length > 0 && <button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button>}
         </div>
       </div>
