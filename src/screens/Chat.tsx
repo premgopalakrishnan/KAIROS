@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FACES, moodFace, moodSay, waitingScript, type Face } from "@/lib/mood";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp } from "lucide-react";
@@ -70,6 +70,18 @@ export function facts(k: Kairos, question: string) {
 }
 
 
+/* One conversation per visit, kept outside React so it survives the chat panel being rebuilt */
+type ChatState = { past: Msg[]; pastLoaded: boolean; showPast: boolean; msgs: Msg[]; text: string; busy: boolean; wait: { face: Face; lines: string[] } | null; seed: number };
+const talk = (() => {
+  let st: ChatState = { past: [], pastLoaded: false, showPast: false, msgs: [], text: "", busy: false, wait: null, seed: Math.random() };
+  const subs = new Set<() => void>();
+  return {
+    get: () => st,
+    set: (p: Partial<ChatState>) => { st = { ...st, ...p }; subs.forEach((f) => f()); },
+    sub: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
+  };
+})();
+
 /* Kairos lives here, in Plan: always open, one running thread. "Welcome back" each visit; the earlier thread opens on a tap. */
 export type Scenario = { changed: boolean; summary: Record<string, unknown> } | null;
 export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Scenario; topWish?: { name: string; amount: number } | null }) {
@@ -78,19 +90,24 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
   const persona = (data?.profile as { kairos_persona?: { name?: string } } | undefined)?.kairos_persona;
   const name = persona?.name?.trim() || "Kairos";
   const me = (firstName(data?.hh.name) || data?.profile.name || "?").slice(0, 1).toUpperCase();
-  const [past, setPast] = useState<Msg[]>([]);
-  const [showPast, setShowPast] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  // the conversation lives outside the panel: a resize, a tab switch or a layout change redraws it, never resets it,
+  // and a reply that is still on its way lands in the thread even if the panel was rebuilt meanwhile
+  const chat = useSyncExternalStore(talk.sub, talk.get, talk.get);
+  const { past, showPast, msgs, text, busy, wait } = chat;
+  const setPast = (v: Msg[]) => talk.set({ past: v, pastLoaded: true });
+  const setShowPast = (f: (v: boolean) => boolean) => talk.set({ showPast: f(talk.get().showPast) });
+  const setMsgs = (v: Msg[]) => talk.set({ msgs: v });
+  const setText = (v: string) => talk.set({ text: v });
+  const setBusy = (v: boolean) => talk.set({ busy: v });
+  const setWait = (v: ChatState["wait"]) => talk.set({ wait: v });
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [nod, setNod] = useState(0);
-  const [wait, setWait] = useState<{ face: Face; lines: string[] } | null>(null);
   const [line, setLine] = useState(0);
   useEffect(() => { if (!wait) return; setLine(0); const t = setInterval(() => setLine((x) => Math.min(x + 1, wait.lines.length - 1)), 1700); return () => clearInterval(t); }, [wait]);
 
   useEffect(() => {
+    if (talk.get().pastLoaded) return; // read once per visit, not on every redraw
     sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
       .then(({ data: rows }) => { setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))); });
   }, []);
@@ -105,7 +122,7 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
     return () => window.removeEventListener("kairos:ask", take);
   }, [ready]);
   // a different opener each visit, picked from what is actually going on this month
-  const [seed] = useState(() => Math.random());
+  const seed = chat.seed;
   const opening = useMemo(() => {
     if (!k) return "";
     const nm = firstName(data?.hh.name) || data?.profile.name || "";
@@ -126,8 +143,8 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
   if (!k || !data) return null;
 
   const send = async (q: string, base?: Msg[]) => {
-    if (!q.trim() || busy) return;
-    const next: Msg[] = [...(base ?? msgs), { role: "user", content: q }];
+    if (!q.trim() || talk.get().busy) return;
+    const next: Msg[] = [...(base ?? talk.get().msgs), { role: "user", content: q }];
     setMsgs(next); setText(""); setBusy(true);
     try {
       const history = [...past.slice(-6), ...next.slice(0, -1)].filter((m) => !m.failed).slice(-8).map((m) => ({ role: m.role, content: m.content }));
