@@ -345,8 +345,8 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 
 /* sign-in hero: the glass discs, a slow drift, gold glass words */
 .auth-hero { background: #2A0F2A; }
-.hero-drift { animation: herodrift 18s ease-in-out infinite alternate; transform-origin: 60% 40%; }
-@keyframes herodrift { from { transform: scale(1.02) translate3d(0,0,0); } to { transform: scale(1.07) translate3d(-1%, -1.5%, 0); } }
+.hero-drift { animation: herodrift 18s ease-in-out infinite alternate; transform-origin: 50% 50%; }
+@keyframes herodrift { from { transform: translate(-50%,-50%) scale(1.02); } to { transform: translate(-50%,-51.5%) scale(1.07); } }
 .gold-glass {
   font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; padding-right: .06em;
   background: linear-gradient(100deg, #FCEBC0 0%, #EFC678 22%, #FFF6DC 38%, #E2B25C 55%, #FADFA0 72%, #CF9A45 100%);
@@ -379,3 +379,13 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 @keyframes runway { to { stroke-dashoffset: 0; } }
 .runway-dot { transform-box: fill-box; transform-origin: center; animation: hub 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .flip-v, .runway-fill, .runway-dot { animation: none !important; stroke-dashoffset: 0; } }
+.auth-hero { background: linear-gradient(180deg, #2D0D2B 0%, #2A0B28 45%, #22071F 100%); }
+.hero-img { -webkit-mask-image: radial-gradient(75% 70% at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(75% 70% at 50% 50%, #000 62%, transparent 100%); }
+/* soft fold for rows that come and go (sign-in password row) */
+.fold { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 320ms cubic-bezier(.23,1,.32,1), opacity 220ms ease, margin-top 320ms cubic-bezier(.23,1,.32,1); }
+.fold > div { overflow: hidden; min-height: 0; }
+.fold[data-open="false"] { grid-template-rows: 0fr; opacity: 0; margin-top: 0 !important; }
+.btn-swap { animation: swapin 260ms cubic-bezier(.23,1,.32,1) both; }
+@keyframes swapin { from { opacity: 0; transform: translateY(4px); filter: blur(2px); } }
+.hero-img { -webkit-mask-image: radial-gradient(70% 62% at 50% 48%, #000 40%, transparent 100%); mask-image: radial-gradient(70% 62% at 50% 48%, #000 40%, transparent 100%); }
+@media (prefers-reduced-motion: reduce) { .fold, .btn-swap { transition: none; animation: none; } }
