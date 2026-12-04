@@ -21,7 +21,12 @@ function when(iso: string) {
 }
 
 export function routeFor(a: Alert): Route {
-  return a.kind === "unknown_credit" || a.kind === "clarify" ? "clarify" : a.kind === "late_income" || a.kind === "new_month" ? "home" : "budget";
+  switch (a.kind) {
+    case "unknown_credit": case "clarify": return "clarify";
+    case "late_income": case "bill_due": return "plan";
+    case "new_month": return "next";
+    default: return "budget";
+  }
 }
 
 export default function Notifications({ open, onClose, onGo }: { open: boolean; onClose: () => void; onGo: (r: Route) => void }) {

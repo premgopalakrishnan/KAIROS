@@ -403,3 +403,45 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
 }
 .hero-img { transform: translate(-50%,-50%); }
 @media (max-width: 767px) { .hero-img { height: 118%; } }
+
+/* Nidhi selector: the solid pill marks the choice and slides only on click; a faint pill follows the pointer */
+.ind-hover { position: absolute; border-radius: 99px; pointer-events: none; z-index: 0; background: color-mix(in oklab, var(--accent) 12%, transparent);
+  transition: transform 260ms cubic-bezier(.23,1,.32,1), width 260ms cubic-bezier(.23,1,.32,1), opacity 160ms ease; animation: hovin 160ms ease both; }
+@keyframes hovin { from { opacity: 0; } }
+.ind-hover-mast { position: absolute; border-radius: 99px; pointer-events: none; z-index: 0; background: rgba(255,255,255,.08);
+  transition: transform 260ms cubic-bezier(.23,1,.32,1), width 260ms cubic-bezier(.23,1,.32,1); animation: hovin 160ms ease both; }
+.ind, .ind-mast { transition: transform 380ms cubic-bezier(.32,.72,0,1), width 380ms cubic-bezier(.32,.72,0,1); }
+/* phone bottom bar */
+.nav-on { color: #fff; }
+.nav-plus { width: 48px; height: 48px; margin-top: -18px; border-radius: 99px; display: grid; place-items: center; color: #fff; background: var(--plum);
+  border: 3px solid color-mix(in oklab, #fff 85%, transparent); box-shadow: 0 10px 22px -8px rgba(90,40,85,.7), inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform 160ms var(--ease-out); }
+button:active > .nav-plus { transform: scale(0.94); }
+
+/* ---------- plan: cuts, freedom dates, wish list ---------- */
+.cut-card{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:color-mix(in oklab,var(--card) 92%,#2E9A68 8%)}
+.fd-card{border:1px solid color-mix(in oklab,var(--c) 30%,var(--line));border-radius:14px;padding:10px 12px;background:color-mix(in oklab,var(--c) 7%,var(--card));min-width:0}
+.fd-new{box-shadow:0 0 0 2px color-mix(in oklab,var(--c) 35%,transparent)}
+.fd-date{animation:fdIn .32s cubic-bezier(.23,1,.32,1)}
+@keyframes fdIn{from{opacity:.2;transform:translateY(4px)}to{opacity:1;transform:none}}
+.wish-ribbon{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);padding:8px 12px;border-radius:12px;background:color-mix(in oklab,var(--card) 88%,#7A3E70 12%)}
+.wish-ribbon b{color:var(--ink)}
+.wish-row{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.wish-rank{flex:none;width:26px;height:26px;border-radius:999px;display:grid;place-items:center;font-weight:800;font-size:12.5px;color:#fff;background:#7A3E70}
+.wish-scroll{scrollbar-width:thin;overscroll-behavior:contain}
+@media (prefers-reduced-motion:reduce){.fd-date{animation:none}}
+.sheet-x{color:var(--muted);background:color-mix(in oklab,var(--ink) 6%,transparent);transition:background .15s ease,transform .16s cubic-bezier(.23,1,.32,1)}
+.sheet-x:hover{background:color-mix(in oklab,var(--ink) 11%,transparent);color:var(--ink)}
+.sheet-x:active{transform:scale(.94)}
+.edit-pen{width:30px;height:30px;border-radius:999px;display:grid;place-items:center;color:var(--muted);background:color-mix(in oklab,var(--ink) 6%,transparent);transition:background .15s ease,color .15s ease,transform .16s cubic-bezier(.23,1,.32,1)}
+.edit-pen:hover{color:var(--ink);background:color-mix(in oklab,var(--ink) 11%,transparent)}
+.edit-pen:active{transform:scale(.94)}
+.agree{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;border:1px solid var(--line);cursor:pointer;transition:border-color .2s ease,background .2s ease}
+.agree-on{border-color:color-mix(in oklab,#7A3E70 45%,var(--line));background:color-mix(in oklab,#7A3E70 7%,transparent)}
+.fd-track{position:relative;padding-top:6px}
+.fd-rail{height:8px;border-radius:8px;background:color-mix(in oklab,var(--ink) 10%,transparent);overflow:hidden}
+.fd-fill{height:100%;border-radius:8px;background:#2E9A68}
+.fd-mark{position:absolute;top:6px;width:14px;height:14px;margin:-3px 0 0 -7px;border-radius:999px;background:var(--c);border:2px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.2);transition:left .6s cubic-bezier(.23,1,.32,1)}
+.fd-mark.fd-plan{width:3px;height:22px;margin:-7px 0 0 -1.5px;border-radius:2px;border:0;box-shadow:none}
+.fd-mark.fd-new{width:18px;height:18px;margin:-5px 0 0 -9px;z-index:1}
+@media (max-width:639px){.fd-card{display:grid;grid-template-columns:1fr auto;column-gap:10px;align-items:center}.fd-card>div:first-child{grid-column:1/-1}.fd-card .fd-date{margin-top:2px}.fd-card>div:last-child{text-align:right}}

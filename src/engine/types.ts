@@ -79,6 +79,9 @@ export interface Category {
   due_month: number | null;
   due_day: number | null;
   online_split: boolean;
+  adj_month?: string | null;
+  adj_amount?: number;
+  monthly_base?: number;
 }
 
 export interface Kitty {

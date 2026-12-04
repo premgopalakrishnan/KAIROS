@@ -1,21 +1,19 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useMotionValue } from "motion/react";
-import { ArrowUp, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowUp } from "lucide-react";
 import { fmt } from "@/engine/engine";
 import { monthOf, timeLabel } from "@/engine/budget";
 import { useKairos, type Kairos } from "@/lib/kairos";
-import { firstName, greeting } from "@/lib/fmt";
+import { firstName } from "@/lib/fmt";
 import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
 import { parseAmount } from "@/lib/parse";
 import { Mark } from "@/ui/kit";
-import { recordLine } from "./QuickAdd";
 
 type Visual = { kind: "bar" | "table"; dataset: string; title?: string };
 interface Msg { role: "user" | "assistant"; content: string; visual?: Visual | null; proposal?: { label: string; patch: Record<string, number> } | null }
 
-const SUGGEST = ["How am I doing this month?", "What can I buy from my wish list?", "Can I afford a phone for 80k?", "Where is my money going?", "Online shopping this month", "Which category is over?"];
 
 /** Everything the assistant may quote. All numbers come from the money engine; the model never computes them. */
 const monthLabelS = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { month: "short", year: "numeric" });
@@ -55,39 +53,40 @@ export function facts(k: Kairos, question: string) {
   };
 }
 
-/** A message that records a spend ("I spent 10,000 on a new phone") is handled locally — no AI call. */
-const LOGLIKE = /\b(spent|paid|bought|gave|got paid|received|credited|salary)\b/i;
+const SUGGEST_UNCLE = ["How did I do this month?", "Can I buy the top thing on my wish list?", "Where am I wasting money?", "How do I reach freedom sooner?"];
 
-export default function Chat() {
+/* Kairos lives here, in Plan: always open, one running thread. "Welcome back" each visit; the earlier thread opens on a tap. */
+export function KairosPanel() {
   const k = useKairos();
-  const { data, refresh, eye } = useStore();
-  const [open, setOpen] = useState(false);
+  const { data, eye } = useStore();
+  const persona = (data?.profile as { kairos_persona?: { name?: string } } | undefined)?.kairos_persona;
+  const name = persona?.name?.trim() || "Kairos";
+  const [past, setPast] = useState<Msg[]>([]);
+  const [showPast, setShowPast] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const x = useMotionValue(0), y = useMotionValue(0);
-  const dragged = useRef(false);
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try { const p = JSON.parse(localStorage.getItem("kairos.bubble") || "null"); if (p) { x.set(p.x); y.set(p.y); } } catch {}
-  }, [x, y]);
-  // "Ask Kairos" buttons elsewhere open the chat with a question
-  const form = useRef<HTMLFormElement>(null);
-  const [auto, setAuto] = useState(0);
-  useEffect(() => { if (auto) { const t = setTimeout(() => form.current?.requestSubmit(), 300); return () => clearTimeout(t); } }, [auto]);
-  useEffect(() => {
-    const on = (e: Event) => { const q = (e as CustomEvent<string>).detail; setOpen(true); if (q) { setText(q); setAuto(Date.now()); } };
-    window.addEventListener("kairos:ask", on);
-    return () => window.removeEventListener("kairos:ask", on);
+    sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
+      .then(({ data: rows }) => setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"] } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null }))));
   }, []);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
-
+  useEffect(() => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [msgs, busy, showPast]);
+  const sendRef = useRef<(q: string) => void>(() => {});
+  const ready = !!k && !!data;
+  useEffect(() => {
+    if (!ready) return;
+    const take = () => { let q: string | null = null; try { q = sessionStorage.getItem("kairos.ask"); sessionStorage.removeItem("kairos.ask"); } catch {} if (q) setTimeout(() => sendRef.current(q!), 250); };
+    take();
+    window.addEventListener("kairos:ask", take);
+    return () => window.removeEventListener("kairos:ask", take);
+  }, [ready]);
   const opening = useMemo(() => {
     if (!k) return "";
-    return `${greeting()}, ${firstName(data?.hh.name) || data?.profile.name || ""}. You have ${timeLabel(k.banked.days.value)} banked, and ${k.safe.value ? "₹" + k.safe.value.toLocaleString("en-IN") : "nothing"} is safe to spend today.`;
-  }, [k, data?.profile.name]);
-
+    const nm = firstName(data?.hh.name) || data?.profile.name || "";
+    return `Welcome back${nm ? ", " + nm : ""}. ${timeLabel(k.banked.days.value)} banked so far. Go on, ask. I have chai and opinions.`;
+  }, [k, data?.hh.name, data?.profile.name]);
   if (!k || !data) return null;
 
   const send = async (q: string) => {
@@ -95,82 +94,56 @@ export default function Chat() {
     const next: Msg[] = [...msgs, { role: "user", content: q }];
     setMsgs(next); setText(""); setBusy(true);
     try {
-      if (LOGLIKE.test(q) && parseAmount(q) && !/\?$/.test(q.trim()) && !/afford|should|can i/i.test(q)) {
-        const r = await recordLine(q, k);
-        setMsgs([...next, { role: "assistant", content: r.reply }]);
-        if (r.ok) refresh(["transactions"]);
-      } else if (LOGLIKE.test(q) && !parseAmount(q)) {
-        setMsgs([...next, { role: "assistant", content: "How much was it?" }]);
-      } else {
-        const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"] }>("chat", {
-          message: q,
-          history: next.slice(-6, -1).map((mm) => ({ role: mm.role, content: mm.content })),
-          facts: facts(k, q),
-          hide_amounts: eye,
-        });
-        setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal }]);
-        sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal } }]).then(() => {});
-      }
+      const history = [...past.slice(-6), ...next.slice(0, -1)].slice(-8).map((m) => ({ role: m.role, content: m.content }));
+      const r = await callFn<{ text: string; visual?: Visual | null; proposal?: Msg["proposal"] }>("chat", { message: q, history, facts: facts(k, q), hide_amounts: eye });
+      setMsgs([...next, { role: "assistant", content: r.text, visual: r.visual, proposal: r.proposal }]);
+      sb().from("chat_messages").insert([{ role: "user", content: q }, { role: "assistant", content: r.text, payload: { visual: r.visual, proposal: r.proposal } }]).then(() => {});
     } catch (e) {
-      setMsgs([...next, { role: "assistant", content: `I couldn't answer that just now (${(e as Error).message}).` }]);
+      setMsgs([...next, { role: "assistant", content: `Even I need a moment. (${(e as Error).message})` }]);
     }
     setBusy(false);
   };
+  sendRef.current = send;
+
 
   return (
-    <>
-      {/* floating, draggable bubble */}
-      {!open && (
-        <motion.button
-          aria-label="Ask Kairos"
-          className="fixed z-40 right-4 md:right-8 w-14 h-14 rounded-[18px] glass grid place-items-center touch-none"
-          style={{ x, y, bottom: "calc(92px + var(--safe-b))" }}
-          drag dragMomentum={false} dragConstraints={{ left: -(typeof window !== "undefined" ? window.innerWidth - 90 : 300), right: 0, top: -(typeof window !== "undefined" ? window.innerHeight - 200 : 500), bottom: 60 }}
-          onDragStart={() => { dragged.current = true; }}
-          onDragEnd={() => { try { localStorage.setItem("kairos.bubble", JSON.stringify({ x: x.get(), y: y.get() })); } catch {} setTimeout(() => (dragged.current = false), 50); }}
-          onClick={() => { if (!dragged.current) setOpen(true); }}
-          whileTap={{ scale: 0.95 }}
-          initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
-        >
-          <Mark size={40} />
-        </motion.button>
-      )}
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className="fixed z-50 inset-0 md:inset-auto md:right-6 md:bottom-6 md:w-[440px] md:h-[min(720px,calc(100dvh-48px))] card md:rounded-[22px] rounded-none flex flex-col overflow-hidden shadow-2xl"
-            initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }}
-            transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
-            style={{ transformOrigin: "bottom right" }}
-          >
-            <div className="mast flex items-center justify-between px-4 h-14 shrink-0">
-              <div className="flex items-center gap-2"><Mark size={28} /><b>Kairos</b></div>
-              <button aria-label="Close" className="press w-9 h-9 grid place-items-center rounded-full bg-black/20" onClick={() => setOpen(false)}><X size={18} /></button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              <Bubble role="assistant"><span className="font-semibold">{opening}</span></Bubble>
-              {msgs.map((mm, i) => (
-                <Bubble key={i} role={mm.role}>
-                  <div className="whitespace-pre-wrap">{mm.content}</div>
-                  {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
-                  {mm.proposal && <ProposalCard p={mm.proposal} />}
-                </Bubble>
+    <section className="card kairos-panel flex flex-col overflow-hidden">
+      <div className="kairos-head flex items-center gap-3 px-4 py-3 shrink-0">
+        <span className="uncle"><Mark size={34} /></span>
+        <div className="min-w-0 flex-1"><div className="font-extrabold text-[15px] leading-tight">Talk to {name}</div><div className="text-[11.5px] opacity-75">Blunt. Sarcastic. Usually right.</div></div>
+        {past.length > 0 && <button className="chip h-8 shrink-0" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide earlier" : `Earlier (${Math.ceil(past.length / 2)})`}</button>}
+      </div>
+      <div ref={scroller} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[260px]">
+        <AnimatePresence initial={false}>
+          {showPast && (
+            <motion.div key="past" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden space-y-3">
+              {past.map((mm, i) => (
+                <Bubble key={"p" + i} role={mm.role}><div className="whitespace-pre-wrap">{mm.content}</div></Bubble>
               ))}
-              {busy && <Bubble role="assistant"><span className="inline-flex gap-1">{[0, 1, 2].map((i) => <motion.span key={i} className="w-1.5 h-1.5 rounded-full bg-ink2" animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: i * 0.15 }} />)}</span></Bubble>}
-              <div ref={end} />
-            </div>
-            <div className="px-3 pt-2 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
-              {SUGGEST.map((s) => <button key={s} className="chip shrink-0" onClick={() => send(s)}>{s}</button>)}
-            </div>
-            <form ref={form} className="p-3 flex gap-2 shrink-0" style={{ paddingBottom: "calc(12px + var(--safe-b))" }} onSubmit={(e) => { e.preventDefault(); send(text); }}>
-              <input className="input" placeholder='Ask, or log: "spent 450 on lunch"' value={text} onChange={(e) => setText(e.target.value)} />
-              <button aria-label="Send" className="btn btn-primary w-12 p-0 shrink-0" disabled={!text.trim() || busy}><ArrowUp size={18} /></button>
-            </form>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
+              <div className="flex items-center gap-2 text-[11px] text-muted font-bold uppercase tracking-wide"><span className="h-px flex-1 bg-[color:var(--glass-edge)]" />today<span className="h-px flex-1 bg-[color:var(--glass-edge)]" /></div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <Bubble role="assistant"><span>{opening}</span></Bubble>
+        {msgs.map((mm, i) => (
+          <Bubble key={i} role={mm.role}>
+            <div className="whitespace-pre-wrap">{mm.content}</div>
+            {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
+            {mm.proposal && <ProposalCard p={mm.proposal} />}
+          </Bubble>
+        ))}
+        {busy && <Bubble role="assistant"><span className="inline-flex gap-1">{[0, 1, 2].map((i) => <motion.span key={i} className="w-1.5 h-1.5 rounded-full bg-ink2" animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: i * 0.15 }} />)}</span></Bubble>}
+      </div>
+      {msgs.length === 0 && (
+        <div className="px-3 pb-1 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
+          {SUGGEST_UNCLE.map((s) => <button key={s} className="chip shrink-0" onClick={() => send(s)}>{s}</button>)}
+        </div>
+      )}
+      <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+        <input className="input" placeholder={`Ask ${name} about your money`} value={text} onChange={(e) => setText(e.target.value)} />
+        <button aria-label="Send" className="btn btn-primary w-12 p-0 shrink-0" disabled={!text.trim() || busy}><ArrowUp size={18} /></button>
+      </form>
+    </section>
   );
 }
 

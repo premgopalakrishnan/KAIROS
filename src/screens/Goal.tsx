@@ -44,10 +44,9 @@ export function GoalCard({ onCoach }: { onCoach: () => void }) {
         <b className="text-[18px] t-acc">{(st.pct * 100).toFixed(1)}%</b>
       </div>
       <div className="mt-2"><Bar pct={st.pct} tint="#6E3A66" /></div>
-      <div className="grid gap-3 sm:grid-cols-3 mt-4">
+      <div className="grid gap-3 sm:grid-cols-2 mt-4">
         <div className="card-soft p-3"><div className="kicker">At your pace</div><div className="font-extrabold text-[16px] mt-0.5">{st.eta ? monthLabel(st.eta) : "never"}</div><div className="text-[12px] text-muted">{yearsMonths(st.months)} · saving <Money v={g.input.pace} short /> a month</div></div>
         <div className="card-soft p-3"><div className="kicker">{g.date ? "To hit your date" : "Agreed date"}</div><div className="font-extrabold text-[16px] mt-0.5">{st.need ? <Money v={st.need.perMonth} short /> : "Not set"}</div><div className="text-[12px] text-muted">{st.need ? "needed a month" : "agree one with the coach"}</div></div>
-        <div className={`card-soft p-3`}><div className="kicker">Verdict</div><div className={`font-extrabold text-[16px] mt-0.5 ${ahead ? "t-ok" : st.need ? "t-bad" : ""}`}>{!st.need ? "No deadline yet" : ahead ? "On track" : "Behind"}</div><div className="text-[12px] text-muted">{!st.need ? "a goal without a date is a wish" : ahead ? "keep doing exactly this" : <>find <Money v={st.need.gap} short /> more a month</>}</div></div>
       </div>
     </section>
   );

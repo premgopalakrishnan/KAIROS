@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreHorizontal, PieChart, Plus, ReceiptText, Settings2, ShoppingBag, SlidersHorizontal, Sliders, Wallet } from "lucide-react";
+import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreVertical, PieChart, Plus, ReceiptText, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
 import { loadDemo } from "@/demo/load";
 import { callFn, sb } from "@/lib/sb";
 import { registerSW } from "@/lib/push";
-import { Mark, Sheet, soft, Toast, useFollow, useToast } from "@/ui/kit";
+import { Mark, Pills, Sheet, soft, Toast, useFollow, useToast } from "@/ui/kit";
 import { Splash } from "./Root";
 import Home from "./Home";
 import Budget from "./Budget";
@@ -17,13 +17,21 @@ import Configure from "./Configure";
 import { SpendView, TrendsPage, OnlinePage } from "./Spend";
 import Plan from "./Plan";
 import QuickAdd from "./QuickAdd";
-import Chat from "./Chat";
 import Lock, { useIdleLock } from "./Lock";
 import Setup from "./Setup";
 import Notifications from "./Notifications";
 import { AccountMenu } from "./Account";
 
-export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" | "clarify" | "ledger" | "configure" | "settings";
+export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" | "next" | "whatif" | "clarify" | "ledger" | "configure" | "settings";
+
+/* the menu: seven places; three of them hold a small centred sub-menu */
+type Group = "home" | "budget" | "spend" | "plan" | "clarify" | "ledger" | "setup";
+const SUBS: Partial<Record<Group, { r: Route; label: string }[]>> = {
+  spend: [{ r: "spend", label: "Spend" }, { r: "trends", label: "Trends" }, { r: "online", label: "Online shopping" }],
+  plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "What-if and wishes" }],
+  setup: [{ r: "configure", label: "Configure" }, { r: "settings", label: "Settings" }],
+};
+const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) ? "spend" : ["plan", "next", "whatif"].includes(r) ? "plan" : ["configure", "settings"].includes(r) ? "setup" : (r as Group));
 
 export default function Shell() {
   const { data, loading, error, refresh, eye, setEye } = useStore();
@@ -49,14 +57,16 @@ export default function Shell() {
     handledReturn.current = true;
     history.replaceState(null, "", location.pathname);
     if (err) { toast.show(`Mailbox not connected: ${err}`); return; }
-    setRoute("settings");
+    setRoute("configure");
     toast.show("Mailbox connected. Rebuilding your last months from the inbox…");
     callFn<{ found: number; added: number }>("mail-scan", { mailbox_id: id, trigger: "manual" })
       .then((r) => { toast.show(`Inbox rebuilt · ${r.found} money mails · ${r.added} transactions`); refresh(); })
       .catch((e) => toast.show(e.message));
   }, [data, refresh, toast]);
 
-  const go = (r: Route) => soft(() => { setRoute(r); setBell(false); window.scrollTo({ top: 0 }); });
+  const lastIn = useRef<Partial<Record<Group, Route>>>({});
+  const go = (r: Route) => soft(() => { lastIn.current[groupOf(r)] = r; setRoute(r); setBell(false); window.scrollTo({ top: 0 }); });
+  useEffect(() => { const h = () => go("whatif"); window.addEventListener("kairos:ask", h); return () => window.removeEventListener("kairos:ask", h); }); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error === "PENDING") return <Waiting />;
   if (error) return <Splash line={`Couldn't load: ${error}`} />;
@@ -70,39 +80,39 @@ export default function Shell() {
       try { await loadDemo(sb(), setSeeding); await refresh(); } catch (e) { toast.show((e as Error).message); }
       setSeeding(null);
     };
-    return <Setup onDone={() => refresh()} onSample={sample} onSkip={() => { setSkipSetup(true); setRoute("settings"); }} />;
+    return <Setup onDone={() => refresh()} onSample={sample} onSkip={() => { setSkipSetup(true); setRoute("configure"); }} />;
   }
 
   const nav = ([
-    { r: "home", label: "Home", icon: <HomeIcon size={19} /> },
-    { r: "budget", label: "Budget", icon: <Wallet size={19} />, mod: "budget" },
-    { r: "spend", label: "Spend", icon: <PieChart size={19} /> },
-    { r: "trends", label: "Trends", icon: <BarChart3 size={19} />, mod: "trends" },
-    { r: "online", label: "Online shopping", icon: <ShoppingBag size={19} />, mod: "online" },
-    { r: "plan", label: "Plan", icon: <SlidersHorizontal size={19} />, mod: "plan" },
-    { r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length, mod: "clarify" },
-    { r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
-  ] as { r: Route; label: string; icon: React.ReactNode; badge?: number; mod?: string }[]).filter((n) => !n.mod || k.on(n.mod));
+    { g: "home", r: "home", label: "Home", icon: <HomeIcon size={19} /> },
+    { g: "budget", r: "budget", label: "Budget", icon: <Wallet size={19} />, mod: "budget" },
+    { g: "spend", r: "spend", label: "Spend", icon: <PieChart size={19} /> },
+    { g: "plan", r: "plan", label: "Plan", icon: <SlidersHorizontal size={19} />, mod: "plan" },
+    { g: "clarify", r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length + (data.mailItems ?? []).filter((m) => m.verdict === "ask").length, mod: "clarify" },
+    { g: "ledger", r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
+    { g: "setup", r: "configure", label: "Settings", icon: <Settings2 size={19} /> },
+  ] as { g: Group; r: Route; label: string; icon: React.ReactNode; badge?: number; mod?: string }[]).filter((n) => !n.mod || k.on(n.mod));
+  const subs = (g: Group) => (SUBS[g] ?? []).filter((x) => (x.r !== "trends" || k.on("trends")) && (x.r !== "online" || k.on("online")));
   const bellOn = k.on("notifications");
   const addOn = k.on("quick_add");
   const alertsN = k.alerts.length + k.unread.length;
-  const allowed = (r: Route) => r === "home" || r === "settings" || r === "configure" || nav.some((n) => n.r === r);
+  const allowed = (r: Route) => nav.some((n) => n.g === groupOf(r));
   const view: Route = allowed(route) ? route : "home";
+  const group = groupOf(view);
 
   return (
     <div className="min-h-dvh">
       {/* desktop: Nidhi-style dark plum masthead with the menu as pills */}
       <header className="masthead hidden md:block sticky top-0 z-30">
         <div className="mx-auto max-w-[1360px] px-6 py-2.5 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
-          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+          <button onClick={() => go("home")} aria-label="Kairos home" className="press flex items-center gap-2.5 min-w-0 shrink-0 text-left">
             <Mark size={34} />
             <div className="min-w-0 leading-none">
-              <div><span className="font-extrabold text-[19px] tracking-tight">Kairos</span> <span className="serif text-[17px] opacity-85">time desk</span></div>
-              <div className="text-[11px] opacity-60 mt-0.5 hidden 2xl:block">Money shown as time</div>
+              <div><span className="font-extrabold text-[19px] tracking-tight">Kairos</span> <span className="serif text-[17px] opacity-85">· Money is time</span></div>
             </div>
-          </div>
+          </button>
           <div className="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 flex justify-center min-w-0">
-            <MastNav items={[...nav, { r: "configure", label: "Configure", icon: <Sliders size={16} /> }, { r: "settings", label: "Settings", icon: <Settings2 size={16} /> }]} route={view} onGo={go} />
+            <MastNav items={nav} group={group} onGo={(g, r) => go(lastIn.current[g] ?? r)} />
           </div>
           <div className="order-2 xl:order-3 ml-auto flex items-center gap-1.5 shrink-0">
             {addOn && <button className="mast-add" onClick={() => setAdd(true)}><Plus size={15} strokeWidth={2.5} /> Add</button>}
@@ -117,7 +127,7 @@ export default function Shell() {
         {/* phone: glass top bar */}
         <header className="md:hidden sticky top-0 z-30 px-3 pt-2">
           <div className="glass flex items-center justify-between px-3 h-14 rounded-[18px]">
-            <div className="flex items-center gap-2"><Mark size={30} /><span className="font-extrabold tracking-tight">Kairos</span></div>
+            <button onClick={() => go("home")} aria-label="Kairos home" className="flex items-center gap-2"><Mark size={30} /><span className="font-extrabold tracking-tight">Kairos</span></button>
             <div className="flex items-center gap-1.5">
               {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={18} /></IconBtn>}
               <IconBtn label="Hide amounts" onClick={() => setEye(!eye)}>{eye ? <EyeOff size={18} /> : <Eye size={18} />}</IconBtn>
@@ -127,9 +137,14 @@ export default function Shell() {
         </header>
 
         <main className="mx-auto max-w-[1360px] px-4 md:px-7 pt-4 md:pt-6" style={{ paddingBottom: "calc(116px + var(--safe-b))" }}>
+          {subs(group).length > 1 && (
+            <div className="flex justify-center mb-4 md:mb-5">
+              <Pills size="sm" value={view} onChange={(r) => go(r as Route)} options={subs(group).map((x) => ({ value: x.r, label: x.label }))} />
+            </div>
+          )}
           {view === "home" && <Home onGo={go} toast={toast.show} />}
           {view === "budget" && <Budget onGo={go} toast={toast.show} />}
-          {view === "plan" && <Plan toast={toast.show} />}
+          {(view === "plan" || view === "next" || view === "whatif") && <Plan tab={view === "plan" ? "upcoming" : view} toast={toast.show} onGo={go} />}
           {view === "clarify" && <Clarify toast={toast.show} />}
           {view === "ledger" && <Ledger toast={toast.show} />}
           {view === "spend" && <SpendView />}
@@ -140,11 +155,10 @@ export default function Shell() {
         </main>
       </div>
 
-      <BottomNav items={nav.filter((n) => ["home", "budget", "plan", "clarify"].includes(n.r))} more={[...nav.filter((n) => !["home", "budget", "plan", "clarify"].includes(n.r)), { r: "configure" as Route, label: "Configure", icon: <Sliders size={19} /> }, { r: "settings" as Route, label: "Settings", icon: <Settings2 size={19} /> }]} route={view} onGo={go} onAdd={addOn ? () => setAdd(true) : null} />
+      <BottomNav items={nav.filter((n) => ["home", "budget", "plan", "clarify"].includes(n.g))} more={nav.filter((n) => !["home", "budget", "plan", "clarify"].includes(n.g))} group={group} onGo={(g, r) => go(lastIn.current[g] ?? r)} onAdd={addOn ? () => setAdd(true) : null} />
 
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
       <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
-      {k.on("chat") && <Chat />}
       <Toast msg={toast.msg} />
       {lock.locked && <Lock onUnlock={lock.unlock} />}
     </div>
@@ -160,15 +174,18 @@ function IconBtn({ label, onClick, children, dot }: { label: string; onClick: ()
   );
 }
 
-/* The menu as one glass pill bar in the masthead; a light glass pill slides under the choice and follows the pointer (Nidhi) */
-function MastNav({ items, route, onGo }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void }) {
-  const f = useFollow<HTMLDivElement>(route, "x");
+type NavItem = { g: Group; r: Route; label: string; icon: React.ReactNode; badge?: number };
+
+/* The menu as one glass pill bar in the masthead (Nidhi): the solid pill stays on the open place and slides only when you click; a faint pill follows the pointer */
+function MastNav({ items, group, onGo }: { items: NavItem[]; group: Group; onGo: (g: Group, r: Route) => void }) {
+  const f = useFollow<HTMLDivElement>(group, "x");
   return (
     <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center gap-0.5 p-1 rounded-full max-w-full overflow-x-auto no-scrollbar" style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.12)" }}>
-      {f.hl && <span className="ind-mast absolute rounded-full" style={{ top: 4, bottom: 4, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, transition: "transform 300ms var(--ease-out), width 300ms var(--ease-out)" }} />}
+      {f.hov && <span className="ind-hover-mast" style={{ top: 4, bottom: 4, left: 0, width: f.hov.s, transform: `translateX(${f.hov.p}px)` }} />}
+      {f.hl && <span className="ind-mast absolute rounded-full" style={{ top: 4, bottom: 4, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)` }} />}
       {items.map((i) => (
-        <button key={i.r} data-k={i.r} onPointerEnter={f.enter} onClick={() => onGo(i.r)}
-          className={`relative z-10 flex items-center gap-1.5 h-8 px-3 rounded-full text-[13.5px] font-semibold whitespace-nowrap transition-colors ${route === i.r ? "text-white" : "text-[#D9C8D7] hover:text-white"}`}>
+        <button key={i.g} data-k={i.g} onPointerEnter={f.enter} onClick={() => onGo(i.g, i.r)}
+          className={`relative z-10 flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13.5px] font-semibold whitespace-nowrap transition-colors ${group === i.g ? "text-white" : "text-[#D9C8D7] hover:text-white"}`}>
           {i.label}
           {!!i.badge && <span className="min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full text-[10.5px] font-bold" style={{ background: "#E9C3DD", color: "#3A2340" }}>{i.badge}</span>}
         </button>
@@ -177,32 +194,38 @@ function MastNav({ items, route, onGo }: { items: { r: Route; label: string; ico
   );
 }
 
-/* Phone: Quick add first, then the main screens; More opens the rest. A plum pill follows the finger and sits under the current screen. */
-function BottomNav({ items, more, route, onGo, onAdd }: { items: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; more: { r: Route; label: string; icon: React.ReactNode; badge?: number }[]; route: Route; onGo: (r: Route) => void; onAdd: (() => void) | null }) {
-  const inMore = more.some((m) => m.r === route);
-  const f = useFollow<HTMLDivElement>(inMore ? "more" : route, "x");
+/* Phone: Home, Budget, a raised + in the middle, Plan, Clarify, and a slim ⋮ for the rest */
+function BottomNav({ items, more, group, onGo, onAdd }: { items: NavItem[]; more: NavItem[]; group: Group; onGo: (g: Group, r: Route) => void; onAdd: (() => void) | null }) {
+  const inMore = more.some((m) => m.g === group);
+  const f = useFollow<HTMLDivElement>(inMore ? "more" : group, "x");
   const [open, setOpen] = useState(false);
   const cell = "relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold";
+  const left = items.slice(0, 2), right = items.slice(2);
+  const Btn = (i: NavItem) => (
+    <button key={i.g} data-k={i.g} onPointerEnter={f.enter} onClick={() => onGo(i.g, i.r)} className={`${cell} ${group === i.g ? "nav-on" : "text-muted"}`}>
+      <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
+      {i.label}
+    </button>
+  );
   return (
     <>
       <nav className="md:hidden fixed left-3 right-3 z-40 glass rounded-[22px]" style={{ bottom: "calc(10px + var(--safe-b))" }}>
         <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center px-1">
           {f.hl && <span className="ind" style={{ top: 6, height: 52, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, borderRadius: 16 }} />}
-          {onAdd && <button data-k="add" aria-label="Quick add" onPointerEnter={f.enter} onClick={onAdd} className={`${cell} text-ink`}>
-            <span className="w-7 h-7 rounded-full grid place-items-center text-white" style={{ background: "var(--plum)" }}><Plus size={16} /></span>Add</button>}
-          {items.map((i) => (
-            <button key={i.r} data-k={i.r} onPointerEnter={f.enter} onClick={() => onGo(i.r)} className={`${cell} ${route === i.r ? "text-white" : "text-muted"}`}>
-              <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
-              {i.label}
+          {left.map(Btn)}
+          {onAdd && (
+            <button aria-label="Quick add" onClick={onAdd} className="relative z-10 flex-1 grid place-items-center h-14">
+              <span className="nav-plus"><Plus size={22} strokeWidth={2.5} /></span>
             </button>
-          ))}
-          <button data-k="more" onPointerEnter={f.enter} onClick={() => setOpen(true)} className={`${cell} ${inMore ? "text-white" : "text-muted"}`}><MoreHorizontal size={19} />More</button>
+          )}
+          {right.map(Btn)}
+          <button data-k="more" aria-label="More" onPointerEnter={f.enter} onClick={() => setOpen(true)} className={`relative z-10 w-9 shrink-0 grid place-items-center h-14 ${inMore ? "nav-on" : "text-muted"}`}><MoreVertical size={20} /></button>
         </div>
       </nav>
       <Sheet open={open} onClose={() => setOpen(false)} title="More">
         <div className="grid grid-cols-2 gap-2 pb-3">
           {more.map((m) => (
-            <button key={m.r} onClick={() => { setOpen(false); onGo(m.r); }} className={`tile text-left flex items-center gap-2.5 ${route === m.r ? "tint-living" : ""}`}>
+            <button key={m.g} onClick={() => { setOpen(false); onGo(m.g, m.r); }} className={`tile text-left flex items-center gap-2.5 ${group === m.g ? "tint-living" : ""}`}>
               <span className="t-acc">{m.icon}</span><span className="font-bold text-[14px]">{m.label}</span>
             </button>
           ))}

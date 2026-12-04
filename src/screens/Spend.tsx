@@ -125,10 +125,6 @@ export function SpendView() {
   const change = mTot[3] ? (mTot[4] - mTot[3]) / mTot[3] : 0;
   return (
     <div className="space-y-4">
-      <header className="rise">
-        <div className="kicker">Where the money went</div>
-        <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Spend</h1>
-      </header>
       <Filters>
         <Field label="Period"><Pills value={period} onChange={(v) => soft(() => { setPeriod(v); setCat(null); })} options={PERIODS} /></Field>
         <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => { setBucket(v); setCat(null); })} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
@@ -240,10 +236,6 @@ export function TrendsPage() {
 
   return (
     <div className="space-y-4">
-      <header className="rise">
-        <div className="kicker">Month by month</div>
-        <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Trends</h1>
-      </header>
       <Filters>
         <Field label="Period"><Pills value={span} onChange={(v) => soft(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} /></Field>
         <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => setBucket(v))} options={[{ value: "all", label: "All spend" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned extras" }]} /></Field>
@@ -341,10 +333,6 @@ export function OnlinePage() {
 
   return (
     <div className="space-y-4">
-      <header className="rise">
-        <div className="kicker">The spend that grows quietly</div>
-        <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Online shopping</h1>
-      </header>
       <Filters>
         <Field label="Period"><Pills value={period} onChange={(v) => soft(() => { setPeriod(v); setType(null); })} options={PERIODS} /></Field>
         <Field label="Type">

@@ -33,7 +33,9 @@ export function cleanName(raw: string | null) {
 }
 
 export function buildKairos(data: Data, today = todayIST()) {
-  const cats = data.categories;
+  // a "this month only" reallocation rides on top of the standing target
+  const ym = today.slice(0, 7);
+  const cats = data.categories.map((c) => (c.adj_month === ym && c.adj_amount ? { ...c, monthly_base: c.monthly_target, monthly_target: c.monthly_target + c.adj_amount } : { ...c, monthly_base: c.monthly_target }));
   const catById = new Map(cats.map((c) => [c.id, c]));
   const lines = cats.filter((c) => c.user_id && isBudgetBucket(c.bucket)).sort((a, b) => a.sort - b.sort) as (Category & BudgetCategory)[];
   const system = cats.filter((c) => !c.user_id);

@@ -322,10 +322,10 @@ export function neededForTarget(base: { saved: number; monthlySave: number; inco
 }
 
 /* ---------- wish list ---------- */
-export interface Wish { id: string; name: string; amount: number; priority: number; bought_at: string | null }
+export interface Wish { id: string; name: string; amount: number; priority: number | null; ai_note?: string | null; bought_at: string | null }
 /** Sorts wishes by when they fit the monthly wish-list fund, without touching savings. */
 export function wishStatus(wishes: Wish[], fund: number, fde: number) {
-  const open = wishes.filter((w) => !w.bought_at).sort((a, b) => a.amount - b.amount || a.priority - b.priority);
+  const open = wishes.filter((w) => !w.bought_at).sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999) || a.amount - b.amount);
   let used = 0;
   return open.map((w) => {
     const months = fund > 0 ? Math.max(0, Math.ceil((used + w.amount) / fund) - 1) : Infinity;

@@ -1,17 +1,20 @@
 "use client";
 import { useState } from "react";
-import { ArrowLeftRight, Settings2 } from "lucide-react";
+import { ArrowLeftRight, Pencil } from "lucide-react";
 import { BUCKET_HINT, BUCKET_LABEL, BUCKETS, inr, monthLabel, plannedPot, timeLabel, type LineStatus } from "@/engine/budget";
 import { ordinal, useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { Bar, Money, Sheet } from "@/ui/kit";
+import { Bar, Money, Pills, Sheet, pf } from "@/ui/kit";
+import type { BudgetBucket as Bucket } from "@/engine/budget";
 import type { Route } from "./Shell";
 
 export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toast: (m: string) => void }) {
   const k = useKairos()!;
   const [cover, setCover] = useState<string | null>(null);
   const [realloc, setRealloc] = useState(false);
+  const [edit, setEdit] = useState<Bucket | null>(null);
+  void onGo;
   const allocated = k.totals.fixed + k.totals.savings + k.totals.planned + k.totals.living;
   const free = k.income.value - allocated;
 
@@ -24,7 +27,6 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
         </div>
         <div className="flex gap-2">
           {k.on("cover") && <button className="btn btn-ghost h-10" onClick={() => setRealloc(true)}><ArrowLeftRight size={16} /> Reallocate</button>}
-          <button className="btn btn-ghost h-10" onClick={() => onGo("configure")}><Settings2 size={16} /> Edit targets</button>
         </div>
       </header>
 
@@ -55,9 +57,12 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
                   <h2 className="text-[15px] font-extrabold flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: `var(--t-${b})` }} />{BUCKET_LABEL[b]}</h2>
                   <div className="text-[12px] text-muted">{BUCKET_HINT[b]}</div>
                 </div>
-                <div className="text-right shrink-0">
-                  <div className="font-extrabold text-[15px]"><Money v={x.spent} roll /></div>
-                  <div className="text-[11.5px] text-muted">of <Money v={x.target} /> · {Math.round(x.pct * 100)}%</div>
+                <div className="flex items-start gap-2 shrink-0">
+                  <div className="text-right">
+                    <div className="font-extrabold text-[15px]"><Money v={x.spent} roll /></div>
+                    <div className="text-[11.5px] text-muted">of <Money v={x.target} /> · {Math.round(x.pct * 100)}%</div>
+                  </div>
+                  {x.lines.length > 0 && <button className="edit-pen" aria-label={`Edit ${BUCKET_LABEL[b]} targets`} onClick={() => setEdit(b)}><Pencil size={14} /></button>}
                 </div>
               </div>
               <div className="mt-2"><Bar pct={x.pct} over={b === "living" && x.pct > 1} tint={`var(--t-${b})`} /></div>
@@ -72,6 +77,7 @@ export default function Budget({ onGo, toast }: { onGo: (r: Route) => void; toas
 
       <CoverSheet lineId={cover} onClose={() => setCover(null)} toast={toast} />
       <ReallocateSheet open={realloc} onClose={() => setRealloc(false)} toast={toast} />
+      <EditBucketSheet bucket={edit} onClose={() => setEdit(null)} toast={toast} />
     </div>
   );
 }
@@ -116,13 +122,11 @@ export function CoverSheet({ lineId, onClose, toast }: { lineId: string | null; 
     if (!l || !plan) return;
     setBusy(true);
     const moved = plan.take.reduce((s, x) => s + x.amount, 0);
-    for (const t of plan.take) {
-      const d = k!.lines.find((c) => c.id === t.id)!;
-      await sb().from("categories").update({ monthly_target: d.monthly_target - t.amount }).eq("id", t.id);
-    }
-    await sb().from("categories").update({ monthly_target: l.cat.monthly_target + moved }).eq("id", l.cat.id);
+    const ym = k!.today.slice(0, 7);
+    for (const t of plan.take) await shift(k!.lines.find((c) => c.id === t.id)!, -t.amount, "month", ym);
+    await shift(k!.lines.find((c) => c.id === l.cat.id)!, moved, "month", ym);
     setBusy(false); onClose();
-    toast(`Moved ${inr(moved)} into ${l.cat.name}. Your total budget is unchanged.`);
+    toast(`Moved ${inr(moved)} into ${l.cat.name} for this month. Your total budget is unchanged.`);
     refresh(["categories"]);
   };
   return (
@@ -146,27 +150,39 @@ export function CoverSheet({ lineId, onClose, toast }: { lineId: string | null; 
   );
 }
 
-/* Move budget between two categories in the middle of the month. The total stays the same. */
+type Cat = { id: string; name: string; bucket: string; monthly_target: number; monthly_base?: number; adj_month?: string | null; adj_amount?: number };
+/* move a line's target: for this month only (rides on top) or for every month (changes the standing target) */
+async function shift(c: Cat, delta: number, scope: "month" | "always", ym: string) {
+  if (scope === "month") {
+    const cur = c.adj_month === ym ? c.adj_amount ?? 0 : 0;
+    return sb().from("categories").update({ adj_month: ym, adj_amount: cur + delta }).eq("id", c.id);
+  }
+  return sb().from("categories").update({ monthly_target: Math.max(0, (c.monthly_base ?? c.monthly_target) + delta) }).eq("id", c.id);
+}
+
+/* Move budget between two lines. The total stays the same. */
 export function ReallocateSheet({ open, onClose, toast }: { open: boolean; onClose: () => void; toast: (m: string) => void }) {
   const k = useKairos();
   const { refresh } = useStore();
   const opts = k?.lines.filter((l) => l.bucket === "living" || l.bucket === "planned" || l.bucket === "savings") ?? [];
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [amt, setAmt] = useState("");
-  const a = Number(amt.replace(/[^\d]/g, "")) || 0;
+  const [a, setA] = useState(0);
+  const [scope, setScope] = useState<"month" | "always">("month");
   const src = opts.find((o) => o.id === from), dst = opts.find((o) => o.id === to);
+  const max = src ? Math.floor(src.monthly_target / 500) * 500 : 0;
   const ok = src && dst && src.id !== dst.id && a > 0 && a <= src.monthly_target;
   const save = async () => {
-    if (!ok) return;
-    await sb().from("categories").update({ monthly_target: src!.monthly_target - a }).eq("id", src!.id);
-    await sb().from("categories").update({ monthly_target: dst!.monthly_target + a }).eq("id", dst!.id);
-    toast(`Moved ${inr(a)} from ${src!.name} to ${dst!.name}. Total unchanged.`);
-    setAmt(""); onClose(); refresh(["categories"]);
+    if (!ok || !k) return;
+    const ym = k.today.slice(0, 7);
+    await shift(src!, -a, scope, ym);
+    await shift(dst!, a, scope, ym);
+    toast(`Moved ${inr(a)} from ${src!.name} to ${dst!.name} ${scope === "month" ? "for this month" : "for every month"}. Total unchanged.`);
+    setA(0); onClose(); refresh(["categories"]);
   };
   const sel = (v: string, set: (s: string) => void, label: string) => (
     <label className="block"><span className="label">{label}</span>
-      <select className="input mt-1" value={v} onChange={(e) => set(e.target.value)}>
+      <select className="input mt-1" value={v} onChange={(e) => { set(e.target.value); setA(0); }}>
         <option value="">Choose…</option>
         {opts.filter((o) => o.monthly_target > 0 || label === "To").map((o) => <option key={o.id} value={o.id}>{o.name} · {inr(o.monthly_target)}</option>)}
       </select>
@@ -175,13 +191,61 @@ export function ReallocateSheet({ open, onClose, toast }: { open: boolean; onClo
   return (
     <Sheet open={open} onClose={onClose} title="Reallocate budget">
       <div className="space-y-3 pb-3">
-        <p className="text-[13px] text-ink2">Move budget from one category to another for the rest of the month. Your total stays the same.</p>
-        {sel(from, setFrom, "From")}
-        {sel(to, setTo, "To")}
-        <label className="block"><span className="label">Amount</span><input className="input mt-1" inputMode="numeric" placeholder="₹2,000" value={amt} onChange={(e) => setAmt(e.target.value)} /></label>
-        {src && a > src.monthly_target && <p className="text-[12px] t-bad">{src.name} only has {inr(src.monthly_target)}.</p>}
+        <Pills size="sm" stretch value={scope} onChange={(v) => setScope(v as "month" | "always")} options={[{ value: "month", label: "This month only" }, { value: "always", label: "Every month" }]} />
+        <p className="text-[12.5px] text-muted">{scope === "month" ? `Only ${monthLabel(k?.today ?? "")} changes. Next month goes back to your usual targets.` : "Your standing targets change from this month on."}</p>
+        <div className="grid grid-cols-2 gap-2">{sel(from, setFrom, "From")}{sel(to, setTo, "To")}</div>
+        <label className="block">
+          <div className="flex justify-between text-[13px]"><span className="label">Amount</span><b className="t-acc num">{inr(a)}</b></div>
+          <input type="range" className="slider" style={pf(a, 0, Math.max(500, max))} min={0} max={Math.max(500, max)} step={500} value={a} disabled={!src} onChange={(e) => setA(Number(e.target.value))} />
+          {src && <div className="flex justify-between text-[11.5px] text-muted"><span>₹0</span><span>{inr(max)} (all of {src.name})</span></div>}
+        </label>
         <button className="btn btn-primary w-full" disabled={!ok} onClick={save}>Move {a ? inr(a) : ""}</button>
       </div>
     </Sheet>
+  );
+}
+
+/* the pencil: one slider per line in a bucket, each line saved on its own */
+function EditBucketSheet({ bucket, onClose, toast }: { bucket: Bucket | null; onClose: () => void; toast: (m: string) => void }) {
+  const k = useKairos();
+  const lines = (k?.lines ?? []).filter((l) => l.bucket === bucket);
+  return (
+    <Sheet open={!!bucket} onClose={onClose} title={bucket ? `${BUCKET_LABEL[bucket]} targets` : ""}>
+      <div className="space-y-1 pb-3">
+        <p className="text-[12.5px] text-muted pb-1">Slide a line and tap Save on it. This changes the standing target for every month.</p>
+        {lines.map((l) => <LineSlider key={l.id + (l.monthly_base ?? l.monthly_target)} c={l} toast={toast} />)}
+      </div>
+    </Sheet>
+  );
+}
+
+function LineSlider({ c, toast }: { c: Cat; toast: (m: string) => void }) {
+  const k = useKairos()!;
+  const { refresh } = useStore();
+  const base = c.monthly_base ?? c.monthly_target;
+  const [v, setV] = useState(base);
+  const [busy, setBusy] = useState(false);
+  const max = Math.max(10000, Math.ceil((base * 2) / 1000) * 1000);
+  const step = max > 100000 ? 1000 : 500;
+  const diff = v - base;
+  const save = async () => {
+    setBusy(true);
+    const { error } = await sb().from("categories").update({ monthly_target: v }).eq("id", c.id);
+    setBusy(false);
+    if (error) return toast(error.message);
+    toast(`${c.name} is now ${inr(v)} a month.`);
+    refresh(["categories"]);
+  };
+  return (
+    <div className="py-2.5 border-t border-[color:var(--glass-edge)] first:border-t-0">
+      <div className="flex items-center justify-between gap-2 text-[13.5px]">
+        <span className="font-bold truncate">{c.name}</span>
+        <span className="flex items-center gap-2 shrink-0"><b className="num">{inr(v)}</b>
+          {diff !== 0 && <button className="chip h-7" data-on="true" disabled={busy} onClick={save}>Save</button>}
+        </span>
+      </div>
+      <input type="range" className="slider" style={pf(v, 0, max)} min={0} max={max} step={step} value={v} onChange={(e) => setV(Number(e.target.value))} />
+      {diff !== 0 && <div className={`text-[11.5px] ${c.bucket === "savings" ? (diff > 0 ? "t-ok" : "t-bad") : diff > 0 ? "t-bad" : "t-ok"}`}>{diff > 0 ? "+" : "−"}{inr(Math.abs(diff))} a month · {timeLabel(k.days(Math.abs(diff)))} {(c.bucket === "savings") === diff > 0 ? "more freedom" : "less freedom"} each month</div>}
+    </div>
   );
 }

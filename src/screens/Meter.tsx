@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { callFn } from "@/lib/sb";
+import { facts } from "./Chat";
 import { ArrowRight, CalendarClock, Inbox, Lock, Repeat, Scissors, ShieldCheck, Sparkles, Target } from "lucide-react";
 import { BUCKET_LABEL, BUCKETS, inr, monthOf, timeLabel } from "@/engine/budget";
 import type { Transaction } from "@/engine/types";
@@ -12,7 +14,32 @@ import { Donut } from "@/ui/charts";
 import type { Route } from "./Shell";
 
 const WIN = "#2E9A68", EVEN = "#D9A23A", LOSS = "#D0543F";
-export const askKairos = (q: string) => window.dispatchEvent(new CustomEvent("kairos:ask", { detail: q }));
+export const askKairos = (q: string) => { try { sessionStorage.setItem("kairos.ask", q); } catch {} window.dispatchEvent(new CustomEvent("kairos:ask", { detail: q })); };
+
+/* Kairos says: one short, blunt tip from the uncle, refreshed once a day or when new spends land */
+function KairosSays({ k }: { k: Kairos }) {
+  const { data, eye } = useStore();
+  const n = data?.transactions?.length ?? 0;
+  const key = `kairos.tip.${k.today}.${n}`;
+  const [tip, setTip] = useState<string | null>(() => { try { return localStorage.getItem(key); } catch { return null; } });
+  useEffect(() => {
+    if (tip) return;
+    let live = true;
+    callFn<{ text: string }>("chat", { mode: "tip", facts: facts(k, ""), hide_amounts: eye })
+      .then((r) => { if (!live || !r?.text) return; setTip(r.text); try { localStorage.setItem(key, r.text); } catch {} })
+      .catch(() => live && setTip(""));
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="mt-4 flex gap-3 items-start rounded-2xl px-4 py-3" style={{ background: "color-mix(in oklab, #7A3E70 8%, var(--glass))", border: "1px solid var(--glass-edge)" }}>
+      <Sparkles size={16} className="mt-0.5 shrink-0" style={{ color: "#7A3E70" }} />
+      <div className="min-w-0">
+        <div className="kicker">Kairos says</div>
+        <div className="text-[13.5px] text-ink2 mt-0.5">{tip === null ? <span className="text-muted">Thinking about your month…</span> : tip || <span className="text-muted">Nothing to scold you about yet. Add a few spends and I will.</span>}</div>
+      </div>
+    </div>
+  );
+}
 
 /* ---------- the time meter: one needle that decides how the month is going ---------- */
 export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
@@ -40,14 +67,7 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
           { label: "Planned extras", v: P.planned, sub: P.plannedTarget ? `of ${inr(P.plannedTarget)} set aside this month` : "Nothing planned this month", pct: P.plannedTarget ? P.planned / P.plannedTarget : null, bad: P.planned > P.plannedTarget },
         ]} onClick={() => onGo("spend")} />
       </div>
-      <div className="mt-4 grid gap-2 md:grid-cols-[auto_1fr] items-center rounded-2xl px-4 py-3" style={{ background: "color-mix(in oklab, var(--ink) 4%, var(--glass))", border: "1px solid var(--glass-edge)" }}>
-        <div className="kicker whitespace-nowrap">Where the month ends</div>
-        <div className="text-[13.5px] text-ink2">
-          Keep Daily living under <b className="text-ink">{inr(P.perDay)} a day</b> from here and you put away <b className="text-ink">{inr(P.holdSaved)}</b>: <b style={{ color: WIN }}>{timeLabel(P.holdDays)} banked</b> this month.{" "}
-          {P.endSaved < P.holdSaved - 500 ? <>Carry on at today&apos;s pace and it drops to <b style={{ color: LOSS }}>{inr(P.endSaved)}</b>, {timeLabel(k.days(P.holdSaved - P.endSaved))} less.</> : <>At today&apos;s pace you do even better.</>}
-          {m.drivers.length > 0 && <span className="block text-[12px] text-muted mt-1">What moves the needle: {m.drivers.map((x) => `${x.label} ${Math.abs(x.days) < 0.05 ? "even" : (x.days > 0 ? "+" : "−") + timeLabel(Math.abs(x.days), { short: true })}`).join(" · ")}</span>}
-        </div>
-      </div>
+      <KairosSays k={k} />
     </section>
   );
 }
@@ -215,7 +235,6 @@ export function SliceCard({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
                 </div>
               </div>
             ))}
-            <button className="text-[12px] font-bold t-acc flex items-center gap-1 pt-1" onClick={() => onGo(v === "merchant" ? "spend" : "budget")}>Slice it further <ArrowRight size={13} /></button>
           </div>
         </div>
       )}

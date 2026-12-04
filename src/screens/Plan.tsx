@@ -1,200 +1,276 @@
 "use client";
-import { useMemo, useState } from "react";
-import { Check, Gift, Plus, Sparkles, Trash2, TrendingUp } from "lucide-react";
-import { addMonths, BUCKET_LABEL, BUCKETS, inr, monthLabel, monthlyShare, monthName, neededForTarget, plannedPot, projectPlan, timeLabel, type WhatIf } from "@/engine/budget";
-import { useKairos } from "@/lib/kairos";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Gift, Plus, Scissors, Sparkles, Trash2 } from "lucide-react";
+import { addMonths, inr, monthLabel, monthlyShare, monthName, plannedPot, timeLabel } from "@/engine/budget";
+import { timeToReach } from "@/engine/goal";
+import { useKairos, type Kairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
-import { Money, Pills, Rolling, soft } from "@/ui/kit";
-import { facts } from "./Chat";
+import { freedomClock, timeMeter } from "@/lib/pulse";
+import { Money, Pills, Rolling, pf } from "@/ui/kit";
+import { facts, KairosPanel } from "./Chat";
+import type { Route } from "./Shell";
 
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
+const fmtDate = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const span = (days: number) => { const a = Math.abs(days); return a >= 365 ? `${(a / 365.25).toFixed(1)} yrs` : a >= 60 ? `${Math.round(a / 30.44)} months` : `${Math.round(a)} days`; };
 
-export default function Plan({ toast }: { toast: (m: string) => void }) {
-  const k = useKairos()!;
-  const { eye } = useStore();
-  const [w, setW] = useState<WhatIf>({ extraSave: 5000, extraIncome: 0, trimPct: 0.1, purchase: 0, months: 6 });
-  const base = { saved: k.banked.saved, monthlySave: k.totals.savings, income: k.income.value, fixed: k.totals.fixed, living: k.totals.living };
-  const p = useMemo(() => projectPlan(base, w), [base.saved, base.monthlySave, base.income, base.fixed, base.living, w]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [targetM, setTargetM] = useState(String(Math.max(6, Math.ceil(k.banked.days.value / 30) + 2)));
-  const need = neededForTarget(base, num(targetM) * 30, w.months);
-  const [read, setRead] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<WhatIf>) => setW((x) => ({ ...x, ...patch }));
-  const [tab, setTab] = useState<"upcoming" | "next" | "whatif">("upcoming");
-
-  const askAI = async () => {
-    setBusy(true); setRead(null);
-    try {
-      const f = facts(k, "");
-      const r = await callFn<{ text: string }>("chat", {
-        message: `Read my plan. In ${w.months} months I want ${targetM} months of time banked. Give a short analysis and 2 or 3 clear recommendations (more income, trim a category, or save more), using only the numbers in FACTS.plan.`,
-        history: [],
-        hide_amounts: eye,
-        facts: { ...f, plan: {
-          horizon_months: w.months, time_banked_now: timeLabel(k.banked.days.value),
-          as_is: { time_banked_at_horizon: timeLabel(p.before), monthly_saving: base.monthlySave },
-          with_changes: { extra_saving_per_month: w.extraSave, extra_income_per_month: w.extraIncome, trim_daily_living_pct: Math.round(w.trimPct * 100), one_off_purchase: w.purchase, time_banked_at_horizon: timeLabel(p.after), monthly_saving: Math.round(p.monthlyAfter), purchase_costs: timeLabel(p.purchaseDays) },
-          target: { months_banked_wanted: num(targetM), saving_needed_per_month: Math.round(need.perMonth), gap_per_month_vs_today: Math.round(need.gap) },
-          daily_living_by_category: k.status.lines.filter((l) => l.bucket === "living").map((l) => ({ name: l.cat.name, target: l.target, spent_this_month: Math.round(l.spent) })),
-          wish_list: k.wishes.map((x) => ({ name: x.wish.name, amount: x.wish.amount, status: x.state, months: x.months })),
-        } },
-      });
-      setRead(r.text);
-    } catch (e) { toast((e as Error).message); }
-    setBusy(false);
-  };
-
-  const max = Math.max(1, ...p.rows.map((r) => Math.max(r.before, r.after)));
-  const min = Math.max(0, Math.min(...p.rows.map((r) => Math.min(r.before, r.after))) * 0.85);
-  const W = 560, H = 170, pad = 6;
-  const x = (i: number) => pad + (i / w.months) * (W - pad * 2);
-  const y = (v: number) => H - pad - ((v - min) / Math.max(1, max - min)) * (H - pad * 2);
-  const path = (key: "before" | "after") => p.rows.map((r, i) => `${i ? "L" : "M"}${x(r.i).toFixed(1)},${y(r[key]).toFixed(1)}`).join(" ");
-
+export default function Plan({ tab, toast, onGo }: { tab: "upcoming" | "next" | "whatif"; toast: (m: string) => void; onGo: (r: Route) => void }) {
+  void onGo;
   return (
     <div className="space-y-4">
-      <header className="rise">
-        <div className="kicker">What if, and what next</div>
-        <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Plan</h1>
-      </header>
-
-      <Pills value={tab} onChange={(v) => soft(() => setTab(v))} options={[{ value: "upcoming", label: "Upcoming" }, { value: "next", label: "Plan next month" }, { value: "whatif", label: "What-If and goals" }]} />
-      {tab === "upcoming" && <UpcomingView />}
+      {tab === "upcoming" && <><MonthAnalysis /><UpcomingView /></>}
       {tab === "next" && <NextMonthView />}
-      {tab === "whatif" && <>
-      <div className="grid gap-3 lg:grid-cols-[1.35fr_1fr] items-start">
-        <div className="space-y-3">
-          <section className="card p-4 md:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 className="text-[15px] font-extrabold flex items-center gap-2"><TrendingUp size={16} /> What-If</h2>
-              <Pills size="sm" value={String(w.months)} onChange={(v) => set({ months: Number(v) })} options={[3, 6, 12, 24].map((m) => ({ value: String(m), label: `${m} months` }))} />
-            </div>
-            <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
-              <Slider label="Save more each month" value={w.extraSave} max={30000} step={500} fmt={(v) => `+${inr(v)}`} onChange={(v) => set({ extraSave: v })} />
-              <Slider label="Extra income each month" value={w.extraIncome} max={50000} step={1000} fmt={(v) => `+${inr(v)}`} onChange={(v) => set({ extraIncome: v })} />
-              <Slider label="Trim Daily living" value={w.trimPct * 100} max={30} step={5} fmt={(v) => `−${v}%`} onChange={(v) => set({ trimPct: v / 100 })} />
-              <Slider label="A one-off purchase today" value={w.purchase} max={200000} step={1000} fmt={(v) => inr(v)} onChange={(v) => set({ purchase: v })} />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 mt-4">
-              <div className="tile"><div className="kicker">As things are</div><div className="text-[17px] font-extrabold mt-1"><Rolling value={p.before} format={(n) => timeLabel(n)} /></div><div className="text-[11px] text-muted">banked in {w.months} months</div></div>
-              <div className="tile tint-savings"><div className="kicker">With changes</div><div className="text-[17px] font-extrabold mt-1"><Rolling value={p.after} format={(n) => timeLabel(n)} /></div><div className="text-[11px] text-muted">saving <Money v={p.monthlyAfter} short /> a month</div></div>
-              <div className={`tile ${p.gain >= 0 ? "tint-ok" : "tint-bad"}`}><div className="kicker">Difference</div><div className={`text-[17px] font-extrabold mt-1 ${p.gain >= 0 ? "t-ok" : "t-bad"}`}>{p.gain >= 0 ? "+" : "−"}<Rolling value={Math.abs(p.gain)} format={(n) => timeLabel(n)} /></div><div className="text-[11px] text-muted">{w.purchase ? `purchase costs ${timeLabel(p.purchaseDays)}` : "more time banked"}</div></div>
-            </div>
-
-            <div className="mt-4">
-              <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[170px]" preserveAspectRatio="none" aria-label="Time banked month by month">
-                <defs><linearGradient id="pa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--t-savings)" stopOpacity=".28" /><stop offset="1" stopColor="var(--t-savings)" stopOpacity="0" /></linearGradient></defs>
-                <path d={`${path("after")} L${x(w.months)},${H - pad} L${x(0)},${H - pad} Z`} fill="url(#pa)" style={{ transition: "d .5s var(--ease-out)" }} />
-                <path d={path("before")} fill="none" stroke="var(--muted)" strokeWidth="2" strokeDasharray="5 5" style={{ transition: "d .5s var(--ease-out)" }} />
-                <path d={path("after")} fill="none" stroke="var(--t-savings)" strokeWidth="3" strokeLinecap="round" style={{ transition: "d .5s var(--ease-out)" }} />
-              </svg>
-              <div className="flex justify-between text-[11px] text-muted"><span>Now · {timeLabel(k.banked.days.value)}</span><span className="flex gap-3"><span>- - as things are</span><span className="font-bold" style={{ color: "var(--t-savings)" }}>— with changes</span></span><span>in {w.months} months</span></div>
-            </div>
-          </section>
-
-          <section className="card p-4 md:p-5">
-            <h2 className="text-[15px] font-extrabold">Set a target</h2>
-            <div className="flex flex-wrap items-center gap-2 mt-2 text-[14px]">
-              I want <input className="input input-sm w-[70px] text-center" inputMode="numeric" value={targetM} onChange={(e) => setTargetM(e.target.value)} /> months of time banked in {w.months} months.
-            </div>
-            <p className="text-[14px] text-ink2 mt-2">
-              That needs <b className="text-ink">{inr(need.perMonth)}</b> saved a month{need.gap > 0 ? <>, which is <b className="t-acc">{inr(need.gap)} more</b> than your plan today.</> : <>. Your plan already does that.</>}
-            </p>
-            {k.on("ai_read") && (
-              <>
-                <button className="btn btn-primary mt-3" disabled={busy} onClick={askAI}><Sparkles size={16} /> {busy ? "Reading your plan…" : "Ask Kairos to read this plan"}</button>
-                {read && <div className="tile tint-gold mt-3 text-[14px] leading-relaxed whitespace-pre-wrap rise">{read}</div>}
-              </>
-            )}
-          </section>
-        </div>
-
-        {k.on("wishlist") && <WishList toast={toast} />}
-      </div>
-      </>}
+      {tab === "whatif" && <WhatIf toast={toast} />}
     </div>
   );
 }
 
-function Slider({ label, value, max, step, fmt, onChange }: { label: string; value: number; max: number; step: number; fmt: (v: number) => string; onChange: (v: number) => void }) {
+/* ---------- this month, as analysis: what was planned, what's gone, what's left, what you'll keep ---------- */
+function MonthAnalysis() {
+  const k = useKairos()!;
+  const b = k.status.buckets;
+  const f = Math.max(0.03, k.status.dayFrac);
+  const plannedOut = k.totals.fixed + k.totals.living + k.totals.planned;
+  const spent = b.fixed.spent + b.living.spent + b.planned.spent;
+  const projLiving = k.status.dayFrac < 0.25 ? Math.max(b.living.spent, b.living.target) : b.living.spent / f;
+  const willSave = Math.max(0, k.income.value - k.totals.fixed - projLiving - Math.max(b.planned.spent, k.totals.planned));
+  const still = Math.max(0, k.income.value - k.incomeThisMonth);
+  const parts = [
+    { key: "fixed", label: "Fixed", v: k.totals.fixed },
+    { key: "living", label: "Daily living", v: projLiving },
+    { key: "planned", label: "Planned", v: k.totals.planned },
+    { key: "savings", label: "You keep", v: willSave },
+  ];
+  const tot = Math.max(1, parts.reduce((s, p) => s + p.v, 0));
+  return (
+    <>
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5 stagger">
+        <Stat label="Expected this month" v={k.income.value} sub={`${inr(k.incomeThisMonth)} in so far`} tint="tint-ok" />
+        <Stat label="Planned to spend" v={plannedOut} sub="fixed + daily + planned" tint="tint-fixed" />
+        <Stat label="Spent so far" v={spent} sub={`${Math.round((spent / Math.max(1, plannedOut)) * 100)}% of plan`} tint="tint-living" />
+        <Stat label="Still coming in" v={still} sub={still ? "income not yet landed" : "all income is in"} tint="tint-gold" />
+        <Stat label="You'll keep" v={willSave} sub={`plan was ${inr(k.totals.savings)} · ${timeLabel(k.days(willSave))}`} tint={willSave >= k.totals.savings ? "tint-savings" : "tint-bad"} big />
+      </div>
+      <section className="card p-4 md:p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-[16px] font-extrabold">Where this month&apos;s income goes</h2>
+          <span className="text-[12.5px] text-muted">Daily living projected at today&apos;s pace</span>
+        </div>
+        <div className="flex h-9 rounded-xl overflow-hidden mt-3">
+          {parts.map((p) => p.v > 0 && (
+            <div key={p.key} className="h-full flex items-center px-2 text-[11.5px] font-bold text-white overflow-hidden whitespace-nowrap" style={{ width: `${(p.v / tot) * 100}%`, background: `var(--t-${p.key})`, transition: "width .6s var(--ease-out)" }} title={`${p.label}: ${inr(p.v)}`}>
+              {(p.v / tot) > 0.09 ? `${p.label} ${Math.round((p.v / tot) * 100)}%` : ""}
+            </div>
+          ))}
+        </div>
+        <Cuts k={k} basis="month" />
+      </section>
+    </>
+  );
+}
+
+function Stat({ label, v, sub, tint, big = false }: { label: string; v: number; sub: string; tint: string; big?: boolean }) {
+  return (
+    <div className={`tile ${tint} ${big ? "col-span-2 lg:col-span-1" : ""}`}>
+      <div className="kicker">{label}</div>
+      <div className="text-[22px] font-extrabold mt-0.5"><Money v={v} roll /></div>
+      <div className="text-[11.5px] text-muted">{sub}</div>
+    </div>
+  );
+}
+
+/* the cuts that buy back the most time: biggest daily-living lines, a 20% trim each */
+function Cuts({ k, basis }: { k: Kairos; basis: "month" | "trend" }) {
+  const rows = k.status.lines.filter((l) => l.bucket === "living").map((l) => {
+    const base = basis === "month" ? Math.max(l.spent / Math.max(0.25, k.status.dayFrac), l.spent) : l.target;
+    const cut = Math.max(500, Math.round((base * 0.2) / 500) * 500);
+    return { name: l.cat.name, base, cut, days: k.days(cut) };
+  }).filter((r) => r.base > 3000 && (r.days ?? 0) >= 1).sort((a, b) => b.base - a.base).slice(0, 3);
+  if (!rows.length) return null;
+  return (
+    <div className="mt-4">
+      <div className="kicker flex items-center gap-1.5"><Scissors size={13} /> Cut here, keep more</div>
+      <div className="grid gap-2 md:grid-cols-3 mt-2">
+        {rows.map((r) => (
+          <div key={r.name} className="cut-card">
+            <div className="text-[13px] font-bold truncate">{r.name}</div>
+            <div className="text-[12px] text-muted">{basis === "month" ? "heading for" : "usually"} {inr(r.base)}</div>
+            <div className="mt-1.5 text-[13.5px]">Cut <b>{inr(r.cut)}</b> → <b className="t-ok">+{timeLabel(r.days, { short: true })}</b> back</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- what-if: the date agreed at setup, the date you're heading for, and the date your changes would give ---------- */
+function WhatIf({ toast }: { toast: (m: string) => void }) {
+  const k = useKairos()!;
+  const [save, setSave] = useState(0), [income, setIncome] = useState(0), [trim, setTrim] = useState(0), [buy, setBuy] = useState(0);
+  const m = timeMeter(k);
+  const fc = freedomClock(k, m.days);
+  const g = k.goal?.input;
+  const today = new Date(k.today + "T00:00:00");
+  const base = g ? timeToReach(g.amount, g.saved, Math.max(0, k.pace), k.growth, today) : null;
+  const extra = save + income + Math.round((trim / 100) * k.totals.living);
+  const changed = g ? timeToReach(g.amount, Math.max(0, g.saved - buy), Math.max(0, k.pace) + extra, k.growth, today) : null;
+  const revised = fc?.now && base && changed ? new Date(fc.now.getTime() + (changed.date.getTime() - base.date.getTime())) : changed?.date ?? null;
+  const dates = [
+    { key: "plan", label: "Agreed at setup", d: fc?.planned ?? null, tone: "var(--muted)" },
+    { key: "now", label: "At today's pace", d: fc?.now ?? null, tone: "#BA7517" },
+    { key: "new", label: "With your changes", d: revised, tone: "#2E9A68" },
+  ];
+  const valid = dates.filter((x) => x.d) as { key: string; label: string; d: Date; tone: string }[];
+  const t0 = today.getTime(), end = Math.max(...valid.map((x) => x.d.getTime()), t0 + 864e5);
+  const pos = (d: Date) => 4 + ((d.getTime() - t0) / (end - t0)) * 92;
+  const diff = (a: Date | null, b: Date | null) => (a && b ? Math.round((a.getTime() - b.getTime()) / 864e5) : 0);
+  const vsNow = diff(revised, fc?.now ?? null), vsPlan = diff(revised, fc?.planned ?? null);
+  const touched = save || income || trim || buy;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] items-start">
+      <div className="space-y-4 min-w-0">
+        <section className="card p-4 md:p-5">
+          <div className="flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold">Your freedom day</h2>{k.goal && <span className="text-[12px] text-muted hidden sm:inline">{k.goal.name} · {inr(k.goal.input.amount)}</span>}</div>
+          {!g ? <p className="text-[13px] text-muted mt-2">Set your freedom number in Configure and the three dates appear here.</p> : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+                {dates.map((x) => (
+                  <div key={x.key} className={`fd-card ${x.key === "new" ? "fd-new" : ""}`} style={{ ["--c" as string]: x.tone }}>
+                    <div className="text-[10.5px] font-extrabold uppercase tracking-wide" style={{ color: x.tone }}>{x.label}</div>
+                    <div key={x.d?.toDateString()} className="text-[19px] md:text-[20px] font-extrabold leading-tight mt-1 fd-date">{x.d ? fmtDate(x.d) : "—"}</div>
+                    <div className="text-[11.5px] text-muted mt-0.5">{x.d ? `${span((x.d.getTime() - t0) / 864e5)} from today` : x.key === "plan" ? "not agreed yet" : "no saving yet"}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="fd-track mt-4" aria-hidden>
+                <div className="fd-rail"><div className="fd-fill" style={{ width: `${Math.max(2, Math.min(100, (g.saved / g.amount) * 100))}%` }} /></div>
+                {valid.map((x) => (
+                  <span key={x.key} className={`fd-mark fd-${x.key}`} style={{ left: `${pos(x.d)}%`, ["--c" as string]: x.tone }} title={`${x.label}: ${fmtDate(x.d)}`} />
+                ))}
+                <div className="flex justify-between text-[11px] font-bold text-muted mt-3"><span>today · {Math.round((g.saved / g.amount) * 100)}% there</span><span>freedom</span></div>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-1">
+                {touched ? <>
+                  <span className="pill" style={{ background: `color-mix(in oklab, ${vsNow <= 0 ? "#2E9A68" : "#D0543F"} 14%, transparent)`, color: vsNow <= 0 ? "#2E9A68" : "#D0543F" }}>{vsNow <= 0 ? "▼" : "▲"} {span(vsNow)} {vsNow <= 0 ? "sooner" : "later"} than today&apos;s pace</span>
+                  {fc?.planned && <span className="pill p-mute">{span(vsPlan)} {vsPlan <= 0 ? "ahead of" : "behind"} the agreed date</span>}
+                </> : <span className="text-[12.5px] text-muted">Move a lever below and watch the green date.</span>}
+              </div>
+            </>
+          )}
+          <div className="grid gap-x-6 gap-y-3 md:grid-cols-2 mt-4">
+            <Lever label="Save more each month" value={save} max={50000} step={1000} fmt={(v) => `+${inr(v)}`} onChange={setSave} />
+            <Lever label="Extra income each month" value={income} max={100000} step={2000} fmt={(v) => `+${inr(v)}`} onChange={setIncome} />
+            <Lever label="Trim daily living" value={trim} max={40} step={5} fmt={(v) => `−${v}% · ${inr(Math.round((v / 100) * k.totals.living))}`} onChange={setTrim} />
+            <Lever label="A one-off purchase today" value={buy} max={500000} step={5000} fmt={(v) => inr(v)} onChange={setBuy} />
+          </div>
+          {touched > 0 && <button className="chip mt-3" onClick={() => { setSave(0); setIncome(0); setTrim(0); setBuy(0); }}>Reset</button>}
+        </section>
+        {k.on("wishlist") && <WishList toast={toast} />}
+      </div>
+      <div className="lg:sticky lg:top-[76px] lg:h-[calc(100dvh-100px)] h-[560px]"><KairosPanel /></div>
+    </div>
+  );
+}
+
+function Lever({ label, value, max, step, fmt, onChange }: { label: string; value: number; max: number; step: number; fmt: (v: number) => string; onChange: (v: number) => void }) {
   return (
     <label className="block">
       <div className="flex justify-between text-[13px]"><span className="font-semibold">{label}</span><b className="t-acc num">{fmt(value)}</b></div>
-      <input type="range" className="slider" min={0} max={max} step={step} value={value} style={{ "--p": `${(value / max) * 100}%` } as React.CSSProperties} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" className="slider" style={pf(value, 0, max)} min={0} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </label>
   );
 }
 
+/* ---------- wish list: add it, Kairos ranks it; each wish shows its cost in work and in freedom ---------- */
 function WishList({ toast }: { toast: (m: string) => void }) {
   const k = useKairos()!;
-  const { data, refresh, patch } = useStore();
+  const { data, refresh, eye } = useStore();
   const [name, setName] = useState("");
   const [amt, setAmt] = useState("");
-  const [fund, setFund] = useState(String(data!.profile.wish_monthly || ""));
+  const [ranking, setRanking] = useState(false);
+  const g = k.goal?.input;
+  const today = new Date(k.today + "T00:00:00");
+  const base = g ? timeToReach(g.amount, g.saved, Math.max(0, k.pace), k.growth, today) : null;
+  const delay = (cost: number) => { if (!g || !base) return 0; const t = timeToReach(g.amount, Math.max(0, g.saved - cost), Math.max(0, k.pace), k.growth, today); return t ? Math.round((t.date.getTime() - base.date.getTime()) / 864e5) : 0; };
+  const open = (data!.wishes ?? []).filter((w) => !w.bought_at).sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999) || a.amount - b.amount);
   const bought = (data!.wishes ?? []).filter((x) => x.bought_at);
+  const total = open.reduce((s, w) => s + w.amount, 0);
+  const ranked = useRef(false);
+
+  const rank = async () => {
+    if (!open.length) return;
+    setRanking(true);
+    try {
+      const r = await callFn<{ items: { id: string; priority: number; note: string }[] }>("chat", { mode: "wishes", facts: facts(k, ""), hide_amounts: eye,
+        wishes: open.map((w) => ({ id: w.id, name: w.name, cost: w.amount, days_of_work: Math.round(k.days(w.amount) ?? 0), freedom_delay_days: delay(w.amount) })) });
+      await Promise.all(r.items.map((it) => sb().from("wishes").update({ priority: it.priority, ai_note: it.note }).eq("id", it.id)));
+      refresh(["wishes"]);
+    } catch (e) { toast((e as Error).message); }
+    setRanking(false);
+  };
+  // rank once when unranked wishes are on screen
+  useEffect(() => { if (!ranked.current && open.some((w) => w.priority == null)) { ranked.current = true; rank(); } }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async () => {
     if (!name.trim() || !num(amt)) return;
     const { error } = await sb().from("wishes").insert({ name: name.trim(), amount: num(amt) });
     if (error) return toast(error.message);
-    setName(""); setAmt(""); refresh(["wishes"]);
+    setName(""); setAmt(""); ranked.current = false; await refresh(["wishes"]);
   };
-  const saveFund = async () => {
-    const v = num(fund);
-    patch((d) => ({ ...d, profile: { ...d.profile, wish_monthly: v } }));
-    await sb().from("households").update({ wish_monthly: v }).eq("id", data!.hh.id);
-  };
-  const buy = async (id: string, nm: string) => {
-    await sb().from("wishes").update({ bought_at: new Date().toISOString() }).eq("id", id);
-    toast(`${nm} ticked off. Add the spend with Quick add when you pay.`); refresh(["wishes"]);
-  };
+  const buyIt = async (id: string, nm: string) => { await sb().from("wishes").update({ bought_at: new Date().toISOString() }).eq("id", id); toast(`${nm} ticked off. Add the spend with Quick add when you pay.`); refresh(["wishes"]); };
   const remove = async (id: string) => { await sb().from("wishes").delete().eq("id", id); refresh(["wishes"]); };
 
   return (
     <section className="card p-4 md:p-5">
-      <h2 className="text-[15px] font-extrabold flex items-center gap-2"><Gift size={16} /> Wish list</h2>
-      <p className="text-[12.5px] text-muted">Things you&apos;d like to buy. Kairos sorts them by when they fit, without cutting your saving.</p>
-      <label className="flex items-center justify-between gap-2 mt-3 card-soft p-2.5">
-        <span className="text-[13px]">Set aside for wishes each month</span>
-        <input className="input input-sm w-[110px] text-right" inputMode="numeric" placeholder="₹0" value={fund} onChange={(e) => setFund(e.target.value)} onBlur={saveFund} />
-      </label>
-      <div className="mt-3 space-y-2">
-        {k.wishes.map((x) => (
-          <div key={x.wish.id} className={`tile ${x.state === "ready" ? "tint-ok" : x.state === "soon" ? "tint-gold" : ""} py-2.5`}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-bold text-[14px] truncate">{x.wish.name}</div>
-                <div className="text-[12px] text-muted"><Money v={x.wish.amount} /> · {timeLabel(x.days)} of extra work</div>
-              </div>
-              <span className={`pill ${x.state === "ready" ? "p-ok" : x.state === "soon" ? "p-warn" : "p-mute"}`}>
-                {x.state === "ready" ? "Ready now" : x.months === Infinity ? "Set a monthly amount" : x.state === "soon" ? `In about ${x.months} month${x.months > 1 ? "s" : ""}` : "Hold for now"}
-              </span>
-            </div>
-            <div className="flex gap-1.5 mt-2">
-              {x.state === "ready" && <button className="chip h-7" data-on="true" onClick={() => buy(x.wish.id, x.wish.name)}><Check size={13} /> Bought it</button>}
-              <button className="chip h-7" onClick={() => remove(x.wish.id)}><Trash2 size={13} /> Remove</button>
-            </div>
-          </div>
-        ))}
-        {!k.wishes.length && <p className="text-[13px] text-muted py-2">Nothing on the list yet.</p>}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[16px] font-extrabold flex items-center gap-2"><Gift size={16} /> Wish list</h2>
+        {open.length > 1 && <button className="chip h-8" disabled={ranking} onClick={rank}><Sparkles size={13} /> {ranking ? "Kairos is judging…" : "Re-rank"}</button>}
       </div>
+      {open.length > 0 && (
+        <div className="wish-ribbon mt-3">
+          <span><b>{open.length}</b> wishes</span><span><b><Money v={total} short /></b> in all</span><span><b>{timeLabel(k.days(total), { short: true })}</b> of work</span>{g && <span>freedom <b className="t-bad">+{span(delay(total))}</b></span>}
+        </div>
+      )}
       <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); add(); }}>
-        <input className="input input-sm flex-1 min-w-0" placeholder="What is it?" value={name} onChange={(e) => setName(e.target.value)} />
-        <input className="input input-sm w-[110px] text-right" inputMode="numeric" placeholder="₹" value={amt} onChange={(e) => setAmt(e.target.value)} />
-        <button className="btn btn-primary h-[38px] w-[38px] p-0 shrink-0" aria-label="Add"><Plus size={16} /></button>
+        <input className="input input-sm flex-1 min-w-0" placeholder="What do you want?" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="input input-sm w-[120px] text-right" inputMode="numeric" placeholder="₹ about" value={amt ? "₹" + num(amt).toLocaleString("en-IN") : ""} onChange={(e) => setAmt(e.target.value.replace(/[^\d]/g, ""))} />
+        <button className="btn btn-primary h-[38px] w-[38px] p-0 shrink-0" aria-label="Add wish"><Plus size={16} /></button>
       </form>
+      <div className="mt-3 space-y-2 max-h-[380px] overflow-y-auto pr-1 wish-scroll">
+        {open.map((w, i) => {
+          const d = delay(w.amount);
+          return (
+            <div key={w.id} className="wish-row rise" style={{ animationDelay: `${i * 30}ms` }}>
+              <span className="wish-rank">{w.priority ?? "·"}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-2"><span className="font-bold text-[14px] truncate">{w.name}</span><b className="num text-[14px] shrink-0"><Money v={w.amount} /></b></div>
+                <div className="flex flex-wrap gap-1.5 mt-1">
+                  <span className="pill p-mute">{timeLabel(k.days(w.amount), { short: true })} of work</span>
+                  {g && d > 0 && <span className="pill p-bad">freedom +{span(d)}</span>}
+                </div>
+                {w.ai_note && <div className="text-[12.5px] text-ink2 mt-1.5 italic">“{w.ai_note}”</div>}
+                <div className="flex gap-1.5 mt-2">
+                  <button className="chip h-7" onClick={() => buyIt(w.id, w.name)}><Check size={13} /> Bought it</button>
+                  <button className="chip h-7" onClick={() => remove(w.id)}><Trash2 size={13} /> Remove</button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {!open.length && <p className="text-[13px] text-muted py-2">Nothing on the list yet. Add the thing you keep thinking about; Kairos will tell you what it really costs.</p>}
+      </div>
       {bought.length > 0 && <p className="text-[12px] text-muted mt-3">Bought: {bought.map((b) => b.name).join(", ")}</p>}
     </section>
   );
 }
 
-
 /* ---------- what is coming: one list, dated, built from income streams, fixed and savings lines, and planned extras ---------- */
 type Up = { date: string; label: string; amount: number; kind: "in" | "bill" | "saving" | "planned"; note: string };
-function upcomingItems(k: NonNullable<ReturnType<typeof useKairos>>, horizonDays = 60): Up[] {
+function upcomingItems(k: NonNullable<ReturnType<typeof useKairos>>, horizonDays = 60, invoices: { title: string; amount: number; due_date: string | null }[] = []): Up[] {
   const out: Up[] = [];
+  for (const u of invoices) out.push({ date: u.due_date && u.due_date > k.today ? u.due_date : k.today, label: u.title, amount: u.amount, kind: "bill", note: "invoice from your mailbox" });
   const t0 = new Date(k.today + "T00:00:00Z").getTime();
   const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const onDay = (monthIso: string, day: number) => { const d = new Date(monthIso + "T00:00:00Z"); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); return iso(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), Math.min(day, last))); };
@@ -223,8 +299,8 @@ const KIND = { in: ["Income", "p-ok"], bill: ["Bill", "p-acc"], saving: ["Saving
 
 export function UpcomingView() {
   const k = useKairos()!;
-  const { eye } = useStore();
-  const items = upcomingItems(k, 60);
+  const { eye, data } = useStore();
+  const items = upcomingItems(k, 60, data?.upcoming ?? []);
   const t0 = new Date(k.today + "T00:00:00Z").getTime();
   const inDays = (d: string) => Math.round((new Date(d + "T00:00:00Z").getTime() - t0) / 864e5);
   const out30 = items.filter((x) => x.kind !== "in" && inDays(x.date) <= 30);
@@ -240,16 +316,10 @@ export function UpcomingView() {
   for (const x of items.filter((y) => y.kind !== "in")) { const d = new Date(x.date + "T00:00:00Z"); const mon = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); weeks.set(mon, [...(weeks.get(mon) ?? []), x]); }
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
-        <div className="tile tint-bad"><div className="kicker">Next 7 days</div><div className="text-[24px] font-extrabold"><Money v={sum(out7)} roll /></div><div className="text-[12px] text-muted">{out7.length} payments going out</div></div>
-        <div className="tile tint-fixed"><div className="kicker">Next 30 days</div><div className="text-[24px] font-extrabold"><Money v={sum(out30)} roll /></div><div className="text-[12px] text-muted">{out30.length} payments going out</div></div>
-        <div className="tile tint-ok"><div className="kicker">Coming in · 30 days</div><div className="text-[24px] font-extrabold t-ok"><Money v={sum(in30)} roll /></div><div className="text-[12px] text-muted">{in30.length} income {in30.length === 1 ? "credit" : "credits"}</div></div>
-        <div className={`tile ${sum(in30) - sum(out30) >= 0 ? "tint-savings" : "tint-bad"}`}><div className="kicker">Left after these</div><div className="text-[24px] font-extrabold"><Money v={sum(in30) - sum(out30)} roll /></div><div className="text-[12px] text-muted">before daily living</div></div>
-      </div>
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Next 30 days, day by day</h2>
-        <p className="text-[12.5px] text-muted">Bills, savings and planned extras with a known date · hover a day.</p>
+        <p className="text-[12.5px] text-muted">Going out: <b className="text-ink"><Money v={sum(out7)} /></b> in 7 days, <b className="text-ink"><Money v={sum(out30)} /></b> in 30 · coming in: <b className="t-ok"><Money v={sum(in30)} /></b> · hover a day.</p>
         <div className="relative h-[180px] mt-6 flex items-end gap-[3px]">
           {days.map((d) => (
             <div key={d.i} className="flex-1 h-full flex flex-col justify-end items-center relative" onMouseEnter={() => setHover(d.i)} onMouseLeave={() => setHover(null)}>
@@ -303,13 +373,14 @@ export function UpcomingView() {
 export function NextMonthView() {
   const k = useKairos()!;
   const next = addMonths(k.today, 1);
-  const [basis, setBasis] = useState<"budget" | "last" | "avg3">("budget");
+  const [basis, setBasis] = useState<"budget" | "last" | "avg3">("avg3");
   const [buffer, setBuffer] = useState(10);
   const [off, setOff] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("kairos.nextOff") ?? "[]")); } catch { return new Set(); } });
   const flip = (id: string) => setOff((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); try { localStorage.setItem("kairos.nextOff", JSON.stringify([...n])); } catch {} return n; });
   const living = k.lines.filter((l) => l.bucket === "living");
   const spentIn = (id: string, back: number) => (k.txns as { category_id: string | null; direction: string; txn_date: string; amount: number }[]).filter((t) => t.category_id === id && t.direction === "debit" && t.txn_date.slice(0, 7) === addMonths(k.today, -back).slice(0, 7)).reduce((s, t) => s + t.amount, 0);
-  const everyday = (id: string, target: number) => basis === "budget" ? target : basis === "last" ? spentIn(id, 1) : (spentIn(id, 1) + spentIn(id, 2) + spentIn(id, 3)) / 3;
+  const hasHistory = living.some((l) => spentIn(l.id, 1) + spentIn(l.id, 2) + spentIn(l.id, 3) > 0);
+  const everyday = (id: string, target: number) => basis === "budget" || !hasHistory ? target : basis === "last" ? spentIn(id, 1) : (spentIn(id, 1) + spentIn(id, 2) + spentIn(id, 3)) / 3;
   const groups = [
     { title: "Fixed commitments", rows: k.lines.filter((l) => l.bucket === "fixed").map((l) => ({ id: l.id, name: l.name, note: l.due_day ? `due on the ${l.due_day}` : "monthly", amount: l.monthly_target })) },
     { title: "Savings and investments", rows: k.lines.filter((l) => l.bucket === "savings").map((l) => ({ id: l.id, name: l.name, note: "goes to savings", amount: l.monthly_target })) },
@@ -321,19 +392,25 @@ export function NextMonthView() {
   const buf = (sub(groups[3].rows) * buffer) / 100;
   const keep = Math.ceil((base + buf) / 1000) * 1000;
   const income = k.income.value;
+  const commit = sub(groups[0].rows) + sub(groups[2].rows);
+  const regular = sub(groups[3].rows) + buf;
+  const canSave = income - commit - regular;
   return (
     <div className="space-y-4">
-      <section className="card p-5 md:p-6">
-        <div className="serif text-[26px] md:text-[30px] leading-tight">Keep aside for {monthLabel(next)}: the full amount you pay</div>
-        <div className="text-[44px] md:text-[54px] font-extrabold tracking-tight leading-none mt-2 t-acc"><Money v={keep} roll /></div>
-        <div className="text-[14px] mt-2">Expected income <b><Money v={income} /></b> · {income - keep >= 0 ? <>left over <b className="t-ok"><Money v={income - keep} /></b></> : <>short by <b className="t-bad"><Money v={keep - income} /></b></>}</div>
-        <div className="grid gap-4 md:grid-cols-[auto_auto_1fr] items-end mt-5">
-          <div><div className="label mb-2">Everyday spend based on</div><Pills size="sm" value={basis} onChange={(v) => setBasis(v)} options={[{ value: "budget", label: "My targets" }, { value: "last", label: "Last full month" }, { value: "avg3", label: "3-month average" }]} /></div>
-          <div className="min-w-[220px]"><div className="label mb-1">Buffer on daily living · {buffer}%</div><input type="range" className="slider" min={0} max={30} step={5} value={buffer} style={{ "--p": `${(buffer / 30) * 100}%` } as React.CSSProperties} onChange={(e) => setBuffer(Number(e.target.value))} /></div>
-          <div className="flex h-3 rounded-full overflow-hidden self-center">
-            {(["fixed", "savings", "planned", "living"] as const).map((b, i) => { const v = sub(groups[i].rows) + (b === "living" ? buf : 0); return v > 0 ? <div key={b} style={{ width: `${(v / (base + buf || 1)) * 100}%`, background: `var(--t-${b})` }} /> : null; })}
-          </div>
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5 stagger">
+        <Stat label={`Expected in ${monthName(Number(next.slice(5, 7)))}`} v={income} sub={`${k.streams.length} income stream${k.streams.length === 1 ? "" : "s"}`} tint="tint-ok" />
+        <Stat label="Commitments" v={commit} sub="bills, EMIs, planned extras" tint="tint-fixed" />
+        <Stat label="Regular spend" v={regular} sub={`${!hasHistory || basis === "budget" ? "your targets" : basis === "last" ? "last month" : "3-month trend"} + ${buffer}% buffer`} tint="tint-living" />
+        <Stat label="Needed to run the month" v={Math.ceil((commit + regular) / 1000) * 1000} sub={`plus ${inr(sub(groups[1].rows))} you planned to save`} tint="tint-gold" />
+        <Stat label="You can save" v={Math.max(0, canSave)} sub={canSave < 0 ? `short by ${inr(-canSave)}` : `${timeLabel(k.days(Math.max(0, canSave)))} of freedom`} tint={canSave >= sub(groups[1].rows) ? "tint-savings" : "tint-bad"} big />
+      </div>
+      <section className="card p-4 md:p-5">
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <div><div className="label mb-2">Regular spend based on</div><Pills size="sm" value={basis} onChange={(v) => setBasis(v)} options={[{ value: "avg3", label: "3-month trend" }, { value: "last", label: "Last month" }, { value: "budget", label: "My targets" }]} /></div>
+          <div className="min-w-[200px] flex-1 max-w-[320px]"><div className="label mb-1">Buffer on daily living · {buffer}%</div><input type="range" className="slider" style={pf(buffer, 0, 30)} min={0} max={30} step={5} value={buffer} onChange={(e) => setBuffer(Number(e.target.value))} /></div>
         </div>
+        {!hasHistory && basis !== "budget" && <p className="text-[12px] text-muted mt-2">No spending history yet, so your targets stand in for the trend.</p>}
+        <Cuts k={k} basis="trend" />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] items-start">

@@ -6,7 +6,7 @@ import type { Category, IncomeSource } from "@/engine/types";
 import { useKairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { Money } from "@/ui/kit";
+import { Money, pf } from "@/ui/kit";
 import { GoalCard, GoalCoach } from "./Goal";
 import { futureValue } from "@/engine/goal";
 import Me from "./Me";
@@ -35,11 +35,6 @@ export default function Configure({ toast }: { toast: (m: string) => void }) {
 
   return (
     <div className="space-y-4">
-      <header className="rise">
-        <div className="kicker">Your money set-up</div>
-        <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Configure</h1>
-        <p className="text-[13px] text-muted">Whose money it is, the goal, what comes in, the budget for each bucket, and where the transactions come from. Changes apply straight away for every login.</p>
-      </header>
 
       <ProfileCard toast={toast} />
 
@@ -166,7 +161,7 @@ function GrowthCard({ toast }: { toast: (m: string) => void }) {
           <p className="text-[12.5px] text-muted">Used for your goal date and for what your savings become. 11% is a long-run equity average; go lower if most of it sits in FDs or cash.</p></div>
         <span className="text-[22px] font-extrabold num shrink-0">{v}%</span>
       </div>
-      <input type="range" className="slider mt-3" min={0} max={20} step={0.5} value={v} onChange={(e) => setV(Number(e.target.value))} onPointerUp={save} onKeyUp={save} aria-label="Expected growth a year" />
+      <input type="range" className="slider mt-3" style={pf(v, 0, 20)} min={0} max={20} step={0.5} value={v} onChange={(e) => setV(Number(e.target.value))} onPointerUp={save} onKeyUp={save} aria-label="Expected growth a year" />
       <div className="text-[12.5px] text-ink2 mt-2">At {v}%, what you have plus what you save today becomes <b className="text-ink">{inr(Math.round(five))}</b> in 5 years.</div>
     </section>
   );
@@ -200,7 +195,7 @@ function LineEdit({ l, toast }: { l: Category; toast: (m: string) => void }) {
         ) : <span className="text-[11px] text-muted w-[42px]">a month</span>}
       </div>
       <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove" onClick={remove}><Trash2 size={14} /></button>
-      <input type="range" className="slider col-span-3 -mt-0.5" min={0} max={cap} step={planned ? 1000 : 500} value={num(amt)} aria-label={`Drag to set ${l.name}`}
+      <input type="range" className="slider col-span-3 -mt-0.5" style={pf(num(amt), 0, cap)} min={0} max={cap} step={planned ? 1000 : 500} value={num(amt)} aria-label={`Drag to set ${l.name}`}
         onChange={(e) => setAmt(Number(e.target.value).toLocaleString("en-IN"))} onPointerUp={() => save(planned ? { annual_amount: num(amt) } : { monthly_target: num(amt) })} onKeyUp={() => save(planned ? { annual_amount: num(amt) } : { monthly_target: num(amt) })}
         />
       {planned && <div className="col-span-3 text-[11px] text-muted -mt-1">{inr(monthlyShare(l))} parked a month for {monthName(l.due_month ?? 12)}</div>}

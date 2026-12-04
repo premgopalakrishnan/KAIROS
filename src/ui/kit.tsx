@@ -2,6 +2,7 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { X } from "lucide-react";
 import { fmt, fmtShort } from "@/engine/engine";
 import { useStore } from "@/lib/store";
 
@@ -68,14 +69,17 @@ export function Pills<T extends string>({ options, value, onChange, size = "md",
     ro.observe(el); return () => ro.disconnect();
   }, [value]);
   const h = size === "sm" ? "h-8 text-[12px]" : "h-9 text-[13px]";
+  const [hov, setHov] = useState<{ x: number; w: number } | null>(null);
   return (
-    <div ref={ref} className={`relative inline-flex max-w-full rounded-full p-[3px] border overflow-x-auto no-scrollbar ${className}`}
+    <div ref={ref} onPointerLeave={() => setHov(null)} className={`relative inline-flex max-w-full rounded-full p-[3px] border overflow-x-auto no-scrollbar ${className}`}
       style={{ background: "color-mix(in oklab, var(--ink) 6%, var(--glass))", borderColor: "color-mix(in oklab, var(--ink) 12%, transparent)", boxShadow: "inset 0 1px 2px rgba(0,0,0,.06)" }}>
+      {hov && <span className="ind-hover" style={{ top: 3, bottom: 3, left: 0, width: hov.w, transform: `translateX(${hov.x}px)` }} />}
       {box && <span className="ind" style={{ top: 3, bottom: 3, left: 0, width: box.w, transform: `translateX(${box.x}px)` }} />}
       {options.map((o) => (
         <button
           key={o.value}
           data-v={o.value}
+          onPointerEnter={(e) => { if (e.pointerType !== "touch") setHov({ x: e.currentTarget.offsetLeft, w: e.currentTarget.offsetWidth }); }}
           onClick={() => onChange(o.value)}
           className={`relative z-10 ${h} ${stretch ? "flex-1" : ""} px-3.5 rounded-full font-bold whitespace-nowrap transition-colors duration-200 ${o.value === value ? "text-white" : "text-ink2 hover:text-ink"}`}
         >
@@ -89,15 +93,23 @@ export function Pills<T extends string>({ options, value, onChange, size = "md",
 /* ---------- pointer-following highlight for any list of buttons (Nidhi rail / menus) ---------- */
 export function useFollow<T extends HTMLElement>(activeKey: string, axis: "x" | "y" = "y") {
   const ref = useRef<T>(null);
-  const [hl, setHl] = useState<{ p: number; s: number } | null>(null);
-  const active = useRef<{ p: number; s: number } | null>(null);
+  const [hl, setHl] = useState<{ p: number; s: number } | null>(null); // the selected item: moves only when the choice changes
+  const [hov, setHov] = useState<{ p: number; s: number } | null>(null); // a faint pill that follows the pointer
+  const measure = (el: HTMLElement) => (axis === "y" ? { p: el.offsetTop, s: el.offsetHeight } : { p: el.offsetLeft, s: el.offsetWidth });
   useLayoutEffect(() => {
     const el = ref.current?.querySelector<HTMLElement>(`[data-k="${CSS.escape(activeKey)}"]`);
-    if (el) { active.current = axis === "y" ? { p: el.offsetTop, s: el.offsetHeight } : { p: el.offsetLeft, s: el.offsetWidth }; setHl(active.current); }
+    setHl(el ? measure(el) : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeKey, axis]);
-  const enter = (e: React.PointerEvent<HTMLElement>) => { const el = e.currentTarget; setHl(axis === "y" ? { p: el.offsetTop, s: el.offsetHeight } : { p: el.offsetLeft, s: el.offsetWidth }); };
-  const leave = () => setHl(active.current);
-  return { ref, hl, enter, leave };
+  useEffect(() => {
+    const root = ref.current; if (!root || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => { const el = root.querySelector<HTMLElement>(`[data-k="${CSS.escape(activeKey)}"]`); if (el) setHl(measure(el)); });
+    ro.observe(root); return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeKey]);
+  const enter = (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === "touch") return; setHov(measure(e.currentTarget)); };
+  const leave = () => setHov(null);
+  return { ref, hl, hov, enter, leave };
 }
 
 /* ---------- the Kairos mark: a glass hourglass with a gold drop, the moment ---------- */
@@ -121,7 +133,7 @@ export function Sheet({ open, onClose, children, title, tall = false }: { open: 
   if (!mounted || typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end md:items-center justify-center md:p-6" aria-modal role="dialog">
-      <motion.div className="absolute inset-0 bg-black/55" initial={{ opacity: 0 }} animate={{ opacity: open ? 1 : 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
+      <motion.div className="absolute inset-0 bg-black/55" initial={{ opacity: 0 }} animate={{ opacity: open ? 1 : 0 }} transition={{ duration: 0.2 }} />
       <motion.div
         className={`relative w-full md:w-[520px] card rounded-b-none md:rounded-[22px] flex flex-col ${tall ? "max-h-[92dvh]" : "max-h-[85dvh]"}`}
         style={{ paddingBottom: "calc(16px + var(--safe-b))" }}
@@ -133,7 +145,8 @@ export function Sheet({ open, onClose, children, title, tall = false }: { open: 
         onDragEnd={(_, i) => { if (i.offset.y > 120 || i.velocity.y > 500) onClose(); }}
       >
         <div className="mx-auto mt-2.5 mb-1 h-1.5 w-10 rounded-full bg-line md:hidden" />
-        {title && <div className="px-5 pt-3 pb-2 text-[17px] font-bold">{title}</div>}
+        <button type="button" aria-label="Close" onClick={onClose} className="sheet-x absolute right-3 top-3 md:top-3.5 z-[1] w-8 h-8 rounded-full grid place-items-center"><X size={16} /></button>
+        <div className="px-5 pt-3 pb-2 pr-12 text-[17px] font-bold min-h-[44px]">{title}</div>
         <div className="px-5 pb-2 overflow-y-auto">{children}</div>
       </motion.div>
     </div>,
@@ -187,3 +200,6 @@ export function useToast() {
   };
   return { msg, show };
 }
+
+/* range fill: how far along the slider is, for the track gradient */
+export const pf = (v: number, min: number, max: number) => ({ ["--p" as string]: `${Math.max(0, Math.min(100, ((v - min) / (max - min || 1)) * 100))}%` }) as React.CSSProperties;

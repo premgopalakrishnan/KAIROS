@@ -6,7 +6,7 @@ import { futureValue, timeToReach } from "@/engine/goal";
 import { todayIST } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { Mark, Pills } from "@/ui/kit";
+import { Mark, Pills, pf } from "@/ui/kit";
 
 type Row = { name: string; amount: string; kind?: string; day?: number; month?: number; pct?: string };
 const num = (s: string) => Number(String(s).replace(/[^\d.]/g, "")) || 0;
@@ -24,6 +24,7 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
   const [fixed, setFixed] = useState<Row[]>([{ name: "Home loan or rent", amount: "" }, { name: "Car or other EMI", amount: "" }, { name: "Maid and help", amount: "" }, { name: "Insurance and subscriptions", amount: "" }]);
   const [living, setLiving] = useState<Row[]>(LIVING.map((n) => ({ name: n, amount: "", pct: "" })));
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const income = incomes.reduce((s, r) => s + num(r.amount), 0);
   const fixedTotal = fixed.reduce((s, r) => s + num(r.amount), 0);
   const available = Math.max(0, income - fixedTotal);
@@ -151,7 +152,12 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
               <div style={{ width: `${Math.max(0, 100 - pctTotal)}%`, background: "var(--t-savings)", opacity: 0.8, transition: "width .4s var(--ease-out)" }} />
             </div>
             <div className="flex justify-between text-[13px]"><span>Daily living <b>{Math.round(pctTotal)}%</b> · {inr(livingTotal)}</span><span className={monthlySave < 0 ? "t-bad font-bold" : "t-ok font-bold"}>{monthlySave < 0 ? `${inr(-monthlySave)} over` : `Saved each month ${inr(monthlySave)}`}</span></div>
-            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy || monthlySave < 0} onClick={finish}>{busy ? "Saving…" : "Start tracking"}</button></div>
+            {(() => { const fd = num(goalAmt) ? timeToReach(num(goalAmt), past, Math.max(0, monthlySave), growth / 100)?.date ?? null : null; return (
+              <label className={`agree ${agreed ? "agree-on" : ""}`}>
+                <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[#7A3E70] shrink-0" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                <span className="text-[13.5px]">{fd ? <>I agree to my freedom date: <b>{fd.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</b>. Kairos will hold me to it and show every day I gain or lose.</> : <>I agree to this plan. Kairos will hold me to it.</>}</span>
+              </label>); })()}
+            <div className="flex gap-2"><button className="btn btn-ghost" onClick={() => setStep(2)}><ArrowLeft size={16} /></button><button className="btn btn-primary flex-1" disabled={busy || monthlySave < 0 || !agreed} onClick={finish}>{busy ? "Saving…" : "Agree and start tracking"}</button></div>
           </section>
         )}
         </div>
@@ -201,7 +207,7 @@ function Summary({ income, fixed, living, save, past, step, goal, goalName, grow
             </div>
           ))}
         </div>
-        <input type="range" className="slider mt-2.5" min={0} max={20} step={0.5} value={growth} onChange={(e) => setGrowth(Number(e.target.value))} aria-label="Expected growth a year" />
+        <input type="range" className="slider mt-2.5" style={pf(growth, 0, 20)} min={0} max={20} step={0.5} value={growth} onChange={(e) => setGrowth(Number(e.target.value))} aria-label="Expected growth a year" />
         <div className="text-[11px] text-muted">Drag to set expected growth. 11% is a long-run equity average.</div>
       </div>
 

@@ -1,0 +1,91 @@
+"use client";
+import { useState } from "react";
+import { useStore } from "@/lib/store";
+import { sb } from "@/lib/sb";
+import { Pills, pf } from "@/ui/kit";
+
+/* Kairos' personality: the household tunes the uncle; the chat prompt is rebuilt from these on every message */
+type Persona = { name: string; sarcasm: number; bluntness: number; praise: number; mix: "english" | "hinglish" | "tanglish"; chatty: number; traits: string[]; catchphrases: string };
+const DEF: Persona = { name: "Kairos", sarcasm: 8, bluntness: 8, praise: 7, mix: "english", chatty: 2, traits: ["frugal_childhood", "ca_friend", "chai"], catchphrases: "" };
+const TRAITS: { key: string; label: string }[] = [
+  { key: "frugal_childhood", label: "Grew up counting paise" },
+  { key: "gold_rates", label: "Quotes old gold rates" },
+  { key: "beta", label: "Calls you beta" },
+  { key: "cricket", label: "Cricket metaphors" },
+  { key: "proverbs", label: "Old proverbs" },
+  { key: "ca_friend", label: "Brings up his CA friend" },
+  { key: "chai", label: "Chai breaks" },
+];
+const SAMPLE = (p: Persona) => {
+  const sharp = p.sarcasm >= 7, blunt = p.bluntness >= 7;
+  const open = p.mix === "hinglish" ? "Arre, " : p.mix === "tanglish" ? "Enna pa, " : "";
+  return `${open}${sharp ? "₹4,200 on food delivery in a week? The kitchen must be feeling very decorative." : "Food delivery is ₹4,200 this week, a bit high."} ${blunt ? "Cut it to ₹2,500 and you buy back 3 days. Simple." : "Trimming it to ₹2,500 would buy back about 3 days."}${p.traits.includes("beta") ? " Listen to me, beta." : ""}`;
+};
+
+export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
+  const { data, refresh } = useStore();
+  const saved = { ...DEF, ...((data!.profile as unknown as { kairos_persona?: Partial<Persona> }).kairos_persona ?? {}) };
+  const [p, setP] = useState<Persona>(saved);
+  const [busy, setBusy] = useState(false);
+  const set = <K extends keyof Persona>(k: K, v: Persona[K]) => setP((x) => ({ ...x, [k]: v }));
+  const dirty = JSON.stringify(p) !== JSON.stringify(saved);
+  const save = async () => {
+    setBusy(true);
+    const { error } = await sb().from("households").update({ kairos_persona: p }).eq("id", data!.hh.id);
+    setBusy(false);
+    if (error) return toast(error.message);
+    toast(`${p.name || "Kairos"} has been briefed. The next reply uses the new personality.`);
+    refresh(["profile"]);
+  };
+  const slide = (k: "sarcasm" | "bluntness" | "praise", label: string, lo: string, hi: string) => (
+    <label className="block">
+      <div className="flex justify-between text-[13px]"><span className="font-semibold">{label}</span><b className="t-acc">{p[k]}/10</b></div>
+      <input type="range" className="slider" style={pf(p[k], 0, 10)} min={0} max={10} step={1} value={p[k]} onChange={(e) => set(k, Number(e.target.value))} />
+      <div className="flex justify-between text-[11px] text-muted"><span>{lo}</span><span>{hi}</span></div>
+    </label>
+  );
+  return (
+    <section className="card p-4 md:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[15px] font-extrabold">Kairos&apos; personality</h2>
+          <p className="text-[12.5px] text-muted">The money uncle in What-if. Tune how he talks; what he knows stays the same.</p>
+        </div>
+        <div className="flex gap-2">
+          {dirty && <button className="btn btn-ghost h-9" onClick={() => setP(saved)}>Undo</button>}
+          <button className="btn btn-primary h-9" disabled={!dirty || busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+        </div>
+      </div>
+      <div className="grid gap-x-8 gap-y-4 md:grid-cols-2 mt-4">
+        <label className="block"><span className="label">His name</span>
+          <input className="input mt-1" maxLength={24} value={p.name} onChange={(e) => set("name", e.target.value)} />
+        </label>
+        <div><span className="label">Language</span>
+          <Pills size="sm" stretch className="mt-1" value={p.mix} onChange={(v) => set("mix", v as Persona["mix"])} options={[{ value: "english", label: "English" }, { value: "hinglish", label: "Hinglish" }, { value: "tanglish", label: "Tanglish" }]} />
+        </div>
+        {slide("sarcasm", "Sarcasm", "straight talk", "dry as a papad")}
+        {slide("bluntness", "Bluntness", "sly hints", "says it to your face")}
+        {slide("praise", "Praise when you save", "a grunt", "proud uncle")}
+        <label className="block">
+          <div className="flex justify-between text-[13px]"><span className="font-semibold">How much he talks</span><b className="t-acc">{["", "One line", "Short", "Normal", "Chatty", "Full lecture"][p.chatty]}</b></div>
+          <input type="range" className="slider" style={pf(p.chatty, 1, 5)} min={1} max={5} step={1} value={p.chatty} onChange={(e) => set("chatty", Number(e.target.value))} />
+        </label>
+      </div>
+      <div className="mt-4"><span className="label">Quirks</span>
+        <div className="flex flex-wrap gap-1.5 mt-1.5">
+          {TRAITS.map((t) => { const on = p.traits.includes(t.key); return (
+            <button key={t.key} type="button" className="chip h-8" data-on={on} onClick={() => set("traits", on ? p.traits.filter((x) => x !== t.key) : [...p.traits, t.key])}>{t.label}</button>
+          ); })}
+        </div>
+      </div>
+      <label className="block mt-4"><span className="label">His catchphrases (optional)</span>
+        <input className="input mt-1" maxLength={160} placeholder="e.g. Money saved is money earned, twice." value={p.catchphrases} onChange={(e) => set("catchphrases", e.target.value)} />
+      </label>
+      <div className="mt-4 rounded-2xl px-4 py-3 text-[13.5px] text-ink2" style={{ background: "color-mix(in oklab, #7A3E70 8%, var(--glass))", border: "1px solid var(--glass-edge)" }}>
+        <div className="kicker">How {p.name || "Kairos"} sounds</div>
+        <div className="mt-0.5 italic">“{SAMPLE(p)}”</div>
+      </div>
+      <p className="text-[11.5px] text-muted mt-2">Whatever the setting, he never swears, never insults who you are, sticks to your household&apos;s money, and sends stock and fund picks to your CA.</p>
+    </section>
+  );
+}

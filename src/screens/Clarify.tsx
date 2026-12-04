@@ -54,17 +54,22 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
     refresh(["transactions"]);
   };
 
-  const [list, setList] = useState<"questions" | "money" | "payees" | "mail">("questions");
+  const [list, setList] = useState<"questions" | "money" | "mailask" | "bills" | "payees" | "mail">("questions");
   const [q, setQ] = useState("");
   const match = (t: Transaction) => !q || `${t.merchant_raw} ${t.amount} ${t.txn_date} ${fmtDate(t.txn_date)}`.toLowerCase().includes(q.toLowerCase());
   const debits = queue.filter((t) => t.direction === "debit").filter(match);
   const credits = queue.filter((t) => t.direction === "credit").filter(match);
   const { data } = useStore();
   const payees = (data!.merchants ?? []).filter((m) => m.default_category_id && (!q || m.clean_name.toLowerCase().includes(q.toLowerCase())));
-  const mail = (data!.mailItems ?? []).filter((m) => m.verdict !== "transaction" && (!q || `${m.subject} ${m.sender}`.toLowerCase().includes(q.toLowerCase())));
+  const qm = (m: { subject: string | null; sender: string | null; merchant?: string | null }) => !q || `${m.subject} ${m.sender} ${m.merchant ?? ""}`.toLowerCase().includes(q.toLowerCase());
+  const asks = (data!.mailItems ?? []).filter((m) => m.verdict === "ask" && qm(m));
+  const bills = (data!.upcoming ?? []).filter((u) => u.status === "open" && (!q || u.title.toLowerCase().includes(q.toLowerCase())));
+  const mail = (data!.mailItems ?? []).filter((m) => !["transaction", "ask", "resolved", "linked", "invoice"].includes(m.verdict) && (!q || `${m.subject} ${m.sender}`.toLowerCase().includes(q.toLowerCase())));
   const lists = [
     { v: "questions" as const, t: "Questions for you", sub: "money out, purpose unknown", n: debits.length, hot: true },
     { v: "money" as const, t: "Money to explain", sub: "money in, source unknown", n: credits.length, hot: true },
+    { v: "mailask" as const, t: "Emails to check", sub: "Kairos wasn't sure, so it asks", n: asks.length, hot: true },
+    { v: "bills" as const, t: "Bills on the way", sub: "invoices found in the mailbox", n: bills.length },
     { v: "payees" as const, t: "Remembered payees", sub: "answered once, applied always", n: payees.length },
     { v: "mail" as const, t: "Not money emails", sub: "seen in the mailbox, not counted", n: mail.length },
   ];
@@ -74,7 +79,7 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
         <h1 className="text-[22px] md:text-[26px] font-extrabold tracking-tight">Clarify</h1>
         <p className="text-[13px] text-muted">Everything Kairos needs from you, and the record of what has been settled. Answer once: the payee is remembered for good.</p>
         <input className="input mt-3 md:max-w-[560px]" placeholder="Search Clarify: a name, amount or date (e.g. Ravi, 1200, 3 Dec)" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="grid gap-2.5 grid-cols-2 lg:grid-cols-4 mt-4">
+        <div className="grid gap-2.5 grid-cols-2 lg:grid-cols-3 mt-4">
           {lists.map((l) => (
             <button key={l.v} onClick={() => soft(() => setList(l.v))} className={`text-left rounded-2xl p-3.5 border transition-all ${list === l.v ? "shadow-md" : "hover:-translate-y-0.5"}`}
               style={{ background: list === l.v ? "linear-gradient(160deg, #F4E3EE, #fff)" : "var(--glass-2)", borderColor: list === l.v ? "color-mix(in oklab, var(--accent) 35%, transparent)" : "var(--glass-brd)" }}>
@@ -87,10 +92,18 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">{lists.find((l) => l.v === list)!.t}</h2>
-        <p className="text-[12.5px] text-muted mb-1">{list === "questions" ? "Pick what each payment was. Kairos files it and every future payment to the same payee." : list === "money" ? "Is it income, a refund, or your own money moving between accounts?" : list === "payees" ? "Change a payee's category and every future payment follows." : "Emails the scan read but did not count: offers, OTPs, statements and anything that is not a bank alert."}</p>
+        <p className="text-[12.5px] text-muted mb-1">{list === "questions" ? "Pick what each payment was. Kairos files it and every future payment to the same payee." : list === "money" ? "Is it income, a refund, or your own money moving between accounts?" : list === "mailask" ? "Kairos read these but could not be sure they were real payments. Record the genuine ones; ignore the rest." : list === "bills" ? "Invoices and bills from the mailbox. They count as costs still to come in Plan, and close themselves when the payment lands." : list === "payees" ? "Change a payee's category and every future payment follows." : "Emails the scan read but did not count: offers, OTPs, statements and anything that is not a bank alert."}</p>
         <div className="divide-y divide-[color:var(--glass-edge)]">
           {list === "questions" && debits.map((t) => <AskRow key={t.id} t={t} k={k} onSpend={asSpend} onTransfer={asTransfer} />)}
           {list === "money" && credits.map((t) => <MoneyRow key={t.id} t={t} k={k} onIncome={asIncome} onNew={newStream} onRefund={asRefund} onTransfer={asTransfer} />)}
+          {list === "mailask" && asks.map((m) => <MailAskRow key={m.id} m={m} toast={toast} />)}
+          {list === "bills" && bills.map((u) => (
+            <div key={u.id} className="py-3 flex items-center gap-3">
+              <div className="min-w-0 flex-1"><div className="font-semibold text-[14px] truncate">{u.title}</div><div className="text-[12px] text-muted">{u.due_date ? `due ${fmtDate(u.due_date)}` : "no due date in the mail"} · marked paid when the debit lands</div></div>
+              <b className="num"><Money v={u.amount} /></b>
+              <button className="chip h-7" onClick={async () => { await sb().from("upcoming").update({ status: "dismissed" }).eq("id", u.id); refresh(["upcoming"]); }}>Not mine</button>
+            </div>
+          ))}
           {list === "payees" && payees.map((m) => <PayeeRow key={m.id} id={m.id} name={m.clean_name} catId={m.default_category_id!} k={k} toast={toast} />)}
           {list === "mail" && mail.map((m) => (
             <div key={m.id} className="py-3 grid grid-cols-[auto_1fr_auto] gap-3 items-center">
@@ -100,7 +113,7 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
             </div>
           ))}
         </div>
-        {((list === "questions" && !debits.length) || (list === "money" && !credits.length) || (list === "payees" && !payees.length) || (list === "mail" && !mail.length)) && (
+        {((list === "questions" && !debits.length) || (list === "money" && !credits.length) || (list === "mailask" && !asks.length) || (list === "bills" && !bills.length) || (list === "payees" && !payees.length) || (list === "mail" && !mail.length)) && (
           <div className="py-8 text-center text-ink2"><Check className="mx-auto mb-2 t-ok" size={30} />{q ? "Nothing matches the search." : "Nothing here. All clear."}</div>
         )}
       </section>
@@ -169,6 +182,36 @@ function PayeeRow({ id, name, catId, k, toast }: { id: string; name: string; cat
       <select className="input input-sm" value={catId} onChange={(e) => change(e.target.value)}>
         {k.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
+    </div>
+  );
+}
+
+/* an email Kairos couldn't settle: it shows its question; one tap records it or lets it go */
+function MailAskRow({ m, toast }: { m: import("@/lib/store").MailItem; toast: (m: string) => void }) {
+  const { refresh } = useStore();
+  const [busy, setBusy] = useState(false);
+  const settle = async (record: boolean) => {
+    setBusy(true);
+    if (record && m.amount && m.direction) {
+      const { error } = await sb().from("transactions").insert({ txn_date: m.txn_date ?? m.received_at.slice(0, 10), amount: m.amount, direction: m.direction, merchant_raw: m.merchant || m.subject?.slice(0, 120) || "From email", channel: "other", source: "mail", source_ref: m.ref, needs_sort: true, origin: "bank" });
+      if (error) { setBusy(false); return toast(error.message); }
+    }
+    await sb().from("mail_items").update({ verdict: "resolved" }).eq("id", m.id);
+    setBusy(false);
+    toast(record ? "Recorded. Tell Kairos what it was under Questions for you." : "Ignored. It won't be counted.");
+    refresh(["mailItems", "transactions"]);
+  };
+  return (
+    <div className="py-3 space-y-1.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{m.subject || "(no subject)"}</div><div className="text-[12px] text-muted truncate">from {m.sender} · {fmtDate(m.received_at)}</div></div>
+        {m.amount ? <b className={`num shrink-0 ${m.direction === "credit" ? "t-ok" : ""}`}>{m.direction === "credit" ? "+" : "−"}<Money v={m.amount} /></b> : null}
+      </div>
+      <p className="text-[13px] text-ink2">{m.question || "Is this a real payment from your account?"}</p>
+      <div className="flex gap-2">
+        {m.amount && m.direction ? <button className="chip h-8" data-on="true" disabled={busy} onClick={() => settle(true)}>Yes, record it</button> : null}
+        <button className="chip h-8" disabled={busy} onClick={() => settle(false)}>Ignore</button>
+      </div>
     </div>
   );
 }

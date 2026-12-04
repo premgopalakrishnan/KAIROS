@@ -6,6 +6,7 @@ import { sb } from "@/lib/sb";
 import { Sheet } from "@/ui/kit";
 import Me, { Toggle } from "./Me";
 import Users from "./Users";
+import PersonaCard from "./Persona";
 
 export default function Settings({ toast }: { toast: (m: string) => void }) {
   const { data } = useStore();
@@ -13,10 +14,6 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
   const login = data!.email.replace(/@kairos\.app$/, "");
   return (
     <div className="space-y-4">
-      <header className="rise">
-        <div className="kicker">Your account, logins and security</div>
-        <h1 className="text-[26px] md:text-[30px] font-extrabold tracking-tight">Settings</h1>
-      </header>
 
       <section className="card p-4 flex flex-wrap items-center gap-4">
         <div className="w-12 h-12 rounded-2xl grid place-items-center text-white" style={{ background: "var(--plum)" }}><UserRound size={22} /></div>
@@ -30,6 +27,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
         </div>
       </section>
 
+      <PersonaCard toast={toast} />
       {p.role === "admin" && <Users toast={toast} />}
       {p.role === "admin" && <AdminModules toast={toast} />}
       <Me toast={toast} part="settings" />
