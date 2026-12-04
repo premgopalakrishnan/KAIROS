@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { callFn } from "@/lib/sb";
-import { facts } from "./Chat";
+import { facts, Portrait } from "./Chat";
+import { moodFace, moodSay } from "@/lib/mood";
 import { ArrowRight, CalendarClock, Inbox, Lock, Repeat, Scissors, ShieldCheck, Sparkles, Target } from "lucide-react";
 import { BUCKET_LABEL, BUCKETS, inr, monthOf, timeLabel } from "@/engine/budget";
 import type { Transaction } from "@/engine/types";
@@ -16,26 +17,35 @@ import type { Route } from "./Shell";
 const WIN = "#2E9A68", EVEN = "#D9A23A", LOSS = "#D0543F";
 export const askKairos = (q: string) => { try { sessionStorage.setItem("kairos.ask", q); } catch {} window.dispatchEvent(new CustomEvent("kairos:ask", { detail: q })); };
 
-/* Kairos says: one short, blunt tip from the uncle, refreshed once a day or when new spends land */
-function KairosSays({ k }: { k: Kairos }) {
+/* Kairos says: his callouts for today, in the same voice as the chat. Refreshed once a day or when new spends land. */
+type Callout = { text: string; mood?: string; go?: string };
+function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
   const { data, eye } = useStore();
   const n = data?.transactions?.length ?? 0;
-  const key = `kairos.tip.${k.today}.${n}`;
-  const [tip, setTip] = useState<string | null>(() => { try { return localStorage.getItem(key); } catch { return null; } });
+  const key = `kairos.says.${k.today}.${n}.${eye ? 1 : 0}`;
+  const [items, setItems] = useState<Callout[] | null>(() => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } });
   useEffect(() => {
-    if (tip) return;
+    if (items) return;
     let live = true;
-    callFn<{ text: string }>("chat", { mode: "tip", facts: facts(k, ""), hide_amounts: eye })
-      .then((r) => { if (!live || !r?.text) return; setTip(r.text); try { localStorage.setItem(key, r.text); } catch {} })
-      .catch(() => live && setTip(""));
+    callFn<{ items?: Callout[]; text?: string }>("chat", { mode: "tip", facts: facts(k, ""), hide_amounts: eye })
+      .then((r) => { if (!live) return; const list = r.items?.length ? r.items : r.text ? [{ text: r.text }] : []; setItems(list); try { localStorage.setItem(key, JSON.stringify(list)); } catch {} })
+      .catch(() => live && setItems([]));
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const face = moodFace(items?.[0]?.mood);
   return (
-    <div className="mt-4 flex gap-3 items-start rounded-2xl px-4 py-3" style={{ background: "color-mix(in oklab, #7A3E70 8%, var(--glass))", border: "1px solid var(--glass-edge)" }}>
-      <Sparkles size={16} className="mt-0.5 shrink-0" style={{ color: "#7A3E70" }} />
-      <div className="min-w-0">
-        <div className="kicker">Kairos says</div>
-        <div className="text-[13.5px] text-ink2 mt-0.5">{tip === null ? <span className="text-muted">Thinking about your month…</span> : tip || <span className="text-muted">Nothing to scold you about yet. Add a few spends and I will.</span>}</div>
+    <div className="ks mt-4">
+      <div className="ks-face" aria-hidden><Portrait face={items === null ? "thinking" : face} size="sm" nod={0} /></div>
+      <div className="ks-body">
+        <div className="kicker ks-kicker">Kairos says</div>
+        {items === null && <div className="ks-bubble ks-wait">Going through your records…</div>}
+        {items?.length === 0 && <div className="ks-bubble">Nothing to scold you about yet. Add a few spends and I will.</div>}
+        {items?.map((c, i) => (
+          <button key={i} type="button" className="ks-bubble rise" style={{ animationDelay: `${i * 70}ms` }} onClick={() => c.go && onGo(c.go as Route)} disabled={!c.go}>
+            {moodSay(c.mood) && <span className="mood-cap">Kairos {moodSay(c.mood)}</span>}
+            <span>{c.text}</span>
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -67,7 +77,7 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
           { label: "Planned extras", v: P.planned, sub: P.plannedTarget ? `of ${inr(P.plannedTarget)} set aside this month` : "Nothing planned this month", pct: P.plannedTarget ? P.planned / P.plannedTarget : null, bad: P.planned > P.plannedTarget },
         ]} onClick={() => onGo("spend")} />
       </div>
-      <KairosSays k={k} />
+      <KairosSays k={k} onGo={onGo} />
     </section>
   );
 }

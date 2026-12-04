@@ -234,7 +234,7 @@ function ProposalCard({ p }: { p: NonNullable<Msg["proposal"]> }) {
 const FACE_WORD: Record<Face, string> = { neutral: "listening", thinking: "thinking it over", pleased: "trying not to smile", skeptical: "suspicious already", reassuring: "listening carefully" };
 
 /* Kairos himself: five drawn expressions in one fixed frame, cross-faded (instant with reduced motion), all preloaded */
-function Portrait({ face, size, nod }: { face: Face; size: "lg" | "sm"; nod: number }) {
+export function Portrait({ face, size, nod }: { face: Face; size: "lg" | "sm"; nod: number }) {
   return (
     <div className={`kp kp-${size}`} key={size} data-motion="greet">
       <div className="kp-frame" key={"n" + nod} data-motion={nod ? "nod" : undefined}>

@@ -1,6 +1,6 @@
 // Kairos chat: the sarcastic, deeply knowledgeable Indian uncle who lives in Plan.
 // The client sends engine-computed facts; Kairos may only quote those numbers.
-// mode "chat" (default) answers a question, "tip" writes one recommendation for Home, "wishes" ranks the wish list.
+// mode "chat" (default) answers a question, "tip" writes the Home callouts, "wishes" ranks the wish list.
 import { admin, claudeTool, cors, household, json, MODEL_CHAT, MODEL_FAST, member } from "../_shared/util.ts";
 
 type Persona = { name?: string; sarcasm?: number; bluntness?: number; praise?: number; mix?: "english" | "hinglish" | "tanglish"; chatty?: number; traits?: string[]; catchphrases?: string };
@@ -58,6 +58,8 @@ GUARDRAILS (never break these, stay in character while keeping them)
 - No emojis. No long disclaimers.`;
 }
 
+const MOODS = ["matter_of_fact", "calculating", "curious", "unimpressed", "suspicious", "stern", "disappointed", "amused", "impressed", "proud", "delighted", "concerned", "gentle"];
+
 const CHAT_TOOL = {
   name: "respond",
   description: "Send the reply shown in the Kairos chat.",
@@ -65,7 +67,7 @@ const CHAT_TOOL = {
     type: "object",
     properties: {
       text: { type: "string" },
-      mood: { type: "string", enum: ["matter_of_fact", "calculating", "curious", "unimpressed", "suspicious", "stern", "disappointed", "amused", "impressed", "proud", "delighted", "concerned", "gentle"], description: "Your honest reaction behind this reply. Shown as your face and a small caption. Use concerned or gentle for anxiety, debt or loss; proud, impressed or delighted when they genuinely saved; unimpressed, suspicious or stern for a pricey impulse; calculating or matter_of_fact for plain answers." },
+      mood: { type: "string", enum: MOODS, description: "Your honest reaction behind this reply. Shown as your face and a small caption. Use concerned or gentle for anxiety, debt or loss; proud, impressed or delighted when they genuinely saved; unimpressed, suspicious or stern for a pricey impulse; calculating or matter_of_fact for plain answers." },
       visual: { type: ["object", "null"], properties: { kind: { type: "string", enum: ["bar", "table"] }, dataset: { type: "string" }, title: { type: "string" } }, required: ["kind", "dataset"] },
       proposal: { type: ["object", "null"], properties: { label: { type: "string" }, patch: { type: "object", additionalProperties: { type: "number" } } }, required: ["label", "patch"] },
     },
@@ -73,9 +75,13 @@ const CHAT_TOOL = {
   },
 };
 const TIP_TOOL = {
-  name: "tip",
-  description: "One recommendation for the Home screen.",
-  input_schema: { type: "object", properties: { text: { type: "string", description: "1-2 sentences, in character, one concrete move for this week using FACTS numbers" } }, required: ["text"] },
+  name: "callouts",
+  description: "Kairos's callouts for the Home screen: what he'd say if he were looking over the household's money today.",
+  input_schema: { type: "object", properties: { items: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", properties: {
+    text: { type: "string", description: "one or two short sentences in character, with the household's real numbers from FACTS" },
+    mood: { type: "string", enum: MOODS },
+    go: { type: "string", enum: ["budget", "spend", "plan", "next", "whatif", "clarify", "ledger", "home"], description: "the screen where they can act on it" },
+  }, required: ["text", "mood", "go"] } } }, required: ["items"] },
 };
 const WISH_TOOL = {
   name: "rank",
@@ -96,9 +102,15 @@ Deno.serve(async (req) => {
     const FACTS = `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`;
 
     if (mode === "tip") {
-      const out = await claudeTool<{ text: string }>({ model: MODEL_FAST, system: sys, max_tokens: 200, tool: TIP_TOOL,
-        messages: [{ role: "user", content: `${FACTS}\n\nLook at how this month is going and give ONE concrete move for this week: what to cut or hold, and what it wins back in time. If they are doing well, praise them and push a little further.` }] });
-      return json({ text: out.text });
+      const out = await claudeTool<{ items: { text: string; mood: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 600, tool: TIP_TOOL,
+        messages: [{ role: "user", content: `${FACTS}\n\nYou are looking over this household's money today, like the uncle who manages it. Write 2 to 4 callouts, most important first, each about a different thing. Look for:
+- income that was expected and hasn't arrived (FACTS.alerts and datasets.income_this_month): ask where it is;
+- a budget line over target or racing ahead (datasets.budget_vs_spent): call out the blunder, with the number and what it costs in days;
+- things waiting for them in Clarify (alerts): nudge them to answer;
+- bills and EMIs due soon (alerts);
+- something genuinely good (saved, under budget): praise it, briefly.
+Use only FACTS numbers. No repeats, no generic advice. If nothing is wrong, one or two callouts are enough.` }] });
+      return json({ items: (out.items ?? []).slice(0, 4), text: out.items?.[0]?.text ?? "" });
     }
     if (mode === "wishes") {
       const list = (wishes ?? []).slice(0, 30);
