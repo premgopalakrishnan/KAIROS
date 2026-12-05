@@ -110,7 +110,7 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         {(() => { const fc = freedomClock(k, m.days); if (!fc?.now || !fc.planned) return null; const c = fc.onTime ? EVEN : fc.shiftDays > 0 ? LOSS : WIN;
           return <span className="pill" style={{ background: `color-mix(in oklab, ${c} 16%, transparent)`, color: c }}>{fc.onTime ? "On time" : fc.shiftDays > 0 ? "Behind the agreed date" : "Ahead of the agreed date"}</span>; })()}
       </div>
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[1fr_minmax(300px,360px)_1fr] items-center mt-2">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,0.82fr)_minmax(440px,1.35fr)_minmax(0,0.82fr)] items-center mt-2">
         <Panel title="Saved and earned" color={WIN} rows={[
           { label: "Saved this month", v: P.saved, sub: P.savingsPlan ? `of ${inr(P.savingsPlan)} planned · ${timeLabel(k.days(P.saved))} of life bought back` : `${timeLabel(k.days(P.saved))} of life bought back`, pct: P.savingsPlan ? P.saved / P.savingsPlan : null },
           { label: "Income received", v: P.incomeIn, sub: `of ${inr(P.incomeExp)} expected this month`, pct: P.incomeExp ? P.incomeIn / P.incomeExp : null },
@@ -158,13 +158,13 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
       <div className="text-[10.5px] font-extrabold tracking-[.12em] uppercase text-muted">At today&apos;s pace, free on</div>
       <div className="flex justify-center gap-2 mt-1.5" aria-label={`Freedom day ${d.toDateString()}`}>
         {[[two(d.getDate()), "day"], [two(d.getMonth() + 1), "month"], [String(d.getFullYear()), "year"]].map(([v, l]) => (
-          <div key={l} className="flip" style={{ minWidth: l === "year" ? 92 : 64 }}>
+          <div key={l} className="flip flip-big" style={{ minWidth: l === "year" ? 136 : 92 }}>
             <div key={v} className="flip-v num">{span(v)}</div>
             <div className="flip-l">{l}</div>
           </div>
         ))}
       </div>
-      <svg viewBox="0 0 300 62" className="w-full max-w-[340px] mx-auto mt-4 block overflow-visible" aria-hidden>
+      <svg viewBox="0 0 300 62" className="w-full max-w-[460px] mx-auto mt-5 block overflow-visible" aria-hidden>
         <line x1="12" y1="26" x2="288" y2="26" stroke="color-mix(in oklab, var(--ink) 12%, transparent)" strokeWidth="7" strokeLinecap="round" />
         <line x1="12" y1="26" x2={tx} y2="26" stroke={WIN} strokeWidth="7" strokeLinecap="round" className="runway-fill" />
         {/* today: a green dot that breathes, where the saving so far has reached */}
@@ -181,7 +181,7 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
           : <span className="pill" style={{ background: `color-mix(in oklab, ${later ? LOSS : WIN} 14%, transparent)`, color: later ? LOSS : WIN }}>{later ? "▲" : "▼"} {shiftLabel} {later ? "later" : "sooner"} than plan</span>}
       </div>
       {/* what the pill means, in one plain sentence */}
-      {fc.planned && <p className="text-[12px] text-ink2 mt-2 max-w-[340px] mx-auto leading-snug">
+      {fc.planned && <p className="text-[12.5px] text-ink2 mt-2 max-w-[440px] mx-auto leading-snug">
         {shift < 1 ? <>At today&apos;s pace you reach freedom on the date you agreed, <b>{dLabel(fc.planned)}</b>.</>
           : later ? <>You agreed on <b>{dLabel(fc.planned)}</b>. At today&apos;s pace you get there on <b>{dLabel(d)}</b>, {shiftLabel} late. Save more each month to pull it back.</>
           : <>You agreed on <b>{dLabel(fc.planned)}</b>. At today&apos;s pace you get there on <b>{dLabel(d)}</b>, {shiftLabel} early. Keep it up.</>}
@@ -196,9 +196,9 @@ function Panel({ title, color, rows, onClick }: { title: string; color: string; 
       <div className="kicker" style={{ color }}>{title}</div>
       {rows.map((r) => (
         <div key={r.label}>
-          <div className="flex items-baseline justify-between gap-2"><span className="text-[13px] font-semibold text-ink2">{r.label}</span><span className="text-[18px] font-extrabold"><Money v={r.v} roll /></span></div>
+          <div className="flex items-baseline justify-between gap-2"><span className="text-[12.5px] font-semibold text-ink2">{r.label}</span><span className="text-[16px] font-extrabold"><Money v={r.v} roll /></span></div>
           {r.pct !== null && <div className="h-1.5 rounded-full mt-1.5 overflow-hidden" style={{ background: "color-mix(in oklab, var(--ink) 8%, transparent)" }}><div className="h-full rounded-full" style={{ width: `${Math.min(100, r.pct * 100)}%`, background: r.bad ? LOSS : color, transition: "width .6s var(--ease-out)" }} /></div>}
-          {r.sub && <div className="text-[11.5px] text-muted mt-1">{r.sub}</div>}
+          {r.sub && <div className="text-[11px] text-muted mt-1 leading-snug">{r.sub}</div>}
         </div>
       ))}
     </button>

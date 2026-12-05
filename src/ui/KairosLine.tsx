@@ -20,8 +20,10 @@ export function KLine({ face, tone = "plain", label, note, actions, children, i 
   face: Face; tone?: Tone; label?: ReactNode; note?: ReactNode; actions?: ReactNode; children: ReactNode; i?: number; tail?: boolean;
 }) {
   return (
-    <motion.div className="kc-row" layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.22 } }}
-      transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1], delay: i * 0.06 }}>
+    // done: it fades and folds its own height away while the ones below glide up into its place, no jump, no refresh
+    <motion.div className="kc-row" layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, height: 0, marginTop: 0, overflow: "hidden", transition: { opacity: { duration: 0.18 }, height: { duration: 0.38, ease: [0.23, 1, 0.32, 1] }, marginTop: { duration: 0.38, ease: [0.23, 1, 0.32, 1] } } }}
+      transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1], delay: i * 0.06, layout: { duration: 0.38, ease: [0.23, 1, 0.32, 1], delay: 0 } }}>
       <Face face={face} />
       <div className={`kc-bub ${tail ? "kc-tail" : ""}`} style={{ ["--k" as string]: TONE[tone] }}>
         {(label || actions) && (

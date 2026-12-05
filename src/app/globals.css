@@ -375,6 +375,10 @@ input.slider { width: 100%; height: 18px; cursor: pointer; accent-color: #7A3E70
   box-shadow: 0 12px 26px -14px rgba(60,20,60,.8), inset 0 1px 0 rgba(255,255,255,.18); }
 .flip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0,0,0,.35); }
 .flip-v { font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -.02em; transform-origin: 50% 100%; animation: flipin 600ms cubic-bezier(.23,1,.32,1) both; }
+.flip-big { padding: 16px 14px 10px; border-radius: 18px; }
+.flip-big .flip-v { font-size: 58px; }
+.flip-big .flip-l { font-size: 11.5px; }
+@media (max-width: 639px) { .flip-big { padding: 12px 10px 8px; } .flip-big .flip-v { font-size: 44px; } }
 .flip:nth-child(2) .flip-v { animation-delay: 90ms; } .flip:nth-child(3) .flip-v { animation-delay: 180ms; }
 .flip-l { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; opacity: .65; margin-top: 6px; }
 @keyframes flipin { from { transform: rotateX(-90deg); opacity: 0; } to { transform: rotateX(0); opacity: 1; } }
@@ -644,7 +648,8 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
 /* budget sliders: filled to the amount; past the "all your income given out" mark the track turns red: that part would be borrowed */
 input[type="range"].slider.room::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--accent) 0 min(var(--p), var(--r)), #D0543F min(var(--p), var(--r)) var(--p), color-mix(in oklab, var(--ink) 20%, #fff) var(--p) var(--r), color-mix(in oklab, #D0543F 22%, #fff) var(--r) 100%); }
 /* ---------- Kairos speaking outside the chat: face + pastel bubble, like the chat ---------- */
-.kc-list { display: flex; flex-direction: column; gap: 10px; }
+.kc-list { display: flex; flex-direction: column; }
+.kc-list > * + * { margin-top: 10px; }
 .kc-row { display: flex; gap: 10px; align-items: flex-start; }
 .kc-face { flex: none; border-radius: 999px; object-fit: cover; object-position: top; background: #EADCE6; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(60,20,50,.18); margin-top: 2px; }
 .kc-bub { --k: #8B456F; flex: 1; min-width: 0; padding: 10px 14px 11px; border-radius: 16px; background: color-mix(in oklab, var(--k) 7%, #fff); border: 1px solid color-mix(in oklab, var(--k) 16%, transparent); box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 6px 18px -14px color-mix(in oklab, var(--k) 60%, transparent); }

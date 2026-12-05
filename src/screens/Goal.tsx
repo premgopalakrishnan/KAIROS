@@ -110,7 +110,10 @@ export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to", 
 
   if (stage === "verdict") return (
     <div className="space-y-4">
-      {sz.size === "small" ? <>
+      {b.income > 0 && b.amount < b.income * 3 ? <>
+        <Say face="skeptical"><b>{lakh(b.amount)}? That&apos;s your dream? You&apos;re testing me.</b> You earn that in {b.amount <= b.income ? "under a month" : `about ${Math.ceil(b.amount / b.income)} months`}. This app isn&apos;t for you: go sell pani puri for a weekend and you&apos;re done. Come back with a real number, the one that makes work a choice.</Say>
+        <div className="flex gap-2"><button className="btn btn-primary flex-1" onClick={() => { setAmount(raiseTo(b)); setStage("timeline"); }}>Fine, make it {lakh(raiseTo(b))}</button><button className="btn btn-ghost flex-1" onClick={() => setStage("timeline")}>I mean it</button></div>
+      </> : sz.size === "small" ? <>
         <Say face="skeptical"><b>{lakh(b.amount)}? That&apos;s too small for you.</b> At your pace you&apos;d have it in {yearsMonths(sz.months)}. A goal you hit without changing anything isn&apos;t a goal, it&apos;s a forecast. Aim for <b>{lakh(raiseTo(b))}</b>: three years of saving with a 20% push.</Say>
         <div className="card-soft p-3 serif text-[18px] text-center">“{q[0]}” <span className="text-[13px] not-italic text-muted font-sans">— {q[1]}</span></div>
         <div className="flex gap-2"><button className="btn btn-primary flex-1" onClick={() => { setAmount(raiseTo(b)); setStage("timeline"); }}>Raise it to {lakh(raiseTo(b))}</button><button className="btn btn-ghost flex-1" onClick={() => setStage("timeline")}>Keep mine</button></div>
@@ -146,7 +149,9 @@ export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to", 
         const then = timeToReach(b.amount, b.saved, newPace, b.rate, now);
         return <Say face="reassuring"><b>Before you agree, give yourself some room.</b> Rework the budget a little and the date comes closer without asking for a raise:
           <ul className="mt-2 space-y-1">{t.out.map((x) => <li key={x.name}>• <b>{x.name}</b>: <Money v={x.from} short /> → <Money v={x.to} short />, keeps <b><Money v={x.save} short /></b> a month</li>)}</ul>
-          <div className="mt-2">Together that&apos;s <b><Money v={t.got} short /> a month</b>{t.got >= target.gap ? <>, enough to close the whole gap.</> : <>, {Math.round((t.got / target.gap) * 100)}% of the gap.</>}{then && at && then.date < at.date ? <> At that pace alone you&apos;d be free by <b>{longDate(then.date)}</b>.</> : null} You can set these in Configure any time.</div>
+          <div className="mt-2">Together that&apos;s <b><Money v={t.got} short /> a month</b>{t.got >= target.gap ? <>, enough to close the whole gap.</> : <>, {Math.round((t.got / target.gap) * 100)}% of the gap.</>}{then && at && then.date < at.date ? <> At that pace alone you&apos;d be free by <b>{longDate(then.date)}</b>.</> : null}</div>
+          {t.got < target.gap && <div className="mt-2">Even with these cuts, the other <b><Money v={target.gap - t.got} short /> a month</b> has to come from more income: a raise, a side business, rent from something you own. Cutting alone won&apos;t get you there.</div>}
+          <div className="mt-2 text-[13px] text-muted">These are my suggestions. Nothing changes until you change it, and you can adjust any line in Configure whenever you like.</div>
         </Say>;
       })()}
       <div className="flex flex-wrap gap-2">

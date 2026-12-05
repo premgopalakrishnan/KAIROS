@@ -146,8 +146,7 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
 
   useEffect(() => {
     if (talk.get().pastLoaded) return; // read once per visit, not on every redraw
-    // each person sees only their own earlier conversation, even when others in the household are chatting at the same time
-    sb().auth.getUser().then(({ data: u }) => sb().from("chat_messages").select("role,content,payload,created_at").eq("author", u.user?.id ?? "").order("created_at", { ascending: false }).limit(60))
+    sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
       .then(({ data: rows }) => { setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))); });
   }, []);
   useEffect(() => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [msgs, busy, showPast, past.length]);

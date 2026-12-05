@@ -53,6 +53,14 @@ export default function Shell() {
   const phone = useIsPhone();
   const lock = useLockGate(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
 
+  // his name is fixed: an older saved name (set before it was locked) is put back to Kairos once, by an admin's session
+  useEffect(() => {
+    const hh = data?.hh as unknown as { id: string; kairos_persona?: Record<string, unknown> } | undefined;
+    const nm = hh?.kairos_persona?.name;
+    if (!hh || data?.profile.role !== "admin" || !nm || nm === "Kairos") return;
+    sb().from("households").update({ kairos_persona: { ...hh.kairos_persona, name: "Kairos" } }).eq("id", hh.id).then(() => {});
+  }, [data?.hh, data?.profile.role]);
+
   // service worker: lets the app install on a phone and receive notifications
   useEffect(() => { registerSW(); }, []);
 
