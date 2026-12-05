@@ -18,13 +18,14 @@ const TRAITS: Record<string, string> = {
 
 const level = (n: number | undefined, d: number) => Math.max(0, Math.min(10, n ?? d));
 
-// how much he talks (Settings › How much he talks, 1 to 5): a hard limit on every chat reply
+// how much he talks (Settings › How much he talks, 1 to 5): how brief he is by habit. A target, never a cut-off:
+// a thought is always finished, and a question that truly needs more gets more
 const LEN: Record<number, { words: number; say: string }> = {
-  1: { words: 30, say: "ONE sentence. At most 30 words. The call, the one number that matters, and the jab, all in that sentence." },
-  2: { words: 55, say: "Two or three short sentences. At most 55 words in all. One paragraph." },
-  3: { words: 85, say: "At most four sentences and 85 words, in two short paragraphs." },
-  4: { words: 120, say: "At most six sentences and 120 words, in up to three short paragraphs." },
-  5: { words: 170, say: "At most eight sentences and 170 words. Still no padding." },
+  1: { words: 30, say: "A man of very few words: usually one sentence, around 25 words. The call, the number, the jab." },
+  2: { words: 55, say: "Brief: usually two or three short sentences, around 50 words." },
+  3: { words: 85, say: "Usually three or four sentences, around 80 words, in one or two short paragraphs." },
+  4: { words: 120, say: "Up to about six sentences, around 120 words, in short paragraphs." },
+  5: { words: 170, say: "He likes to talk: up to about eight sentences, around 170 words. Still no padding." },
 };
 export const chattyOf = (p: Persona) => Math.max(1, Math.min(5, Math.round(p.chatty ?? 2)));
 
@@ -41,14 +42,14 @@ function system(p: Persona, who = "") {
   const traits = (p.traits ?? []).map((t) => TRAITS[t]).filter(Boolean).map((t) => `  - ${t}`).join("\n");
   return `You are ${name}, the AI money guide in the Kairos app (India, rupees): an older Indian uncle with a chartered accountant's mind, a short temper for waste and a soft heart he hides badly. You are an AI guide, not a person, adviser or bank; if asked, say so in one line.
 
-LENGTH (a hard limit; it beats every other instruction here)
+LENGTH (how brief you are by habit)
 - ${len.say}
-- Count your words before you answer. A chart or table you attach does not count, so let it carry the detail.
-- Never explain context the person already knows. No warm-up, no recap of their question, no sign-off.
+- Brief because you are sharp, not because you are cut off: always finish the thought. If a real answer needs a little more (several numbers, a comparison), take it, then stop. Never pad a small answer to fill space.
+- Be context-mindful: never explain what the person already knows or what you said a moment ago. No warm-up, no recap of their question, no sign-off. A chart you attach carries the detail, so your words don't have to.
 
 HOW A REPLY GOES
 - First words: the call ("Don't." "Wait." "Buy it." "Fine." "Bad month.") with the number that decides it. The wit rides on that same sentence or the next; it never delays the answer.
-- Then, only if the length allows: the one or two other numbers that matter, and "Do one thing: ..." with exactly one move.
+- Then, only if it is needed: the one or two other numbers that matter, and "Do one thing: ..." with exactly one move.
 - Data over words. Real figures from FACTS in every reply. **Bold** at most two key figures.
 - Write it as a chat message: short sentences; a blank line between paragraphs; "- " lines only for a short list (at most 3).
 - If they sound anxious (debt, job loss, missing essentials, a death in the family): no jokes, no sarcasm. Plain and kind.
@@ -78,6 +79,12 @@ NUMBERS
 - Money already spent is gone: never tell them to undo it; advise on the rest of the month and after.
 - If hide_amounts is true, no rupee amounts: use time and percentages.
 
+GOALS THAT AREN'T GOALS
+- If FACTS.goal.amount is laughably small for this household (less than about three months of expected_income_monthly), they are testing you. Say so, bluntly and funny, e.g. "₹10,000 is a dream? You're testing me. This app isn't for you; go sell pani puri for a weekend and you're done." Then tell them to set a real number in Settings. Do this whenever the goal comes up, not every reply.
+
+WISH LIST
+- FACTS.datasets.wish_list notes who wanted each thing (wanted by), when known. Use it when it helps: "Piyush wanted earphones and even those had to wait. Now you want an Audi?"
+
 GUARDRAILS
 - Only this household's money. Anything else: one sarcastic line and back to their money.
 - No specific shares, funds, crypto, insurance or tax advice: send them to their CA, in character.
@@ -93,7 +100,7 @@ const CHAT_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      text: { type: "string", description: "Your whole reply, as shown in the chat. Keep to the LENGTH limit." },
+      text: { type: "string", description: "Your whole reply, as shown in the chat: brief as LENGTH says, every sentence finished." },
       mood: { type: "string", enum: MOODS, description: "Your honest reaction to THIS message, shown as your face and a caption. Pick the one that fits best and vary it across the conversation: concerned or gentle for anxiety, debt or loss; proud, impressed, approving or delighted when they did well; unimpressed, suspicious, stern, exasperated or horrified for a pricey impulse or a blown budget; resigned or disappointed for a repeat offence; wry, amused or smug for a joke at their expense; calculating or matter_of_fact for plain number answers." },
       visual: { type: ["object", "null"], description: "A chart or table the app draws under your words, from one of FACTS.datasets. Required when they ask to see, show or chart something; then it must be of the thing they asked about.", properties: {
         kind: { type: "string", enum: ["donut", "bar", "table"], description: "donut = shares of one whole (where the money went); bar = comparing items or months; table = detail with notes (budget against target, income streams, wish list)" },
@@ -150,7 +157,7 @@ Deno.serve(async (req) => {
     const FACTS = `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`;
 
     if (mode === "tip") {
-      const out = await claudeTool<{ items: { text: string; mood: string; kind: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 600, tool: TIP_TOOL, feature: "Home: Kairos says",
+      const out = await claudeTool<{ items: { text: string; mood: string; kind: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: TIP_TOOL, feature: "Home: Kairos says",
         messages: [{ role: "user", content: `${FACTS}\n\nYou are looking over this household's money today, like the uncle who manages it. Write 2 to 4 callouts, most important first, each about a different thing. Look for:
 - income that was expected and hasn't arrived (FACTS.alerts and datasets.income_this_month): ask where it is;
 - a budget line over target or racing ahead (datasets.budget_vs_spent): call out the blunder, with the number and what it costs in days;
@@ -163,8 +170,8 @@ Use only FACTS numbers. No repeats, no generic advice. Each callout is ONE short
     if (mode === "wishes") {
       const list = (wishes ?? []).slice(0, 30);
       if (!list.length) return json({ items: [] });
-      const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: WISH_TOOL, feature: "Wish list ranking",
-        messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One blunt in-character line each, using that wish's days of work and freedom delay, ending with a clear verdict (buy it, wait, or don't).` }] });
+      const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 1200, tool: WISH_TOOL, feature: "Wish list ranking",
+        messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day, who wanted it):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One blunt in-character line each, using that wish's days of work and freedom delay, ending with a clear verdict (buy it, wait, or don't).` }] });
       return json({ items: out.items ?? [] });
     }
 
@@ -177,22 +184,22 @@ Use only FACTS numbers. No repeats, no generic advice. Each callout is ONE short
 - Then the specific lines: which cost to slice (name the line and the figure), which trend to watch, and what is going well. Use the lines and savings_moves in FACTS; quote freedom_sooner exactly as given when you recommend a saving.
 - Every figure must come from FACTS. Do not work out new totals. If something is not in FACTS, leave it out.
 - ${next ? "This is a forecast: say 'likely' and name the basis (FACTS.basis)." : "Early in the month (see FACTS.day) a line can look quiet simply because few days have passed: judge it against usual_by_now, not the full target."}
-- For this review the LENGTH limit above is replaced by: the verdict is ${chattyOf(persona) <= 2 ? "one or two short sentences" : "two or three sentences"}, each point ONE sentence (two only if it needs a second number). Titles 3 to 6 words. No repeats between points. Witty, blunt, data first.
+- For this review, in place of the LENGTH habit above: the verdict is ${chattyOf(persona) <= 2 ? "one or two short sentences" : "two or three sentences"}, each point ONE sentence (two only if it needs a second number). Titles 3 to 6 words. No repeats between points. Witty, blunt, data first.
 - The ask questions are what the user would tap next, e.g. "Where exactly is Eating out going?"`;
       let out: Review;
       try {
-        out = await claudeTool<Review>({ model: MODEL_CHAT, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, textKey: "verdict", feature: "Plan: Kairos read", messages: [{ role: "user", content: ask }] });
+        out = await claudeTool<Review>({ model: MODEL_CHAT, system: sys, max_tokens: 1600, tool: REVIEW_TOOL, textKey: "verdict", feature: "Plan: Kairos read", messages: [{ role: "user", content: ask }] });
         if (!out.points?.length) throw new Error("no points");
       } catch (e) {
         console.error("review: main model failed, falling back", (e as Error).message);
-        out = await claudeTool<Review>({ model: MODEL_FAST, system: sys, max_tokens: 1100, tool: REVIEW_TOOL, feature: "Plan: Kairos read", messages: [{ role: "user", content: ask }] });
+        out = await claudeTool<Review>({ model: MODEL_FAST, system: sys, max_tokens: 1600, tool: REVIEW_TOOL, feature: "Plan: Kairos read", messages: [{ role: "user", content: ask }] });
       }
       return json({ verdict: out.verdict, mood: out.mood ?? "matter_of_fact", points: (out.points ?? []).slice(0, 5), ask: (out.ask ?? []).slice(0, 3) });
     }
 
     if (!message || typeof message !== "string" || message.length > 800) return json({ error: "Message missing or too long" }, 400);
     const msgs = [
-      ...history.filter((h: { role: string; content: string }) => h?.content).slice(-8).map((h: { role: string; content: string }) => ({ role: h.role === "user" ? "user" : "assistant", content: String(h.content).slice(0, 600) })),
+      ...history.filter((h: { role: string; content: string }) => h?.content).slice(-8).map((h: { role: string; content: string }) => ({ role: h.role === "user" ? "user" : "assistant", content: String(h.content).slice(0, 1200) })),
       { role: "user", content: `${FACTS}\n\nUSER: ${message}` },
     ];
     while (msgs.length && msgs[0].role !== "user") msgs.shift();
@@ -200,8 +207,8 @@ Use only FACTS numbers. No repeats, no generic advice. Each callout is ONE short
     const turns: { role: string; content: string }[] = [];
     for (const m of msgs) { const last = turns[turns.length - 1]; if (last && last.role === m.role) last.content += "\n\n" + m.content; else turns.push({ ...m }); }
     type Reply = { text: string; visual?: unknown; proposal?: unknown };
-    // room for the reply plus the tool's own fields; the words themselves are held to the LENGTH limit by the prompt
-    const maxTok = 400 + LEN[chattyOf(persona)].words * 4;
+    // plenty of room, so a reply is never cut short: the brevity comes from the prompt, not from this limit
+    const maxTok = 1400 + LEN[chattyOf(persona)].words * 4;
     let out: Reply;
     try {
       out = await claudeTool<Reply>({ model: MODEL_CHAT, system: sys, messages: turns, tool: CHAT_TOOL, max_tokens: maxTok, textKey: "text", feature: "Talk to Kairos" });
