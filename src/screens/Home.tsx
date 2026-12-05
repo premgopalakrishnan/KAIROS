@@ -65,7 +65,7 @@ export default function Home({ onGo, toast }: { onGo: (r: Route) => void; toast:
             {eye ? <span className="masked">••••</span> : <Rolling value={k.banked.days.value} format={(n) => timeLabel(n)} />}
           </div>
           <div className="text-[13px] mt-1 font-semibold" style={{ color: "var(--t-savings)" }}>{k.banked.thisMonthDays >= 0.5 ? `+${timeLabel(k.banked.thisMonthDays)} this month` : "nothing added yet this month"}</div>
-          <div className="text-[12px] text-muted mt-2">Everything you have saved, shown as time. <Money v={k.banked.saved} short /> saved · free daily earning <Money v={k.fde.value} /></div>
+          <div className="text-[12px] text-muted mt-2">Your <Money v={k.banked.saved} short /> of savings equals this much of your earning after fixed bills (<Money v={k.fde.value} /> a day). It is a measure of what you have put away, not how far you are from your freedom date.</div>
           <div className="mt-2 -mx-1"><Spark values={k.bankedHistory.map((x) => x.days)} /></div>
         </button>
 

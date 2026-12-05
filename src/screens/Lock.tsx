@@ -107,6 +107,7 @@ export default function Lock({ mode, onOpen, onReveal, onChange }: { mode: Mode;
   useEffect(() => { if (pin.length === 6 && !busy && !leaving) submit(pin); }, [pin]); // eslint-disable-line react-hooks/exhaustive-deps
   // keys are ignored while the passkey is being checked, so a fast typist never overfills or restarts it
   const lockedOut = busy || leaving || bad;
+  // while the server checks, the dots only pulse in their own colour; green is earned by a right passkey, red by a wrong one
   const checking = busy || leaving;
   const press = useCallback((d: string) => { if (!lockedOut) setPin((p) => (p.length >= 6 ? p : p + d)); }, [lockedOut]);
   useEffect(() => {
@@ -126,7 +127,7 @@ export default function Lock({ mode, onOpen, onReveal, onChange }: { mode: Mode;
         <div className="serif text-[30px] mt-3 text-center">{title}</div>
         <div className="text-ink2 text-[13px] mb-6 text-center">{sub}</div>
         {/* once all six are in, the dots turn a soft emerald and ripple along the row while the passkey is checked, then Kairos opens */}
-        <motion.div key={shake} animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}} transition={{ duration: 0.35 }} className="flex gap-3 mb-6 h-[22px] items-center pin-dots" data-check={checking} data-bad={bad} role="status" aria-label={checking ? "Checking your passkey" : undefined}>
+        <motion.div key={shake} animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}} transition={{ duration: 0.35 }} className="flex gap-3 mb-6 h-[22px] items-center pin-dots" data-wait={busy && !leaving} data-check={leaving} data-bad={bad} role="status" aria-label={checking ? "Checking your passkey" : undefined}>
           {Array.from({ length: 6 }).map((_, i) => <span key={i} className="pin-dot" data-on={i < pin.length || checking} style={{ animationDelay: `${i * 90}ms` }} />)}
         </motion.div>
         <div className="grid grid-cols-3 gap-3 w-full">

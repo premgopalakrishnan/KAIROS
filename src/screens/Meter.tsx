@@ -114,7 +114,7 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         <Panel title="Saved and earned" color={WIN} rows={[
           { label: "Saved this month", v: P.saved, sub: P.savingsPlan ? `of ${inr(P.savingsPlan)} planned · ${timeLabel(k.days(P.saved))} of life bought back` : `${timeLabel(k.days(P.saved))} of life bought back`, pct: P.savingsPlan ? P.saved / P.savingsPlan : null },
           { label: "Income received", v: P.incomeIn, sub: `of ${inr(P.incomeExp)} expected this month`, pct: P.incomeExp ? P.incomeIn / P.incomeExp : null },
-          { label: "Saved in all", v: P.banked, sub: `${timeLabel(k.banked.days.value)} banked · grows to ${inr(Math.round(futureValue(P.banked, 0, 60, k.growth)))} in 5 years at ${Math.round(k.growth * 1000) / 10}%`, pct: null },
+          { label: "Saved in all", v: P.banked, sub: `equals ${timeLabel(k.banked.days.value)} of your earning after bills · grows to ${inr(Math.round(futureValue(P.banked, 0, 60, k.growth)))} in 5 years at ${Math.round(k.growth * 1000) / 10}%`, pct: null },
         ]} onClick={() => onGo("plan")} />
         <div className="order-first lg:order-none flex"><FreedomClockView k={k} meterDays={m.days} onGo={onGo} /></div>
         <Panel title="Spent" color={LOSS} rows={[

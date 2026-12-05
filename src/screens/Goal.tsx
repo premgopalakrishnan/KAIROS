@@ -111,7 +111,7 @@ export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to", 
   if (stage === "verdict") return (
     <div className="space-y-4">
       {b.income > 0 && b.amount < b.income * 3 ? <>
-        <Say face="skeptical"><b>{lakh(b.amount)} is the dream?</b> You earn that in {b.amount <= b.income ? "under a month" : `about ${Math.ceil(b.amount / b.income)} months`}. Sell pani puri for a weekend and you&apos;re done. Don&apos;t waste my chai. Give me the number that makes work a choice.</Say>
+        <Say face="skeptical"><b>{lakh(b.amount)} is the dream?</b> You earn that in {b.amount <= b.income ? "under a month" : `about ${Math.ceil(b.amount / b.income)} months`}. Sell pani puri for a weekend and you&apos;re done. Don&apos;t waste my time. Give me the number that makes work a choice.</Say>
         <div className="flex gap-2"><button className="btn btn-primary flex-1" onClick={() => { setAmount(raiseTo(b)); setStage("timeline"); }}>Fine, make it {lakh(raiseTo(b))}</button><button className="btn btn-ghost flex-1" onClick={() => setStage("timeline")}>I mean it</button></div>
       </> : sz.size === "small" ? <>
         <Say face="skeptical"><b>{lakh(b.amount)}? That&apos;s too small for you.</b> At your pace you&apos;d have it in {yearsMonths(sz.months)}. A goal you hit without changing anything isn&apos;t a goal, it&apos;s a forecast. Aim for <b>{lakh(raiseTo(b))}</b>: three years of saving with a 20% push.</Say>
