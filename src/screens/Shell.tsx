@@ -1,7 +1,7 @@
 "use client";
 import { useGuideName } from "@/lib/guide";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreVertical, PieChart, Plus, ReceiptText, Settings2, SlidersHorizontal, Sparkles, Wallet } from "lucide-react";
+import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, PieChart, Plus, ReceiptText, Settings2, SlidersHorizontal, Sparkles, Wallet } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
 import { loadDummy } from "@/demo/load";
@@ -36,7 +36,6 @@ const SUBS: Partial<Record<Group, { r: Route; label: string }[]>> = {
 // What if is its own menu. On a wide screen it is one page; on a phone its three parts each get a tab
 const WHATIF_PHONE: { r: Route; label: string }[] = [{ r: "whatif", label: "What if" }, { r: "wish", label: "Wish list" }, { r: "chat", label: "Talk to Kairos" }];
 // phone bottom bar: these five, the rest under ⋮ (Quick add lives in the top bar)
-const PHONE_NAV: Group[] = ["home", "spend", "plan", "whatif", "clarify"];
 const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) ? "spend" : ["plan", "next"].includes(r) ? "plan" : ["whatif", "wish", "chat"].includes(r) ? "whatif" : ["configure", "settings"].includes(r) ? "setup" : (r as Group));
 
 export default function Shell() {
@@ -179,7 +178,7 @@ export default function Shell() {
         </main>
       </div>
 
-      <BottomNav items={nav.filter((n) => PHONE_NAV.includes(n.g))} more={nav.filter((n) => !PHONE_NAV.includes(n.g))} group={group} onGo={(g, r) => go(lastIn.current[g] ?? r)} />
+      <BottomNav items={nav} group={group} onGo={(g, r) => go(lastIn.current[g] ?? r)} />
 
       <QuickAdd open={add} onClose={() => setAdd(false)} toast={toast.show} />
       <Notifications open={bell} onClose={() => setBell(false)} onGo={go} />
@@ -230,36 +229,40 @@ function MastNav({ items, group, onGo }: { items: NavItem[]; group: Group; onGo:
 }
 
 /* Phone: Home, Budget, Expenses, Plan, Clarify, and a slim ⋮ for the rest; Quick add is in the top bar */
-function BottomNav({ items, more, group, onGo }: { items: NavItem[]; more: NavItem[]; group: Group; onGo: (g: Group, r: Route) => void }) {
-  const inMore = more.some((m) => m.g === group);
-  const f = useFollow<HTMLDivElement>(inMore ? "more" : group, "x");
-  const [open, setOpen] = useState(false);
-  const cell = "relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold";
-  const Btn = (i: NavItem) => (
-    <button key={i.g} data-k={i.g} onPointerEnter={f.enter} onClick={() => onGo(i.g, i.r)} className={`${cell} ${group === i.g ? "nav-on" : "text-muted"}`}>
+function BottomNav({ items, group, onGo }: { items: NavItem[]; group: Group; onGo: (g: Group, r: Route) => void }) {
+  // phone menu, same items and order as the desktop bar: Home stays pinned on the left, the rest scroll sideways
+  const home = items[0], rest = items.slice(1);
+  const f = useFollow<HTMLDivElement>(group, "x");
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // bring the open section into view without moving the page
+    const sc = scroller.current, el = sc?.querySelector<HTMLElement>(`[data-k="${CSS.escape(group)}"]`);
+    if (!sc || !el) return;
+    const l = el.offsetLeft, r = l + el.offsetWidth;
+    if (l < sc.scrollLeft + 8 || r > sc.scrollLeft + sc.clientWidth - 8) sc.scrollTo({ left: Math.max(0, l - (sc.clientWidth - el.offsetWidth) / 2), behavior: "smooth" });
+  }, [group]);
+  const cell = "relative z-10 shrink-0 flex flex-col items-center justify-center gap-0.5 h-14 text-[10.5px] font-bold";
+  const Inner = (i: NavItem) => (
+    <>
       <span className="relative">{i.icon}{!!i.badge && <span className="absolute -top-1.5 -right-2.5 text-[10px] min-w-4 h-4 px-1 grid place-items-center rounded-full text-white font-bold" style={{ background: "var(--bad)" }}>{i.badge}</span>}</span>
-      {i.label}
-    </button>
+      <span className="whitespace-nowrap">{i.label}</span>
+    </>
   );
   return (
-    <>
-      <nav className="md:hidden fixed left-3 right-3 z-40 glass rounded-[22px]" style={{ bottom: "calc(10px + var(--safe-b))" }}>
-        <div ref={f.ref} onPointerLeave={f.leave} className="relative flex items-center px-1">
-          {f.hl && <span className="ind" style={{ top: 6, height: 52, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, borderRadius: 16 }} />}
-          {items.map(Btn)}
-          <button data-k="more" aria-label="More" onPointerEnter={f.enter} onClick={() => setOpen(true)} className={`relative z-10 w-9 shrink-0 grid place-items-center h-14 ${inMore ? "nav-on" : "text-muted"}`}><MoreVertical size={20} /></button>
+    <nav className="md:hidden fixed left-3 right-3 z-40 glass rounded-[22px] flex items-center" style={{ bottom: "calc(10px + var(--safe-b))" }}>
+      <div className="relative shrink-0 pl-1 pr-1">
+        {group === home.g && <span className="ind" style={{ top: 6, height: 52, left: 4, width: 64, borderRadius: 16 }} />}
+        <button onClick={() => onGo(home.g, home.r)} className={`${cell} w-16 ${group === home.g ? "nav-on" : "text-muted"}`}>{Inner(home)}</button>
+      </div>
+      <span aria-hidden className="w-px h-8 shrink-0" style={{ background: "var(--line)" }} />
+      <div ref={scroller} className="flex-1 min-w-0 overflow-x-auto no-scrollbar overscroll-x-contain" style={{ WebkitMaskImage: "linear-gradient(90deg, #000 88%, transparent)", maskImage: "linear-gradient(90deg, #000 88%, transparent)" }}>
+        <div ref={f.ref} className="relative flex items-center px-1 w-max">
+          {f.hl && rest.some((i) => i.g === group) && <span className="ind" style={{ top: 6, height: 52, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)`, borderRadius: 16 }} />}
+          {rest.map((i) => <button key={i.g} data-k={i.g} onClick={() => onGo(i.g, i.r)} className={`${cell} w-[68px] ${group === i.g ? "nav-on" : "text-muted"}`}>{Inner(i)}</button>)}
+          <span aria-hidden className="w-4 shrink-0" />
         </div>
-      </nav>
-      <Sheet open={open} onClose={() => setOpen(false)} title="More">
-        <div className="grid grid-cols-2 gap-2 pb-3">
-          {more.map((m) => (
-            <button key={m.g} onClick={() => { setOpen(false); onGo(m.g, m.r); }} className={`tile text-left flex items-center gap-2.5 ${group === m.g ? "tint-living" : ""}`}>
-              <span className="t-acc">{m.icon}</span><span className="font-bold text-[14px]">{m.label}</span>
-            </button>
-          ))}
-        </div>
-      </Sheet>
-    </>
+      </div>
+    </nav>
   );
 }
 
