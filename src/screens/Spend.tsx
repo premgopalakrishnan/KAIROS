@@ -181,30 +181,32 @@ export function SpendView() {
     return [...m.values()].sort((a, b) => b.value - a.value).slice(0, 10);
   }, [inCat, k]);
   const inCatTotal = inCat.reduce((s, t) => s + t.amount, 0);
-  const online = txns.filter(isOnline).reduce((s, t) => s + t.amount, 0);
-  const budget = (bucket === "all" ? k.totals.living + k.totals.planned + k.totals.fixed : k.totals[bucket]) * months.length;
-  const sixT = spendTxns(k, six).filter((t) => bucket === "all" || k.bucketOf(t) === bucket);
-  const stackRows = (["living", "planned", "fixed", "other"] as const).filter((b) => bucket === "all" || bucket === b).map((b) => ({ label: BUCKET_NAME[b], values: six.map((m) => sixT.filter((t) => bk(t) === b && monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0)) })).filter((r) => r.values.some((v) => v > 0));
+  // everything above the filter bar ignores it: the chart is always six months of every bucket
+  const sixT = spendTxns(k, six);
+  const stackRows = (["living", "planned", "fixed", "other"] as const).map((b) => ({ label: BUCKET_NAME[b], values: six.map((m) => sixT.filter((t) => bk(t) === b && monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0)) })).filter((r) => r.values.some((v) => v > 0));
   const stackColors = (["living", "planned", "fixed", "other"] as const).filter((b) => stackRows.some((r) => r.label === BUCKET_NAME[b])).map((b) => `color-mix(in oklab, ${BUCKET_INK[b]} 72%, #fff)`);
   const mTot = six.map((_, i) => stackRows.reduce((s, r) => s + r.values[i], 0));
   const full = mTot.slice(0, 5).filter((v) => v > 0);
   const avgFull = full.length ? full.reduce((a, b) => a + b, 0) / full.length : 0;
-  const ci = pick !== null && pick > 0 ? pick : 4; // the month the Change tile compares: the picked one, else last month
+  const ci = 4; // the Change tile compares last month with the one before
+  const nowT = spendTxns(k, [six[5]]);
+  const nowTotal = nowT.reduce((s2, t) => s2 + t.amount, 0);
+  const nowBudget = k.totals.living + k.totals.planned + k.totals.fixed;
   const change = mTot[ci - 1] ? (mTot[ci] - mTot[ci - 1]) / mTot[ci - 1] : 0;
   const periodLabel = pick !== null ? monthLabel(six[pick] + "-01") : PERIODS.find((x) => x.value === period)?.label ?? "";
   return (
     <div className="space-y-4">
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
-        <div className="tile tint-living"><div className="kicker">Spent · {periodLabel}</div><div className="text-[24px] font-extrabold"><Money v={total} roll /></div><div className="text-[12px] text-muted">{txns.length} payments · {timeLabel(k.days(total))} of work</div></div>
+        <div className="tile tint-living"><div className="kicker">Spent · this month</div><div className="text-[24px] font-extrabold"><Money v={nowTotal} roll /></div><div className="text-[12px] text-muted">{nowT.length} payments · {timeLabel(k.days(nowTotal))} of work</div></div>
         <div className="tile tint-fixed"><div className="kicker">Average a month</div><div className="text-[24px] font-extrabold"><Money v={avgFull} roll /></div><div className="text-[12px] text-muted">{full.length ? `last ${full.length} full month${full.length === 1 ? "" : "s"}` : "no full month yet"}</div></div>
         <div className={`tile ${change > 0 ? "tint-bad" : "tint-ok"}`}><div className="kicker">Change</div><div className={`text-[24px] font-extrabold ${change > 0 ? "t-bad" : "t-ok"}`}>{mTot[ci - 1] ? <>{change > 0 ? "▲" : "▼"} {Math.abs(Math.round(change * 100))}%</> : "—"}</div><div className="text-[12px] text-muted">{mon(six[ci])} against {mon(six[ci - 1])}</div></div>
-        <div className="tile tint-gold"><div className="kicker">Budget used</div><div className="text-[24px] font-extrabold">{budget ? Math.round((total / budget) * 100) : 0}%</div><div className="text-[12px] text-muted">of <Money v={budget} short /> · online <Money v={online} short /></div></div>
+        <div className="tile tint-gold"><div className="kicker">Budget used</div><div className="text-[24px] font-extrabold">{nowBudget ? Math.round((nowTotal / nowBudget) * 100) : 0}%</div><div className="text-[12px] text-muted">of <Money v={nowBudget} short /> this month · online <Money v={nowT.filter(isOnline).reduce((s2, t) => s2 + t.amount, 0)} short /></div></div>
       </div>
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Month over month</h2>
         <div className="flex items-start justify-between gap-2 flex-wrap mb-4">
-          <p className="text-[12.5px] text-muted">Six months of spending, stacked by bucket, with the income that came in each month as the green line. <b className="text-ink2">Click a month to filter the whole page to it</b>; click it again or the empty chart to go back. This month is still running.</p>
+          <p className="text-[12.5px] text-muted">Six months of spending, every bucket, with the income that came in each month as the green line. <b className="text-ink2">Click a month to filter everything below to it</b>; click it again or the empty chart to go back. This month is still running.</p>
           {pick !== null && <button className="chip h-7" data-on="true" onClick={() => inPlace(() => setPick(null))}>Showing {mon(six[pick])} only · clear</button>}
         </div>
         <MonthBars months={six.map(mon)} stacks={stackRows} colors={stackColors} fmt={short} picked={pick} onPick={(i) => inPlace(() => { setPick(i); setCat(null); })}
@@ -445,7 +447,7 @@ export function OnlinePage() {
   const [pick, setPick] = useState<number | null>(null); // a month clicked in the bars filters the tiles, tables and orders below
   const money = (n: number) => (eye ? "₹••••" : inr(n));
   const short = shortOf(eye);
-  const trendMonths = period === "3m" ? lastMonths(k.today, 3) : lastMonths(k.today, 6);
+  const trendMonths = lastMonths(k.today, 6); // the chart above the filters is always six months
   const months = pick !== null && trendMonths[pick] ? [trendMonths[pick]] : periodMonths(k.today, period);
   const all = spendTxns(k, months).filter(isOnline);
   const txns = type ? all.filter((t) => shopType(t.merchant_raw) === type) : all;
@@ -465,7 +467,8 @@ export function OnlinePage() {
   const typeOpts = [...TYPE_RULES.map(([n]) => n), "Other"].filter((n) => seen.has(n));
   const byMonth = six.map((m) => sixOnline.filter((t) => monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0));
   const avg = byMonth.slice(0, -1).reduce((a, b) => a + b, 0) / 5 || 0;
-  const trendF = type ? trendOnline.filter((t) => shopType(t.merchant_raw) === type) : trendOnline;
+  const sixTotal = sixOnline.reduce((s2, t) => s2 + t.amount, 0);
+  const trendF = trendOnline;
   const byMonthOf = (xs: Transaction[], key: (t: Transaction) => string) => {
     const m = new Map<string, number[]>();
     for (const t of xs) { const r = m.get(key(t)) ?? heatMonths.map(() => 0); r[heatMonths.indexOf(monthOf(t.txn_date))] += t.amount; m.set(key(t), r); }
@@ -489,14 +492,9 @@ export function OnlinePage() {
 
   return (
     <div className="space-y-4">
-      <FilterBar className="one-row">
-        <Field label="Period"><Pills value={pick !== null ? ("__m" as Period) : period} onChange={(v) => inPlace(() => { setPeriod(v); setPick(null); })} options={PERIODS} /></Field>
-        <Field label="Type"><Pills pinFirst value={type ?? "__all"} onChange={(v) => inPlace(() => setType(v === "__all" ? null : v))} options={[{ value: "__all", label: "All" }, ...typeOpts.map((t) => ({ value: t, label: t }))]} /></Field>
-      </FilterBar>
-
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
-        <div className="tile tint-living"><div className="kicker">{type ?? "All online"}{pick !== null ? ` · ${mon(trendMonths[pick])}` : ""}</div><div className="text-[24px] font-extrabold"><Money v={total} roll /></div><div className="text-[12px] text-muted">{txns.length} orders</div></div>
-        <div className="tile tint-gold"><div className="kicker">In time</div><div className="text-[24px] font-extrabold">{timeLabel(k.days(total))}</div><div className="text-[12px] text-muted">of extra work</div></div>
+        <div className="tile tint-living"><div className="kicker">All online · 6 months</div><div className="text-[24px] font-extrabold"><Money v={sixTotal} roll /></div><div className="text-[12px] text-muted">{sixOnline.length} orders</div></div>
+        <div className="tile tint-gold"><div className="kicker">In time</div><div className="text-[24px] font-extrabold">{timeLabel(k.days(sixTotal))}</div><div className="text-[12px] text-muted">of extra work</div></div>
         <div className="tile tint-fixed"><div className="kicker">Monthly average</div><div className="text-[24px] font-extrabold"><Money v={avg} roll /></div><div className="text-[12px] text-muted">last 5 full months</div></div>
         <div className={`tile ${byMonth[5] > avg * 1.2 ? "tint-bad" : "tint-ok"}`}><div className="kicker">This month</div><div className="text-[24px] font-extrabold"><Money v={byMonth[5]} roll /></div><div className="text-[12px] text-muted">{avg ? `${byMonth[5] >= avg ? "+" : "−"}${Math.abs(Math.round(((byMonth[5] - avg) / avg) * 100))}% vs usual` : "—"}</div></div>
       </div>
@@ -504,11 +502,16 @@ export function OnlinePage() {
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Month over month</h2>
         <div className="flex items-start justify-between gap-2 flex-wrap mb-4">
-          <p className="text-[12.5px] text-muted">Stacked by platform. <b className="text-ink2">Click a month to filter the page to it</b>; click it again or the empty chart to go back. This month is not complete.</p>
+          <p className="text-[12.5px] text-muted">Stacked by platform. <b className="text-ink2">Click a month to filter everything below to it</b>; click it again or the empty chart to go back. This month is not complete.</p>
           {pick !== null && <button className="chip h-7" data-on="true" onClick={() => inPlace(() => setPick(null))}>Showing {mon(trendMonths[pick])} only · clear</button>}
         </div>
         <MonthBars months={trendMonths.map(mon)} stacks={platStacks} colors={["#A9C4E8", "#9FD3B5", "#F2B8A8", "#F3D98B", "#C9B8E8", "#E3D8DE"]} fmt={short} picked={pick} onPick={(i) => inPlace(() => setPick(i))} />
       </section>
+
+      <FilterBar className="one-row">
+        <Field label="Period"><Pills value={pick !== null ? ("__m" as Period) : period} onChange={(v) => inPlace(() => { setPeriod(v); setPick(null); })} options={PERIODS} /></Field>
+        <Field label="Type"><Pills pinFirst value={type ?? "__all"} onChange={(v) => inPlace(() => setType(v === "__all" ? null : v))} options={[{ value: "__all", label: "All" }, ...typeOpts.map((t) => ({ value: t, label: t }))]} /></Field>
+      </FilterBar>
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Where it goes</h2>

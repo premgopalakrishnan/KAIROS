@@ -50,6 +50,10 @@ export default function QuickAdd({ open, onClose, toast }: { open: boolean; onCl
   const [answer, setAnswer] = useState<"same" | "new" | null>(null);
   const [cashPick, setCashPick] = useState<string | "home" | null>(null);
   const [busy, setBusy] = useState(false);
+  // someone owes you part of this spend (a split bill, a loan): kept under Clarify › Still owed to you
+  const [owes, setOwes] = useState(false);
+  const [owWho, setOwWho] = useState("");
+  const [owAmt, setOwAmt] = useState("");
   if (!k) return null;
 
   const amount = Number(amt.replace(/[^\d.]/g, "")) || 0;
@@ -67,9 +71,12 @@ export default function QuickAdd({ open, onClose, toast }: { open: boolean; onCl
     .map((t) => ({ t, left: t.amount - (k.txns as Transaction[]).filter((x) => x.cash_from === t.id).reduce((s, x) => s + x.amount, 0) }))
     .filter((x) => x.left > 0).sort((a, b) => b.t.txn_date.localeCompare(a.t.txn_date));
   const atm = method === "cash" && dir === "debit" && amount ? atms.find((x) => x.left >= amount) ?? atms[0] : null;
-  const d = amount && dir === "debit" ? k.days(amount) : null;
 
-  const reset = () => { setAmt(""); setWhat(""); setWhen(nowLocal()); setLineId(""); setAnswer(null); setCashPick(null); setMethod("upi"); setDir("debit"); };
+  const owAmount = Math.min(Number(owAmt.replace(/[^\d.]/g, "")) || 0, amount || Infinity);
+  const owing = owes && dir === "debit" && owWho.trim() && owAmount > 0;
+  // your share only: what someone will pay back isn't your cost
+  const d = amount && dir === "debit" ? k.days(amount - (owing ? owAmount : 0)) : null;
+  const reset = () => { setOwes(false); setOwWho(""); setOwAmt(""); setAmt(""); setWhat(""); setWhen(nowLocal()); setLineId(""); setAnswer(null); setCashPick(null); setMethod("upi"); setDir("debit"); };
   const save = async () => {
     if (!amount) return toast("How much was it?");
     setBusy(true);
@@ -93,7 +100,12 @@ export default function QuickAdd({ open, onClose, toast }: { open: boolean; onCl
           : dir === "credit" ? `Saved: ${rs} in, waiting for evidence. It's confirmed when the bank credit shows up; until then it sits in Clarify › Evidence missing.`
           : `Saved: ${rs}, ${line?.name ?? "to clarify"}, waiting for evidence. It's confirmed when your bank alert or statement shows it; until then it sits in Clarify › Evidence missing.`);
       }
-      reset(); onClose(); refresh(["transactions"]);
+      if (owing) {
+        const rs = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+        await sb().from("upcoming").insert({ title: `${what.trim() || "Payment"}: you paid ${rs(amount)}, ${owWho.trim()} owes ${rs(owAmount)}`, amount: owAmount, received: 0, direction: "in", counterparty: owWho.trim(), status: "open", source_ref: `split:${Date.now()}` });
+        toast(`Also noted: ${owWho.trim()} owes you ${rs(owAmount)}. It's under Clarify › Still owed to you.`);
+      }
+      reset(); onClose(); refresh(owing ? ["transactions", "upcoming"] : ["transactions"]);
     } catch (e) { toast((e as Error).message); }
     setBusy(false);
   };
@@ -125,6 +137,18 @@ export default function QuickAdd({ open, onClose, toast }: { open: boolean; onCl
           )}
           {!lineId && line && <span className="text-muted">guessed from {known ? "a past payment" : "your words"}</span>}
         </div>
+        {dir === "debit" && (owes ? (
+          <div className="qa-note">
+            <div className="flex items-center justify-between gap-2"><b>Someone owes you part of this</b><button type="button" className="text-[12px] text-muted underline" onClick={() => { setOwes(false); setOwWho(""); setOwAmt(""); }}>Remove</button></div>
+            <div className="flex gap-2 mt-2">
+              <input className="input input-sm flex-1 min-w-0" placeholder="Who? (Rohan, tenant…)" aria-label="Who owes you" value={owWho} onChange={(e) => setOwWho(e.target.value)} />
+              <input className="input input-sm w-[120px] shrink-0 text-right num" inputMode="numeric" placeholder="₹ owed" aria-label="How much they owe" value={owAmt ? Number(owAmt.replace(/[^\d.]/g, "") || 0).toLocaleString("en-IN") : ""} onChange={(e) => setOwAmt(e.target.value.replace(/[^\d.]/g, ""))} />
+              {amount > 0 && <button type="button" className="chip h-9 shrink-0" onClick={() => setOwAmt(String(Math.round(amount / 2)))}>Half</button>}
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="text-[12.5px] font-semibold t-acc" onClick={() => setOwes(true)}>+ Someone owes me part of this</button>
+        ))}
 
         {/* what Kairos found in the records */}
         {twin && (
