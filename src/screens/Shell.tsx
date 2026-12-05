@@ -131,7 +131,7 @@ export default function Shell() {
             <Mark size={34} />
             <div className="min-w-0 leading-none">
               <div><span className="font-extrabold text-[20px] tracking-tight">Kairos</span> <span className="serif text-[18px] opacity-90">time desk</span></div>
-              <div className="text-[11px] font-semibold tracking-[.04em] mt-1 opacity-70">Money is time</div>
+              <div className="text-[11px] font-semibold tracking-[.04em] mt-1 opacity-70">Time is money</div>
             </div>
           </button>
           <div className="order-3 min-[1100px]:order-2 w-full min-[1100px]:w-auto min-[1100px]:flex-1 flex justify-center min-w-0">
@@ -150,7 +150,7 @@ export default function Shell() {
         {/* phone: glass top bar */}
         <header className="md:hidden sticky top-0 z-30 px-3" style={{ paddingTop: "calc(8px + env(safe-area-inset-top, 0px))" }}>
           <div className="glass flex items-center justify-between px-3 h-14 rounded-[18px]">
-            <button onClick={() => go("home")} aria-label="Kairos home" className="flex items-center gap-2 text-left"><Mark size={30} /><span className="leading-none"><span className="block"><span className="font-extrabold tracking-tight">Kairos</span> <span className="serif text-[15px] opacity-90">time desk</span></span><span className="block text-[10px] font-semibold text-muted mt-0.5">Money is time</span></span></button>
+            <button onClick={() => go("home")} aria-label="Kairos home" className="flex items-center gap-2 text-left"><Mark size={30} /><span className="leading-none"><span className="block"><span className="font-extrabold tracking-tight">Kairos</span> <span className="serif text-[15px] opacity-90">time desk</span></span><span className="block text-[10px] font-semibold text-muted mt-0.5">Time is money</span></span></button>
             <div className="flex items-center gap-1.5">
               {addOn && <button aria-label="Quick add" onClick={() => setAdd(true)} className="phone-add"><Plus size={18} strokeWidth={2.6} /></button>}
               {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={18} /></IconBtn>}
