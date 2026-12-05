@@ -90,6 +90,9 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
   const ch = (i: number) => (i > 0 && totals[i - 1] ? (totals[i] - totals[i - 1]) / totals[i - 1] : null);
   const hiI = full.indexOf(Math.max(...full)), loI = full.indexOf(Math.min(...full));
   const [hover, setHover] = useState<number | null>(null);
+  // the bars grow in once, when the chart first appears; after that a new period or filter only re-sizes them smoothly
+  const [intro, setIntro] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setIntro(false), 900); return () => clearTimeout(t); }, []);
   const prevFull = partialLast ? last - 1 : last;
   return (
     <div className="grid gap-5 grid-cols-1 md:grid-cols-[200px_1fr]">
@@ -104,7 +107,7 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
         <div className="relative h-[230px] flex items-end gap-3 md:gap-5 px-1" onClick={onPick ? (e) => { if (e.target === e.currentTarget) onPick(null); } : undefined}>
           {avg > 0 && <div className="absolute left-0 right-0 border-t-2 border-dashed pointer-events-none" style={{ bottom: `${(avg / max) * 100}%`, borderColor: "color-mix(in oklab, var(--accent) 55%, transparent)" }} />}
           {months.map((m, i) => (
-            <div key={m + i} className={`relative flex-1 h-full flex flex-col justify-end items-center min-w-0 ${onPick ? "cursor-pointer" : "cursor-default"}`} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+            <div key={months.length - i} className={`relative flex-1 h-full flex flex-col justify-end items-center min-w-0 ${onPick ? "cursor-pointer" : "cursor-default"}`} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
               onClick={onPick ? () => onPick(picked === i ? null : i) : undefined} role={onPick ? "button" : undefined} aria-pressed={onPick ? picked === i : undefined} aria-label={onPick ? `Filter the page to ${m}` : undefined}>
               {hover === i && totals[i] > 0 && (
                 <div className={`tip absolute z-30 top-0 px-3 py-2.5 text-[12px] w-[190px] ${i > months.length / 2 ? "right-[60%]" : "left-[60%]"}`}>
@@ -116,7 +119,7 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
               )}
               <div className="text-[12px] font-bold num mb-1 whitespace-nowrap">{fmt(totals[i])}</div>
               <div className={`w-full max-w-[64px] flex flex-col-reverse rounded-xl overflow-hidden transition-opacity ${partialLast && i === last ? "outline-2 outline-dashed outline-offset-[-2px]" : ""}`}
-                style={{ height: `${(totals[i] / max) * 100}%`, transformOrigin: "bottom", animation: `growY .55s var(--ease-out) ${i * 45}ms both`, transition: "height .55s var(--ease-out), opacity .2s", outlineColor: "var(--accent)", opacity: picked !== null ? (picked === i ? 1 : hover === i ? 0.6 : 0.28) : hover === null || hover === i ? 1 : 0.5, boxShadow: picked === i ? "0 0 0 2px var(--accent)" : undefined }}>
+                style={{ height: `${(totals[i] / max) * 100}%`, transformOrigin: "bottom", animation: intro ? `growY .55s var(--ease-out) ${i * 45}ms both` : undefined, transition: "height .55s var(--ease-out), opacity .2s", outlineColor: "var(--accent)", opacity: picked !== null ? (picked === i ? 1 : hover === i ? 0.6 : 0.28) : hover === null || hover === i ? 1 : 0.5, boxShadow: picked === i ? "0 0 0 2px var(--accent)" : undefined }}>
                 {stacks.map((s, si) => <div key={s.label} style={{ height: totals[i] ? `${((s.values[i] ?? 0) / totals[i]) * 100}%` : 0, background: colors[si % colors.length], opacity: partialLast && i === last ? 0.55 : 1, transition: "height .55s var(--ease-out)" }} />)}
               </div>
               <div className={`text-[12.5px] mt-2 ${picked === i ? "font-extrabold t-acc" : "text-ink2"}`}>{m}</div>

@@ -119,15 +119,17 @@ export async function importRows(rows: Row[], existing: Transaction[], merchants
   let matched = 0, cleared = 0;
   const toAdd: Row[] = [];
   const clearIds: string[] = [];
+  const proofIds: string[] = []; // every row the statement confirms: a Quick Add entry stops "waiting for proof"
   for (const r of rows) {
     const hit = existing.find((t) => !used.has(t.id) && t.direction === r.direction && Math.abs(t.amount - r.amount) < 0.5 && Math.abs(daysBetween(t.txn_date, r.date)) <= 2);
     if (hit) {
       used.add(hit.id); matched++;
+      if (!hit.id.startsWith("new:")) proofIds.push(hit.id);
       if (hit.needs_sort) { clearIds.push(hit.id); cleared++; }
     } else toAdd.push(r);
   }
   const { data: st } = await sb().from("statements").insert({ file_path: filename, rows_found: rows.length, rows_added: toAdd.length, rows_matched: matched, period_start: rows.map((r) => r.date).sort()[0] ?? null, period_end: rows.map((r) => r.date).sort().slice(-1)[0] ?? null }).select("id").single();
-  if (clearIds.length) await sb().from("transactions").update({ cleared_by_statement: true, statement_id: st?.id }).in("id", clearIds);
+  if (proofIds.length) await sb().from("transactions").update({ cleared_by_statement: true, statement_id: st?.id }).in("id", proofIds);
   const low = (s: string) => s.toLowerCase();
   const inserts = toAdd.map((r) => {
     const m = merchants.find((mm) => low(r.description).includes(low(mm.clean_name)) || mm.aliases.some((a) => a && low(r.description).includes(low(a))));

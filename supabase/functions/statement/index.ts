@@ -1,6 +1,6 @@
 // Reads a PDF bank statement, or a photo/screenshot of a payment, with Claude and returns plain rows.
 // Matching and dedupe happen in the app.
-import { claudeTool, cors, json, MODEL_FAST, member } from "../_shared/util.ts";
+import { claudeTool, cors, json, MODEL_FAST, member, useHouseholdKey } from "../_shared/util.ts";
 
 const TOOL = {
   name: "rows",
@@ -26,6 +26,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     await member(req);
+    await useHouseholdKey();
     const { pdf_base64, image_base64, media_type, today } = await req.json();
     const day = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
     let content: unknown[];

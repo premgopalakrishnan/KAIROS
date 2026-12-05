@@ -2,8 +2,9 @@
 /* Settings › AI usage: every Claude call the app makes is logged on the server (feature, model, tokens, approximate cost).
    Read only when this card is open; nothing here calls a model. */
 import { useEffect, useMemo, useState } from "react";
-import { Cpu } from "lucide-react";
-import { sb } from "@/lib/sb";
+import { Cpu, KeyRound } from "lucide-react";
+import { callFn, sb } from "@/lib/sb";
+import { useStore } from "@/lib/store";
 import { Pills } from "@/ui/kit";
 
 type Row = { created_at: string; feature: string; model: string; input_tokens: number; output_tokens: number; cost_usd: number };
@@ -107,6 +108,35 @@ export default function AiUsage() {
           </div>
         )}
       </>}
+    </section>
+  );
+}
+
+/* Settings › AI key: Kairos runs on its own Anthropic key unless the household brings one. The key is checked, sealed on the
+   server and never shown again; the app only sees its last four characters. */
+export function AiKey({ toast }: { toast: (m: string) => void }) {
+  const { data, refresh } = useStore();
+  const hh = data!.hh as unknown as { ai_key_hint?: string | null; ai_key_set_at?: string | null };
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async (body: Record<string, unknown>) => {
+    setBusy(true);
+    try { const r = await callFn<{ ok: boolean; using: string; error?: string }>("ai-key", body); toast(r.using === "own" ? "Your key works. Kairos uses it from now on." : "Back on Kairos' own key."); setKey(""); refresh(["profile"]); }
+    catch (e) { toast((e as Error).message); }
+    setBusy(false);
+  };
+  const own = !!hh.ai_key_hint;
+  return (
+    <section className="card p-4">
+      <div className="flex items-center gap-2"><KeyRound size={15} /><h2 className="text-[15px] font-extrabold">AI key</h2>
+        <span className="pill ml-auto" style={{ background: own ? "color-mix(in oklab, #2E9A68 14%, #fff)" : "var(--glass-2)", color: own ? "#1F6E4A" : undefined }}>{own ? `Your key ••••${hh.ai_key_hint}` : "Kairos' key"}</span></div>
+      <p className="text-[12.5px] text-muted mt-1">Kairos uses its own Anthropic key by default. Add yours and every AI call (chat, mail scan, statements, Kairos&apos; reads) runs on it and is billed to you. The key is checked, locked away on the server and never shown again.</p>
+      <div className="flex flex-wrap gap-2 mt-3">
+        <input type="password" autoComplete="off" className="input input-sm flex-1 min-w-[220px]" placeholder={own ? "Paste a new key to replace yours" : "sk-ant-…"} value={key} onChange={(e) => setKey(e.target.value.trim())} aria-label="Anthropic API key" />
+        <button className="btn btn-primary h-[38px] px-4" disabled={busy || key.length < 20} onClick={() => go({ key })}>{busy ? "Checking…" : "Check and save"}</button>
+        {own && <button className="btn btn-ghost h-[38px] px-3" disabled={busy} onClick={() => go({ clear: true })}>Use Kairos&apos; key</button>}
+      </div>
+      {own && hh.ai_key_set_at && <p className="text-[11.5px] text-muted mt-2">Added {new Date(hh.ai_key_set_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.</p>}
     </section>
   );
 }

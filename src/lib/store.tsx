@@ -8,7 +8,7 @@ export interface Mailbox { id: string; provider: "gmail" | "outlook"; email: str
 export interface Nudge { id: string; kind: string; body: string; data: Record<string, unknown>; created_at: string; read_at: string | null }
 export interface Wish { id: string; name: string; amount: number; priority: number | null; ai_note?: string | null; bought_at: string | null; created_at: string }
 export interface AppModule { key: string; label: string; enabled: boolean; sort: number }
-export interface MailItem { id: string; ref: string; received_at: string; sender: string | null; subject: string | null; verdict: "transaction" | "not_bank" | "promo" | "skipped" | "ask" | "awaiting" | "invoice" | "linked" | "resolved"; reason: string | null; question?: string | null; amount?: number | null; direction?: "debit" | "credit" | null; merchant?: string | null; txn_date?: string | null }
+export interface MailItem { id: string; ref: string; received_at: string; sender: string | null; subject: string | null; verdict: "transaction" | "not_bank" | "promo" | "skipped" | "ask" | "awaiting" | "pick" | "invoice" | "linked" | "resolved"; reason: string | null; question?: string | null; amount?: number | null; direction?: "debit" | "credit" | null; merchant?: string | null; txn_date?: string | null; candidates?: string[] | null; matched_txn?: string | null }
 export interface UpcomingItem { id: string; title: string; amount: number; due_date: string | null; status: "open" | "paid" | "dismissed"; source_ref: string | null; created_at: string }
 export interface Scan { id: string; mailbox_id: string | null; trigger: string; status: string; started_at: string; finished_at: string | null; found: number; added: number; skipped: number; error: string | null }
 
@@ -77,7 +77,7 @@ async function fetchAll(uid: string, email: string, only?: (keyof Data)[]): Prom
     mailboxes: want("mailboxes") ? c.from("mailbox_connections").select("id,provider,email,status,scan_window_months,last_scan_at").order("created_at") : null,
     scans: want("scans") ? c.from("scans").select("*").order("started_at", { ascending: false }).limit(20) : null,
     wishes: want("wishes") ? c.from("wishes").select("*").order("created_at") : null,
-    mailItems: want("mailItems") ? c.from("mail_items").select("id,ref,received_at,sender,subject,verdict,reason,question,amount,direction,merchant,txn_date").order("received_at", { ascending: false }).limit(150) : null,
+    mailItems: want("mailItems") ? c.from("mail_items").select("id,ref,received_at,sender,subject,verdict,reason,question,amount,direction,merchant,txn_date,candidates,matched_txn").order("received_at", { ascending: false }).limit(150) : null,
     upcoming: want("upcoming") ? c.from("upcoming").select("*").eq("status", "open").order("due_date", { ascending: true, nullsFirst: false }) : null,
     modules: want("modules") ? c.from("app_modules").select("key,label,enabled,sort").order("sort") : null,
     nudges: want("nudges") ? c.from("nudges").select("id,kind,body,data,created_at,read_at").order("created_at", { ascending: false }).limit(60) : null,

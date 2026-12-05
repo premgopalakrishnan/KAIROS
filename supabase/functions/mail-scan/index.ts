@@ -1,7 +1,7 @@
 // Scans a connected mailbox for bank / card / UPI alerts and records them as transactions.
 // Manual scans are limited to one every 2 minutes per user (enforced in the database).
 // A call with {scheduled:true} scans only mailboxes whose schedule is due.
-import { admin, asUser, claudeTool, cors, json, MODEL_FAST, userId, member } from "../_shared/util.ts";
+import { admin, asUser, claudeTool, cors, json, MODEL_FAST, userId, member, useHouseholdKey } from "../_shared/util.ts";
 import { accessToken, digest, listMoneyMails, looksLikeMoney, type Mail } from "../_shared/mail.ts";
 
 const CATS = ["Salary", "Other income", "Rent", "EMI", "Insurance", "Bills & Utilities", "Groceries", "Transport", "Fuel", "Health", "Household", "Education", "Food & Dining", "Shopping", "Entertainment", "Subscriptions", "Travel", "Personal care", "Gifts", "Savings & SIP", "Transfers"];
@@ -19,7 +19,7 @@ const tool = (cats: string[]) => ({
       question: { type: "string", description: "for unsure: one short, plain question to ask the person, e.g. 'It's a ₹2,000 Google Play gift card. Are you using it? Should I record it as income?'" },
       merchant: { type: "string", description: "shop, person or company on the other side, cleaned up" },
       amount: { type: "number" },
-      date: { type: "string", description: "YYYY-MM-DD the money moved (alerts are day-first). For invoice_due: the due date if printed, else empty" },
+      date: { type: "string", description: "YYYY-MM-DD the money moved, as printed in the alert itself (alerts are day-first), never the day it was forwarded. For invoice_due: the due date if printed, else empty" },
       ref: { type: "string", description: "the bank's own reference number for this transaction exactly as printed (UPI transaction reference no., txn id, RRN, cheque no.); empty if none is printed" },
       direction: { type: "string", enum: ["debit", "credit"] },
       channel: { type: "string", enum: ["upi", "card", "netbanking", "nach", "atm", "other"] },
@@ -62,6 +62,8 @@ A bank's own alert that money was debited to a person by UPI is a bank_alert, no
 
 Threads and repeats: a bank sometimes sends a second mail about the same payment, and a reply or forward may carry an earlier alert quoted underneath. Give each distinct transaction once per mail: same reference number, or the same amount, payee and date repeated, is ONE transaction; a different reference number or a different amount is a DIFFERENT transaction and gets its own entry with the same i. Always return the reference number in ref when one is printed: Kairos uses it to tell a repeat from a second payment.
 
+Dates: the date is the day the money moved, as printed in the alert. A forwarded alert keeps the original alert's date (or the date in the forwarded header's "Date:" line if the alert prints none), never the day it was forwarded. Only a mail that is not a forward and prints no date of its own uses the date it was received.
+
 Rules: be literal; take amounts and dates exactly as printed, never guess or round. Merchant cleaned up ("Swiggy", "Ravi Kumar"). Payment-gateway descriptors hide the real shop: read through them when the shop is plain ("RAZPBLINKCOMMERCE" or "RAZP*BLINKIT" is Blinkit, "PAYU*SWIGGY" is Swiggy); if it is not plain, keep the descriptor as printed. Return only the fields asked.`;
 
 type Item = { i: number; kind: "bank_alert" | "order_receipt" | "invoice_due" | "not_money" | "unsure"; flag?: string; question?: string; reason?: string; merchant?: string; amount?: number; date?: string; ref?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
@@ -83,6 +85,7 @@ async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
 
 async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "initial") {
   const db = admin();
+  await useHouseholdKey();
   const { data: mb } = await db.from("mailbox_connections").select("*").eq("id", mailboxId).single();
   if (!mb) throw new Error("Mailbox not found");
   const { data: tok } = await db.from("mailbox_tokens").select("*").eq("connection_id", mailboxId).single();
@@ -263,6 +266,8 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
         await db.from("nudges").insert({ user_id: mb.user_id, kind: "income_landed", body: `${st?.label ?? "Income"} of ${inr(t.amount)} arrived. This month's budget: Fixed ${inr(totals.fixed)} · Savings ${inr(totals.savings)} · Planned ${inr(totals.planned)} · Daily living ${inr(totals.living)}. Same split, or change it?`, data: { stream_id: t.income_source_id, amount: t.amount } });
       }
     }
+    // new bank alerts are proof: re-check every clarification waiting for one
+    try { await db.rpc("kairos_match_proofs"); } catch (e) { console.error("proof check failed", (e as Error).message); }
     await db.from("mailbox_connections").update({ last_scan_at: new Date().toISOString(), status: "active" }).eq("id", mb.id);
     await db.from("scans").update({ status: "done", finished_at: new Date().toISOString(), found: listed, added, skipped: listed - added }).eq("id", scan!.id);
     return { found: listed, fresh: all.length, money: mails.length, not_bank: notMoney.length, added, skipped: listed - added };

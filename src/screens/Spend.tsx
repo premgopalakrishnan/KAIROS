@@ -6,7 +6,7 @@ import { lastMonths, recurring } from "@/engine/insights";
 import type { Transaction } from "@/engine/types";
 import { useKairos, type Kairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
-import { Field, FilterBar, Money, Pills, soft } from "@/ui/kit";
+import { Field, FilterBar, Money, Pills } from "@/ui/kit";
 import { MonthBars } from "@/ui/charts";
 
 type Period = "this" | "last" | "3m" | "6m";
@@ -146,6 +146,10 @@ function CatList({ rows, total, money, onPick, picked, max }: { rows: CatRow[]; 
   );
 }
 
+/* filters inside a page update in place: the pill slides, numbers roll, bars and tiles tween to their new size.
+   A whole-page crossfade on top of that doubled the motion and made switches look choppy, so it is kept for page changes only. */
+const inPlace = (f: () => void) => f();
+
 const shortOf = (eye: boolean) => (n: number) => (eye ? "₹••" : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(1)}k` : `₹${Math.round(n)}`);
 
 /* ================= Expenses ================= */
@@ -200,14 +204,14 @@ export function SpendView() {
         <h2 className="text-[16px] font-extrabold">Month over month</h2>
         <div className="flex items-start justify-between gap-2 flex-wrap mb-4">
           <p className="text-[12.5px] text-muted">Six months, stacked by bucket. <b className="text-ink2">Click a month to filter the whole page to it</b>; click it again or the empty chart to go back. This month is still running.</p>
-          {pick !== null && <button className="chip h-7" data-on="true" onClick={() => soft(() => setPick(null))}>Showing {mon(six[pick])} only · clear</button>}
+          {pick !== null && <button className="chip h-7" data-on="true" onClick={() => inPlace(() => setPick(null))}>Showing {mon(six[pick])} only · clear</button>}
         </div>
-        <MonthBars months={six.map(mon)} stacks={stackRows} colors={stackColors} fmt={short} picked={pick} onPick={(i) => soft(() => { setPick(i); setCat(null); })} />
+        <MonthBars months={six.map(mon)} stacks={stackRows} colors={stackColors} fmt={short} picked={pick} onPick={(i) => inPlace(() => { setPick(i); setCat(null); })} />
       </section>
 
       <FilterBar>
-        <Field label="Period"><Pills value={pick !== null ? ("__m" as Period) : period} onChange={(v) => soft(() => { setPeriod(v); setPick(null); setCat(null); })} options={PERIODS} /></Field>
-        <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => { setBucket(v); setCat(null); })} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
+        <Field label="Period"><Pills value={pick !== null ? ("__m" as Period) : period} onChange={(v) => inPlace(() => { setPeriod(v); setPick(null); setCat(null); })} options={PERIODS} /></Field>
+        <Field label="Bucket"><Pills value={bucket} onChange={(v) => inPlace(() => { setBucket(v); setCat(null); })} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
       </FilterBar>
 
       <section className="card p-4 md:p-5">
@@ -217,8 +221,8 @@ export function SpendView() {
         </div>
         {byCat.length ? (
           <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] mt-3 items-start">
-            <Treemap rows={byCat} total={total} money={money} short={short} picked={cat} onPick={(l) => soft(() => setCat(cat === l ? null : l))} />
-            <CatList rows={byCat} total={total} money={money} picked={cat} max={360} onPick={(l) => soft(() => setCat(cat === l ? null : l))} />
+            <Treemap rows={byCat} total={total} money={money} short={short} picked={cat} onPick={(l) => inPlace(() => setCat(cat === l ? null : l))} />
+            <CatList rows={byCat} total={total} money={money} picked={cat} max={360} onPick={(l) => inPlace(() => setCat(cat === l ? null : l))} />
           </div>
         ) : <p className="text-muted text-[14px] py-10 text-center">Nothing spent in this period.</p>}
       </section>
@@ -226,7 +230,7 @@ export function SpendView() {
       <section className="card p-4 md:p-5">
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
           <h2 className="text-[16px] font-extrabold">{cat ? `${cat}: where you spent` : "Where you spent, by merchant"}</h2>
-          {cat && <button className="chip h-7" onClick={() => soft(() => setCat(null))}>Show every category</button>}
+          {cat && <button className="chip h-7" onClick={() => inPlace(() => setCat(null))}>Show every category</button>}
         </div>
         <p className="text-[12.5px] text-muted mb-3">The ten places most of the money went, and what each cost in time. Hover a bar for the detail.</p>
         <MerchantBars rows={byMerchant} total={inCatTotal} money={money} k={k} />
@@ -398,9 +402,9 @@ export function TrendsPage() {
       </div>
 
       <FilterBar>
-        <Field label="Period"><Pills value={span} onChange={(v) => soft(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} /></Field>
-        <Field label="Bucket"><Pills value={bucket} onChange={(v) => soft(() => setBucket(v))} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
-        <Field label="Show by"><Pills value={by} onChange={(v) => soft(() => setBy(v))} options={[{ value: "category", label: "Category" }, { value: "merchant", label: "Merchant" }]} /></Field>
+        <Field label="Period"><Pills value={span} onChange={(v) => inPlace(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} /></Field>
+        <Field label="Bucket"><Pills value={bucket} onChange={(v) => inPlace(() => setBucket(v))} options={[{ value: "all", label: "All" }, { value: "living", label: "Daily living" }, { value: "planned", label: "Planned" }, { value: "fixed", label: "Fixed" }]} /></Field>
+        <Field label="Show by"><Pills value={by} onChange={(v) => inPlace(() => setBy(v))} options={[{ value: "category", label: "Category" }, { value: "merchant", label: "Merchant" }]} /></Field>
       </FilterBar>
 
       <section className="card p-4 md:p-5">
@@ -484,8 +488,8 @@ export function OnlinePage() {
   return (
     <div className="space-y-4">
       <FilterBar className="one-row">
-        <Field label="Period"><Pills value={pick !== null ? ("__m" as Period) : period} onChange={(v) => soft(() => { setPeriod(v); setPick(null); })} options={PERIODS} /></Field>
-        <Field label="Type"><Pills pinFirst value={type ?? "__all"} onChange={(v) => soft(() => setType(v === "__all" ? null : v))} options={[{ value: "__all", label: "All" }, ...typeOpts.map((t) => ({ value: t, label: t }))]} /></Field>
+        <Field label="Period"><Pills value={pick !== null ? ("__m" as Period) : period} onChange={(v) => inPlace(() => { setPeriod(v); setPick(null); })} options={PERIODS} /></Field>
+        <Field label="Type"><Pills pinFirst value={type ?? "__all"} onChange={(v) => inPlace(() => setType(v === "__all" ? null : v))} options={[{ value: "__all", label: "All" }, ...typeOpts.map((t) => ({ value: t, label: t }))]} /></Field>
       </FilterBar>
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 stagger">
@@ -499,9 +503,9 @@ export function OnlinePage() {
         <h2 className="text-[16px] font-extrabold">Month over month</h2>
         <div className="flex items-start justify-between gap-2 flex-wrap mb-4">
           <p className="text-[12.5px] text-muted">Stacked by platform. <b className="text-ink2">Click a month to filter the page to it</b>; click it again or the empty chart to go back. This month is not complete.</p>
-          {pick !== null && <button className="chip h-7" data-on="true" onClick={() => soft(() => setPick(null))}>Showing {mon(trendMonths[pick])} only · clear</button>}
+          {pick !== null && <button className="chip h-7" data-on="true" onClick={() => inPlace(() => setPick(null))}>Showing {mon(trendMonths[pick])} only · clear</button>}
         </div>
-        <MonthBars months={trendMonths.map(mon)} stacks={platStacks} colors={["#A9C4E8", "#9FD3B5", "#F2B8A8", "#F3D98B", "#C9B8E8", "#E3D8DE"]} fmt={short} picked={pick} onPick={(i) => soft(() => setPick(i))} />
+        <MonthBars months={trendMonths.map(mon)} stacks={platStacks} colors={["#A9C4E8", "#9FD3B5", "#F2B8A8", "#F3D98B", "#C9B8E8", "#E3D8DE"]} fmt={short} picked={pick} onPick={(i) => inPlace(() => setPick(i))} />
       </section>
 
       <section className="card p-4 md:p-5">
@@ -514,7 +518,7 @@ export function OnlinePage() {
         <section className="card p-4 md:p-5 min-w-0">
           <h2 className="text-[16px] font-extrabold">What you buy online, by type</h2>
           <p className="text-[12.5px] text-muted mb-2">Tap a type to filter everything on this page.</p>
-          <TypeBars rows={byType} total={allTotal} money={money} picked={type} onPick={(l) => soft(() => setType(type === l ? null : l))} />
+          <TypeBars rows={byType} total={allTotal} money={money} picked={type} onPick={(l) => inPlace(() => setType(type === l ? null : l))} />
         </section>
         <section className="card p-4 md:p-5 min-w-0">
           <h2 className="text-[16px] font-extrabold">Latest orders</h2>
@@ -538,8 +542,8 @@ export function OnlinePage() {
             <p className="text-[12.5px] text-muted">{by === "store" ? "Biggest stores first" : "Every type of online shopping"}{type ? ` · ${type} only` : ""}. Click a heading to sort by that month. Darker means more. Hover a cell for the detail.</p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <Pills size="sm" value={span} onChange={(v) => soft(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} />
-            <Pills size="sm" value={by} onChange={(v) => soft(() => setBy(v))} options={[{ value: "store", label: "Store" }, { value: "type", label: "Type" }]} />
+            <Pills size="sm" value={span} onChange={(v) => inPlace(() => setSpan(v))} options={[{ value: "3m", label: "Last 3 months" }, { value: "6m", label: "Last 6 months" }]} />
+            <Pills size="sm" value={by} onChange={(v) => inPlace(() => setBy(v))} options={[{ value: "store", label: "Store" }, { value: "type", label: "Type" }]} />
           </div>
         </div>
         <div className="mt-3" style={{ minHeight: 320 }}>{heatRows.length ? <HeatTable key={by} rows={heatRows} months={heatMonths} money={short} full={money} unit="online spend" pinLast={by === "store" && storeAll.length > 15} /> : <p className="text-muted text-[14px]">No online orders in these months.</p>}</div>

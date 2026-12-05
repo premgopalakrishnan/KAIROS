@@ -115,6 +115,8 @@ export interface Transaction {
   dup_of?: string | null;
   /** where it came from: the mail id or statement row */
   source_ref?: string | null;
+  /** a bank statement showed this payment: proof for a Quick Add entry */
+  cleared_by_statement?: boolean;
 }
 
 export interface Split {

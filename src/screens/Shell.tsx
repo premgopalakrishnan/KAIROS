@@ -29,7 +29,7 @@ export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" |
 type Group = "home" | "budget" | "spend" | "plan" | "clarify" | "ledger" | "setup";
 const SUBS: Partial<Record<Group, { r: Route; label: string }[]>> = {
   spend: [{ r: "spend", label: "Expenses" }, { r: "trends", label: "Trends" }, { r: "online", label: "Online shopping" }],
-  plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "Talk to Kairos" }],
+  plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "What if" }],
   setup: [{ r: "configure", label: "Configure" }, { r: "settings", label: "Settings" }],
 };
 // phones: What if, Wish list and Talk to Kairos each get their own tab instead of sharing one screen

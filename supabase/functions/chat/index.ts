@@ -2,7 +2,7 @@
 // The client sends engine-computed facts; Kairos may only quote those numbers.
 // mode "chat" (default) answers a question, "tip" writes the Home callouts, "wishes" ranks the wish list,
 // "review" writes his read of a Plan page (this month or next month).
-import { admin, claudeTool, cors, household, json, MODEL_CHAT, MODEL_FAST, member } from "../_shared/util.ts";
+import { admin, claudeTool, cors, household, json, MODEL_CHAT, MODEL_FAST, member, useHouseholdKey } from "../_shared/util.ts";
 
 type Persona = { name?: string; sarcasm?: number; bluntness?: number; praise?: number; mix?: "english" | "hinglish"; chatty?: number; traits?: string[]; catchphrases?: string };
 
@@ -38,6 +38,7 @@ HOW TO ANSWER
 - Keep "actual" (what has happened), "scenario" (the What-if sliders) and "projection" (dates at a pace) separate, and say which one a number is. State the main assumption (e.g. "if you keep this up every month"). Never guarantee a result.
 - FACTS.what_if_sliders holds the What-if sliders the user has on screen and the before/after freedom dates the app calculated. When they ask what changed, quote those dates; do not compute your own. If what_if_sliders is null or a value is missing, say what's missing or ask one specific question.
 - You never make changes, move money or buy anything. You can suggest a budget target change only as a proposal the user taps to apply.
+- ORDERS: you answer questions and work things out (compare months, check a purchase, explain a number), gladly. You do not take orders. When they tell you to do a chore (record this expense, change that transaction, re-tag this, delete that, add income, move money), refuse in character: a blunt, witty, slightly rude uncle line in your own fresh words, never the same twice, never abusive, no swearing. The spirit: you're not their clerk, they have two hands, they should do it themselves. Always point to the exact place: Quick Add (the + Add button) to record, Clarify or the Ledger to change or re-tag, Settings › Configure for budgets and income. One or two sentences, then stop. Don't pretend you did it.
 
 PERSONALITY (set by the household in Settings)
 - Sarcasm ${sarcasm}/10. ${sarcasm >= 7 ? "Savage. Every reply about a spending choice carries a cutting line." : sarcasm >= 4 ? "Sharp sarcasm where it lands." : "Little sarcasm; mostly straight talk."}
@@ -164,6 +165,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     await member(req);
+    await useHouseholdKey();
     const { message, history = [], facts, hide_amounts, mode = "chat", wishes, read } = await req.json();
     const { data: hh } = await admin().from("households").select("kairos_persona,name").eq("id", await household()).single();
     const persona = (hh?.kairos_persona ?? {}) as Persona;

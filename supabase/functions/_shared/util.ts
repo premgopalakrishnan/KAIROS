@@ -76,6 +76,16 @@ export async function verify<T>(token: string): Promise<T> {
 }
 
 // ---- Claude ----
+// The household may bring its own Anthropic key (Settings › AI key). It is sealed in ai_keys, read here once per request,
+// and used for every model call of that request; without one, Kairos' own key is used.
+let OWN_KEY: string | null = null;
+export async function useHouseholdKey() {
+  OWN_KEY = null;
+  try {
+    const { data } = await admin().from("ai_keys").select("key_enc").limit(1).maybeSingle();
+    if (data?.key_enc) OWN_KEY = await open(data.key_enc);
+  } catch (e) { console.error("own key unreadable, using the default", (e as Error).message); }
+}
 export const MODEL_FAST = "claude-haiku-5-5";
 export const MODEL_CHAT = "claude-sonnet-5-5";
 // USD per million tokens (input, output). Haiku 5.5 costs five times more once a prompt passes 100,000 tokens.
@@ -100,13 +110,13 @@ export async function claudeTool<T>(opts: { model: string; system: string; messa
   const force = opts.force ?? opts.model !== MODEL_CHAT;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { "x-api-key": env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: { "x-api-key": OWN_KEY ?? env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: opts.model, max_tokens: opts.max_tokens ?? 800, system: opts.system, messages: opts.messages,
       tools: [opts.tool], tool_choice: force ? { type: "tool", name: opts.tool.name } : { type: "auto" },
     }),
   });
-  if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) throw new Error(OWN_KEY && (r.status === 401 || r.status === 403) ? "Your own AI key was refused. Check or remove it in Settings › AI key." : `Claude ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = await r.json();
   await logUsage(opts.feature ?? "Other", opts.model, j.usage);
   const use = j.content?.find((c: { type: string }) => c.type === "tool_use");

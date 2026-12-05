@@ -67,10 +67,13 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
         if (r.added) txns = [...txns, ...r.addedRows.map((x, i) => ({ id: `new:${f.name}:${i}`, txn_date: x.date, amount: x.amount, direction: x.direction, needs_sort: false }) as unknown as (typeof txns)[number])];
       } catch (e) { failed.push((e as Error).message); }
     }
-    const line = `${files.length > 1 ? `${files.length} files · ` : ""}${found} ${found === 1 ? "payment" : "rows"} read · ${added} added · ${matched} already there${cleared ? ` · ${cleared} cleared from Clarify` : ""}`;
+    // the statement is proof: every clarification waiting on it is checked again now (the same check runs every morning)
+    let settled = 0, asked = 0;
+    if (found) { const { data: pr } = await sb().rpc("kairos_match_proofs"); settled = (pr as { settled?: number } | null)?.settled ?? 0; asked = (pr as { asked?: number } | null)?.asked ?? 0; }
+    const line = `${files.length > 1 ? `${files.length} files · ` : ""}${found} ${found === 1 ? "payment" : "rows"} read · ${added} added · ${matched} already there${cleared + settled ? ` · ${cleared + settled} settled in Clarify` : ""}${asked ? ` · ${asked} need you to pick the match` : ""}`;
     setLastRead(failed.length ? `${line}. ${failed.join(" ")}` : line);
     toast(failed.length && !found ? failed[0] : line);
-    if (added || cleared) refresh(["transactions"]);
+    if (found) refresh(["transactions", "mailItems"]);
     setBusy(null);
   };
 
