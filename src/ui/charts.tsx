@@ -105,7 +105,7 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
         {full.length > 1 && <div><div className="kicker">Highest · lowest</div><div className="text-[15px] md:text-[20px] font-extrabold">{months[hiI]} · {months[loI]}</div><div className="text-[12px] text-muted">{fmt(full[hiI])} and {fmt(full[loI])}</div></div>}
       </div>
       <div className="min-w-0">
-        {line ? <div className="flex justify-end items-center gap-1.5 text-[12px] font-bold mb-1" style={{ color: line.color }}><span className="w-5 h-[3px] rounded-full inline-block" style={{ background: line.color }} />{line.label}</div>
+        {line ? <div className="flex justify-end items-center gap-1.5 text-[12px] font-bold mb-1" style={{ color: line.color }}><span className="w-5 inline-block border-t-[3px] border-dashed" style={{ borderColor: line.color }} />{line.label}</div>
           : <div className="flex justify-end text-[12px] font-bold mb-1" style={{ color: "var(--accent)" }}>- - - Full-month average {fmt(avg)}</div>}
         <div className="relative h-[230px] flex items-end gap-3 md:gap-5 px-1" onClick={onPick ? (e) => { if (e.target === e.currentTarget) onPick(null); } : undefined}>
           {!line && avg > 0 && <div className="absolute left-0 right-0 border-t-2 border-dashed pointer-events-none" style={{ bottom: `${(avg / max) * 100}%`, borderColor: "color-mix(in oklab, var(--accent) 55%, transparent)" }} />}
@@ -146,7 +146,7 @@ function LineOver({ values, max, color, intro }: { values: number[]; max: number
   return (
     <div className="absolute inset-0 pointer-events-none z-20">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible">
-        <path d={d} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+        <path d={d} fill="none" stroke={color} strokeWidth="2.5" strokeDasharray="6 6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
           style={{ clipPath: intro ? "inset(0 100% 0 0)" : "inset(0 0 0 0)", animation: intro ? "revealLine 1s var(--ease-out) .35s forwards" : undefined, transition: "d .55s var(--ease-out)" }} />
       </svg>
       {pts.map(([x, y], i) => values[i] > 0 && <span key={i} className="absolute w-2.5 h-2.5 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-white" style={{ left: `${x}%`, top: `${y}%`, background: color, transition: "top .55s var(--ease-out)" }} />)}

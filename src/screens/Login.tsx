@@ -6,7 +6,6 @@ import { callFn, sb } from "@/lib/sb";
 export default function Login() {
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
-  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -57,21 +56,18 @@ export default function Login() {
         </div>
         <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
           <h2 className="text-[24px] font-extrabold tracking-tight">Welcome back</h2>
-          <p className="text-muted text-[13px] mt-1">Sign in with the username your admin gave you.</p>
+          <p className="text-muted text-[13px] mt-1">Sign in with your username or email.</p>
           <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
-            <label className="block"><span className="auth-label">Username</span>
+            <label className="block"><span className="auth-label">Username or email</span>
               <input className="auth-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required placeholder="e.g. judge1" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <label className="block"><span className="auth-label">Password</span>
-              <span className="relative block">
-                <input className="auth-input pr-16" type={show ? "text" : "password"} autoComplete="current-password" required placeholder="••••••••" value={pw} onChange={(e) => setPw(e.target.value)} />
-                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-bold opacity-70 hover:opacity-100" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"}>{show ? "Hide" : "Show"}</button>
-              </span></label>
+              <input className="auth-input" type="password" autoComplete="current-password" required placeholder="••••••••" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
             <button className="auth-btn" disabled={busy || !email || !pw}>
-              <span key={busy ? "busy" : "in"} className="btn-swap inline-flex items-center gap-2">{busy ? "One moment…" : <>Sign in <ArrowRight size={15} /></>}</span>
+              <span key={busy ? "busy" : "signin"} className="btn-swap inline-flex items-center gap-2">{busy ? "One moment…" : <>Sign in <ArrowRight size={15} /></>}</span>
             </button>
           </form>
           {msg && <p className="text-[13px] text-ink2 mt-3">{msg}</p>}
-          <p className="text-[11.5px] text-muted mt-5">No login yet? Ask your household&apos;s admin to add you.</p>
+          <p className="text-[11.5px] text-muted mt-5">Single sign-on with Google and Microsoft is coming later.</p>
         </div>
       </section>
     </main>
