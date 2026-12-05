@@ -15,3 +15,10 @@ test("shop names never land in a fixed line", () => {
   expect((lineFor(parseLine("Maurya Cigerette Shop","2026-12-05").category, L) as {name:string}|null)?.name).toBe("Entertainment and other");
   expect((lineFor("EMI", L) as {name:string}|null)?.name).toBe("Car or other EMI");
 });
+test("short words don't hide inside longer ones", () => {
+  const c = (s: string) => parseLine(s, "2026-12-05").category;
+  expect(c("Chocolates 100")).toBe("Food & Dining");
+  expect(c("Ola ride 250")).toBe("Transport");
+  expect(c("auto 80")).toBe("Transport");
+  expect(c("business lunch 900")).toBe("Food & Dining");
+});
