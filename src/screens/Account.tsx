@@ -92,15 +92,11 @@ function ProfileSheet({ open, onClose, toast, onPassword }: { open: boolean; onC
   const save = async () => {
     setBusy(true);
     try {
-      await callFn("users", { action: "me", name, age_group: age, avatar_url: pic });
-      // a new email only takes effect once they click the link sent to it, so nobody can claim an address they don't own
+      // only a username login may add or change its email; an email login's address is its identity and stays fixed
       const e = email.trim().toLowerCase();
-      let note = "Profile saved";
-      if (e && e !== realEmail) {
-        const { error } = await sb().auth.updateUser({ email: e }, { emailRedirectTo: location.origin });
-        if (error) throw new Error(/already/i.test(error.message) ? "That email belongs to another login" : error.message);
-        note = `Saved. Open the link we sent to ${e} to confirm it.`;
-      }
+      const changed = !!p.username && !!e && e !== realEmail;
+      await callFn("users", { action: "me", name, age_group: age, avatar_url: pic, ...(changed ? { email: e } : {}) });
+      const note = changed ? `Saved. ${e} can now get sign-in links too.` : "Profile saved";
       await refresh(["profile"]);
       toast(note);
       onClose();
@@ -124,8 +120,13 @@ function ProfileSheet({ open, onClose, toast, onPassword }: { open: boolean; onC
           </div>
         </div>
         <label className="block"><span className="label">Name</span><input className="input mt-1" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="block"><span className="label">Email</span><input className="input mt-1" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <span className="text-[11.5px] text-muted">{p.username ? "Add one and you can also sign in with an email link. Your username keeps working." : "Your sign-in email. Links go here."}</span></label>
+        {p.username && <label className="block"><span className="label">Username</span><input className="input mt-1 opacity-70" value={`@${p.username}`} readOnly aria-readonly />
+          <span className="text-[11.5px] text-muted">How you sign in. Only an admin can change it.</span></label>}
+        {p.username
+          ? <label className="block"><span className="label">Email</span><input className="input mt-1" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <span className="text-[11.5px] text-muted">Optional. Add one and you can also sign in with an email link. Your username keeps working.</span></label>
+          : <label className="block"><span className="label">Email</span><input className="input mt-1 opacity-70" value={realEmail} readOnly aria-readonly />
+              <span className="text-[11.5px] text-muted">Your sign-in email. Your access was given to this address, so it can&apos;t be changed.</span></label>}
         <div><span className="label">Age group</span><div className="mt-1"><Pills size="sm" value={age} onChange={setAge} options={AGES.map((a) => ({ value: a, label: a }))} /></div></div>
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn btn-primary flex-1" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button>

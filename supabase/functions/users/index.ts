@@ -22,10 +22,16 @@ Deno.serve(async (req) => {
       if (typeof b.name === "string") patch.name = b.name.trim().slice(0, 40) || null;
       if (typeof b.age_group === "string") patch.age_group = AGES.includes(b.age_group) ? b.age_group : null;
       if (b.avatar_url === null || (typeof b.avatar_url === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(b.avatar_url) && b.avatar_url.length < 120000)) patch.avatar_url = b.avatar_url;
-      // email changes go through Supabase's own confirmation link (sent from the app); once confirmed, the profile copies it
-      const { data: au } = await db.auth.admin.getUserById(me.uid);
-      const confirmed = au?.user?.email ?? "";
-      if (confirmed && !confirmed.endsWith("@kairos.app")) patch.contact_email = confirmed.toLowerCase();
+      // only a username login may add or change its email (email logins keep the address they were given access with)
+      if (typeof b.email === "string" && b.email.trim()) {
+        const { data: prof } = await db.from("profiles").select("username").eq("id", me.uid).single();
+        if (!prof?.username) return json({ error: "Your sign-in email can't be changed" }, 403);
+        const e = b.email.trim().toLowerCase();
+        if (!EMAIL.test(e)) return json({ error: "Enter a valid email" }, 400);
+        const { error } = await db.auth.admin.updateUserById(me.uid, { email: e, email_confirm: true });
+        if (error) return json({ error: /already/i.test(error.message) ? "That email belongs to another login" : error.message }, 400);
+        patch.contact_email = e;
+      }
       if (Object.keys(patch).length) { const { error } = await db.from("profiles").update(patch).eq("id", me.uid); if (error) throw error; }
       return json({ ok: true });
     }
