@@ -4,14 +4,15 @@ import { KeyRound, LockKeyhole, Plus, Trash2, Users as UsersIcon } from "lucide-
 import { callFn, sb } from "@/lib/sb";
 import { Pills, Sheet } from "@/ui/kit";
 
-type U = { id: string; email: string; contact_email: string | null; name: string | null; role: "admin" | "user" | "pending"; last_sign_in_at: string | null; me: boolean };
+type U = { id: string; email: string; contact_email: string | null; name: string | null; username?: string | null; avatar_url?: string | null; role: "admin" | "user" | "pending"; last_sign_in_at: string | null; me: boolean };
 const ROLE_LABEL = { admin: "Admin", user: "User", pending: "Waiting" } as const;
 
 /** Admin only: every login into the one Kairos. Logins share the same data; the role decides what they can change. */
 export default function Users({ toast }: { toast: (m: string) => void }) {
   const [list, setList] = useState<U[] | null>(null);
   const [adding, setAdding] = useState(false);
-  const blank = { name: "", username: "", contact_email: "", password: "", passkey: "", role: "user" };
+  const blank = { kind: "email" as "email" | "username", name: "", username: "", email: "", password: "", role: "user" };
+  const [avail, setAvail] = useState<{ u: string; ok: boolean; why: string } | null>(null);
   const [pins, setPins] = useState<Record<string, { has_pin: boolean; must_change: boolean }>>({});
   const [resetFor, setResetFor] = useState<U | null>(null);
   const [f, setF] = useState(blank);
@@ -28,16 +29,22 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
     setBusy(true);
     try { await callFn("users", body); toast(ok); await load(); return true; } catch (e) { toast((e as Error).message); return false; } finally { setBusy(false); }
   };
+  // a username is checked as you type (after a short pause), so you know before you press Create
+  useEffect(() => {
+    if (f.kind !== "username" || f.username.length < 3) return;
+    const u = f.username;
+    const t = setTimeout(() => { callFn<{ ok: boolean; why: string }>("users", { action: "check", username: u }).then((r) => setAvail({ u, ...r })).catch(() => {}); }, 350);
+    return () => clearTimeout(t);
+  }, [f.kind, f.username]);
+  const free = f.kind === "username" && avail?.u === f.username ? avail : null;
   const create = async () => {
-    if (!/^\d{6}$/.test(f.passkey)) return toast("Give them a 6-digit starting passkey");
     setBusy(true);
     try {
-      const { passkey, ...body } = f;
-      const r = await callFn<{ id: string }>("users", { action: "create", ...body });
-      const { error } = await sb().rpc("kairos_pin_admin_set", { target: r.id, new_pin: passkey });
-      if (error) toast(`Login created, but the passkey failed: ${error.message}`);
-      else toast(`${f.username} can now sign in. Share the password and passkey ${passkey}; they pick their own passkey on first unlock.`);
-      setF(blank); setAdding(false); await load();
+      const r = await callFn<{ id: string; sent?: boolean }>("users", { action: "create", kind: f.kind, name: f.name, role: f.role, email: f.email, username: f.username, password: f.password, redirect: window.location.origin });
+      toast(f.kind === "email"
+        ? r.sent ? `Sign-in link sent to ${f.email}. They choose a password, then a passkey.` : `Login made for ${f.email}, but the link couldn't be mailed just now. They can tap "Email link" on the sign-in page.`
+        : `${f.username} can sign in now with the password you set. They choose their own passkey the first time.`);
+      void r; setF(blank); setAvail(null); setAdding(false); await load();
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   const [pwFor, setPwFor] = useState<U | null>(null);
@@ -53,20 +60,34 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-extrabold flex items-center gap-1.5"><UsersIcon size={15} /> Logins</h2>
-          <p className="text-[12.5px] text-muted">Everyone signs into the same Kairos and sees the same money. <b>Admins</b> can also manage logins, switch modules and connect the mailbox. <b>Users</b> use the app. Logins are usernames (e.g. judge1). You set a starting password and tell them; they can change it in Settings.</p>
+          <p className="text-[12.5px] text-muted">Everyone signs into the same Kairos and sees the same money. <b>Admins</b> can also manage logins, switch modules and connect the mailbox. <b>Users</b> use the app. Add someone by email (they get a sign-in link) or by username (you give them a starting password). Each person sets their own passkey; a forgotten one is reset here.</p>
         </div>
         <button className="btn btn-primary h-9 px-3 shrink-0" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add login</button>
       </div>
 
       {adding && (
-        <div className="card-soft p-3 mt-3 grid gap-2 md:grid-cols-2">
-          <input className="input input-sm" placeholder="Name (e.g. Judge 1)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          <input className="input input-sm" placeholder="Username to sign in with (e.g. judge1)" autoComplete="off" autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value.replace(/\s/g, "").toLowerCase() })} />
-          <input className="input input-sm" placeholder="Their email address" type="email" autoComplete="off" value={f.contact_email} onChange={(e) => setF({ ...f, contact_email: e.target.value })} />
-          <input className="input input-sm" placeholder="Starting password (8+ characters)" type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          <input className="input input-sm" placeholder="Starting passkey (6 digits)" inputMode="numeric" autoComplete="off" value={f.passkey} onChange={(e) => setF({ ...f, passkey: e.target.value.replace(/\D/g, "").slice(0, 6) })} />
-          <Pills size="sm" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={[{ value: "user", label: "User" }, { value: "admin", label: "Admin" }]} />
-          <button className="btn btn-primary md:col-span-2" disabled={busy || !f.username || !f.contact_email.includes("@") || f.password.length < 8 || f.passkey.length !== 6} onClick={create}>{busy ? "Adding…" : "Create login"}</button>
+        <div className="card-soft p-3 mt-3 space-y-3">
+          <Pills size="sm" value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={[{ value: "email", label: "By email" }, { value: "username", label: "By username" }]} />
+          <div className="grid gap-2 md:grid-cols-2">
+            <input className="input input-sm" placeholder="Their name (e.g. Asha)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            {f.kind === "email" ? (
+              <input className="input input-sm" placeholder="Their email address" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} />
+            ) : (
+              <div>
+                <input className="input input-sm" placeholder="Username (e.g. judge1)" autoComplete="off" autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value.replace(/[^a-zA-Z0-9._-]/g, "").toLowerCase() })} />
+                {f.username.length >= 3 && <div className={`text-[11.5px] mt-1 font-semibold ${free ? (free.ok ? "t-ok" : "t-bad") : "text-muted"}`}>{free ? (free.ok ? "✓ Available" : free.why) : "Checking…"}</div>}
+              </div>
+            )}
+            {f.kind === "username" && <>
+              <input className="input input-sm" placeholder="Starting password (8+ characters)" type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+              <input className="input input-sm" placeholder="Their email (optional, for sign-in links)" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} />
+            </>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Pills size="sm" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={[{ value: "user", label: "User" }, { value: "admin", label: "Admin" }]} />
+            <button className="btn btn-primary ml-auto" disabled={busy || (f.kind === "email" ? !f.email.includes("@") : !free?.ok || f.password.length < 8)} onClick={create}>{busy ? "Adding…" : f.kind === "email" ? "Send sign-in link" : "Create login"}</button>
+          </div>
+          <p className="text-[12px] text-muted">{f.kind === "email" ? "They get a link by email. On first sign-in they choose a password, then a 6-digit passkey." : "Tell them the username and starting password. The first time they sign in, they choose their own 6-digit passkey. If you add their email, they can also sign in with a link."}</p>
         </div>
       )}
 
@@ -76,7 +97,7 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
           <div key={u.id} className="card-soft p-2.5 flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-[14px] truncate">{u.name || u.email.split("@")[0]}{u.me && <span className="text-muted font-normal"> · you</span>}</div>
-              <div className="text-[12px] text-muted truncate">{u.email.replace(/@kairos\.app$/, "")}{u.contact_email && u.contact_email !== u.email ? ` · ${u.contact_email}` : ""}{u.last_sign_in_at ? ` · last in ${new Date(u.last_sign_in_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : " · never signed in"}</div>
+              <div className="text-[12px] text-muted truncate">{u.username ? `@${u.username}${u.email.endsWith("@kairos.app") ? "" : ` · ${u.email}`}` : u.email}{u.contact_email && u.contact_email !== u.email ? ` · ${u.contact_email}` : ""}{u.last_sign_in_at ? ` · last in ${new Date(u.last_sign_in_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : " · never signed in"}</div>
             </div>
             {u.role === "pending" && <span className="pill p-warn">Waiting</span>}
             {pins[u.id] && <span className={`pill ${!pins[u.id].has_pin ? "p-warn" : pins[u.id].must_change ? "p-mute" : "p-ok"}`}>{!pins[u.id].has_pin ? "No passkey" : pins[u.id].must_change ? "Starting passkey" : "Passkey set"}</span>}

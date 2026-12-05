@@ -7,6 +7,10 @@ export type Bucket = "fixed" | "savings" | "planned" | "living" | "lifestyle" | 
 export interface Profile {
   id: string;
   name: string | null;
+  username?: string | null;
+  avatar_url?: string | null;
+  age_group?: string | null;
+  contact_email?: string | null;
   role: "user" | "admin" | "pending";
   payday: number | null;
   push_level: PushLevel;

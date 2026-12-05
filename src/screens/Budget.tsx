@@ -1,4 +1,5 @@
 "use client";
+import { useGuideName } from "@/lib/guide";
 import { useState } from "react";
 import { ArrowLeftRight, Pencil } from "lucide-react";
 import { BUCKET_HINT, BUCKET_LABEL, BUCKETS, inr, monthLabel, plannedPot, timeLabel, type LineStatus } from "@/engine/budget";
@@ -115,6 +116,7 @@ function LineRow({ l, today, days, onCover }: { l: LineStatus; today: string; da
 
 /* Overspend with a cover: move budget from lines running under pace. The total stays the same. */
 export function CoverSheet({ lineId, onClose, toast }: { lineId: string | null; onClose: () => void; toast: (m: string) => void }) {
+  const guide = useGuideName();
   const k = useKairos();
   const { refresh } = useStore();
   const [busy, setBusy] = useState(false);
@@ -135,7 +137,7 @@ export function CoverSheet({ lineId, onClose, toast }: { lineId: string | null; 
     <Sheet open={!!lineId} onClose={onClose} title={l ? `Cover ${l.cat.name}` : "Cover"}>
       {l && plan && (
         <div className="space-y-3 pb-3 text-[14px]">
-          <p className="text-ink2"><b className="text-ink">{l.cat.name} is {inr(plan.need)} over target.</b> Kairos looked at what every other Daily living line still needs at its current pace, and suggests:</p>
+          <p className="text-ink2"><b className="text-ink">{l.cat.name} is {inr(plan.need)} over target.</b> {guide} looked at what every other Daily living line still needs at its current pace, and suggests:</p>
           {plan.take.length ? (
             <div className="card-soft p-3 space-y-1.5">
               {plan.take.map((t) => <div key={t.id} className="flex justify-between"><span>From {t.name}</span><b>{inr(t.amount)}</b></div>)}

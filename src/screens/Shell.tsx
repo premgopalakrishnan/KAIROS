@@ -1,4 +1,5 @@
 "use client";
+import { useGuideName } from "@/lib/guide";
 import { useEffect, useRef, useState } from "react";
 import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreVertical, PieChart, Plus, ReceiptText, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -41,6 +42,7 @@ const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) 
 export default function Shell() {
   const { data, loading, error, refresh, eye, setEye } = useStore();
   const k = useKairos();
+  const guide = useGuideName();
   const [route, setRoute] = useState<Route>("home");
   const [add, setAdd] = useState(false);
   const [bell, setBell] = useState(false);
@@ -99,7 +101,7 @@ export default function Shell() {
     { g: "ledger", r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
     { g: "setup", r: "configure", label: "Settings", icon: <Settings2 size={19} /> },
   ] as { g: Group; r: Route; label: string; icon: React.ReactNode; badge?: number; mod?: string }[]).filter((n) => !n.mod || k.on(n.mod));
-  const subs = (g: Group) => (g === "plan" && phone ? PLAN_PHONE : SUBS[g] ?? []).filter((x) => (x.r !== "trends" || k.on("trends")) && (x.r !== "online" || k.on("online")) && (x.r !== "wish" || k.on("wishlist")));
+  const subs = (g: Group) => (g === "plan" && phone ? PLAN_PHONE.map((x) => (x.r === "chat" ? { ...x, label: `Talk to ${guide}` } : x)) : SUBS[g] ?? []).filter((x) => (x.r !== "trends" || k.on("trends")) && (x.r !== "online" || k.on("online")) && (x.r !== "wish" || k.on("wishlist")));
   const bellOn = k.on("notifications");
   const addOn = k.on("quick_add");
   const alertsN = k.alerts.length + k.unread.length;

@@ -93,6 +93,7 @@ export function facts(k: Kairos, question: string) {
     your_read_of_next_month: lastRead(k, "next"),
     savings_moves_this_month: monthRead(k).levers.map((l) => ({ move: l.title, why: l.detail, rupees: l.monthly, every_month: !l.oneOff, freedom_sooner: l.oneOff ? `${timeLabel(l.days)} of work` : timeLabel(l.days) })),
     today: k.today,
+    time_now: new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }),
     expected_income_monthly: k.income.value,
     bucket_targets_monthly: k.totals,
     free_daily_earning: Math.round(k.fde.value),
@@ -280,7 +281,7 @@ function Bubble({ role, children, initial, face }: { role: "user" | "assistant";
     </div>
   );
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className={`max-w-[88%] text-[14px] leading-relaxed ${role === "user" ? "ml-auto btn-primary rounded-2xl rounded-br-md px-3.5 py-2.5" : "card-soft rounded-2xl rounded-bl-md px-3.5 py-2.5"}`}>
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className={`max-w-[88%] text-[13.5px] leading-[1.62] ${role === "user" ? "ml-auto btn-primary rounded-2xl rounded-br-md px-3.5 py-2.5" : "card-soft rounded-2xl rounded-bl-md px-3.5 py-2.5"}`}>
       {children}
     </motion.div>
   );

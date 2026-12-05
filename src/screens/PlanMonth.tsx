@@ -4,6 +4,7 @@
    money in, money out and what is kept; what is still to move; each line against its usual pace; and where to keep more. */
 import { sharedAsk } from "@/lib/shared-ask";
 import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
 import { ArrowDownLeft, ArrowUpRight, Equal, Minus, RefreshCw, Scissors, Sparkles } from "lucide-react";
 import { inr, monthLabel, monthName, timeLabel } from "@/engine/budget";
 import { lastMonths } from "@/engine/insights";
@@ -13,7 +14,8 @@ import { callFn } from "@/lib/sb";
 import { moodFace, moodSay } from "@/lib/mood";
 import { monthRead, nextRead, reviewFacts, type Basis, type Lever, type LineRead, type MonthRead, type NextRead } from "@/lib/insight";
 import { Field, FilterBar, Money, Pills, pf } from "@/ui/kit";
-import { Portrait } from "./Chat";
+import { Bold, KLine, KTyping, TONE, type Tone } from "@/ui/KairosLine";
+import { useGuideName } from "@/lib/guide";
 import { askKairos } from "./Meter";
 
 const mon3 = (m: string) => monthLabel(m + "-01").split(" ")[0].slice(0, 3);
@@ -23,10 +25,11 @@ const dShort = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString(
 /* ================= Kairos' read ================= */
 type Point = { title: string; text: string; kind: string };
 type Review = { verdict: string; mood?: string; points: Point[]; ask: string[]; stamp?: number };
-const KIND: Record<string, [string, string]> = { slice: ["Slice this", "ks-flag"], watch: ["Keep an eye", "ks-recommendation"], good: ["Going well", "ks-praise"], do: ["Do this week", "ks-info"] };
+const KIND: Record<string, [string, Tone]> = { slice: ["Slice this", "flag"], watch: ["Keep an eye", "do"], do: ["Do this week", "info"], good: ["Going well", "good"] };
 
 function KairosReview({ view, cacheKey, stamp, facts, fallback, title }: { view: "month" | "next"; cacheKey: string; stamp: number; facts: () => unknown; fallback: Review; title: string }) {
   const { eye } = useStore();
+  const name = useGuideName();
   const key = `kairos.review.${cacheKey}.${eye ? 1 : 0}`;
   // mounted afresh whenever the cache key changes (the parent keys it), so the saved read is picked up in the initialiser
   const [rev, setRev] = useState<Review | null | "fail">(() => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } });
@@ -47,41 +50,37 @@ function KairosReview({ view, cacheKey, stamp, facts, fallback, title }: { view:
   const again = () => { try { localStorage.removeItem(key); } catch {} setRev(null); };
   useEffect(() => { if (rev !== null) return; const t = setInterval(() => setTick((x) => x + 1), 1700); return () => clearInterval(t); }, [rev]);
   const waiting = view === "month"
-    ? ["Kairos is going through your month, line by line…", "Checking what has come in and what has gone out…", "Comparing each line with your last three months…", "Working out where the month will end…", "Choosing his words. Mostly…"]
-    : ["Kairos is laying out next month…", "Adding up what is already committed…", "Checking which lines have been creeping up…", "Working out what you can keep…", "Choosing his words. Mostly…"];
+    ? [`${name} is going through your month, line by line…`, "Checking what has come in and what has gone out…", "Comparing each line with your last three months…", "Working out where the month will end…", "Choosing his words. Mostly…"]
+    : [`${name} is laying out next month…`, "Adding up what is already committed…", "Checking which lines have been creeping up…", "Working out what you can keep…", "Choosing his words. Mostly…"];
   const shown = rev === "fail" ? fallback : rev;
   return (
     <section className="card p-4 md:p-5 rise">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[16px] font-extrabold">{title}</h2>
-        <button type="button" className="chip h-7 whitespace-nowrap shrink-0" disabled={rev === null} onClick={again}><RefreshCw size={12} /> Read it again</button>
+        <h2 className="text-[16px] font-extrabold">{title.replace(/^Kairos/, name)}</h2>
+        <button type="button" className="chip h-8 whitespace-nowrap shrink-0" disabled={rev === null} onClick={again}><RefreshCw size={12} /> Read it again</button>
       </div>
-      <div className="ks rev mt-3">
-        <div className="ks-face" aria-hidden><Portrait face={rev === null ? "thinking" : rev === "fail" ? "neutral" : moodFace(rev.mood)} size="sm" nod={0} /></div>
-        <div className="ks-body">
-          {rev === null && <div className="ks-bubble ks-wait" aria-live="polite">{waiting[tick % waiting.length]}</div>}
-          {shown && <>
-            <div className="ks-bubble rev-verdict rise">
-              <span className="ks-tag">{rev === "fail" ? "The numbers, straight" : `Kairos ${moodSay(shown.mood) ?? "has gone through it"}`}</span>
-              <div className="mt-1 text-[14.5px] leading-relaxed">{shown.verdict}</div>
-              {rev === "fail" && <div className="text-[12px] text-muted mt-1.5">Kairos couldn&apos;t be reached for his own words just now. <button className="underline font-semibold t-acc" onClick={again}>Ask him again</button></div>}
-            </div>
-            {rev !== "fail" && rev && rev.stamp !== undefined && rev.stamp !== stamp && <div className="text-[12px] text-muted ml-1">Your records have changed since Kairos read this. <button className="underline font-semibold t-acc" onClick={again}>Read it again</button></div>}
-            {/* one clean section: the points grouped by topic, as lists rather than separate boxes */}
-            {shown.points.length > 0 && <div className="rev-groups">
-              {(["slice", "watch", "do", "good"] as const).map((kind) => { const ps = shown.points.filter((p) => (KIND[p.kind] ? p.kind : "do") === kind); if (!ps.length) return null; const [label, cls] = KIND[kind]; return (
-                <div key={kind} className={`rev-group ${cls}`}>
-                  <div className="rev-group-h">{label}</div>
-                  <ul>{ps.map((p, i) => <li key={i}><b>{p.title}.</b> <span className="text-ink2">{p.text}</span></li>)}</ul>
-                </div>
-              ); })}
-            </div>}
-            {shown.ask.length > 0 && <div className="flex flex-wrap gap-1.5 pt-1">
-              <span className="text-[12px] text-muted self-center mr-1">Ask him next:</span>
-              {shown.ask.map((q) => <button key={q} type="button" className="chip h-auto min-h-8 py-1.5 text-left" onClick={() => askKairos(q)}><Sparkles size={12} className="shrink-0" /> {q}</button>)}
-            </div>}
-          </>}
-        </div>
+      <div className="kc-list mt-4">
+        {rev === null && <KTyping text={waiting[tick % waiting.length]} />}
+        {shown && <>
+          <KLine face={rev === "fail" ? "neutral" : moodFace(shown.mood)} label={rev === "fail" ? "The numbers, straight" : `${name} ${moodSay(shown.mood) ?? "has gone through it"}`}>
+            <Bold text={shown.verdict} />
+            {rev === "fail" && <div className="text-[12px] text-muted mt-1.5">I couldn&apos;t be reached for my own words just now. <button className="underline font-semibold t-acc" onClick={again}>Ask again</button></div>}
+          </KLine>
+          {rev !== "fail" && rev && rev.stamp !== undefined && rev.stamp !== stamp && <div className="text-[12px] text-muted ml-[42px]">Your records have changed since {name} read this. <button className="underline font-semibold t-acc" onClick={again}>Read it again</button></div>}
+          {/* the points, grouped by what to do about them, each group in its own pastel */}
+          {shown.points.length > 0 && <div className="kc-groups">
+            {(["slice", "watch", "do", "good"] as const).map((kind, gi) => { const ps = shown.points.filter((p) => (KIND[p.kind] ? p.kind : "do") === kind); if (!ps.length) return null; const [label, tone] = KIND[kind]; return (
+              <motion.div key={kind} className="kc-group" style={{ ["--k" as string]: TONE[tone] }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1], delay: 0.08 + gi * 0.06 }}>
+                <div className="kc-group-h">{label}</div>
+                <ul>{ps.map((p, i) => <li key={i}><b>{p.title}</b><Bold text={p.text} /></li>)}</ul>
+              </motion.div>
+            ); })}
+          </div>}
+          {shown.ask.length > 0 && <div className="flex flex-wrap gap-1.5 pt-1 ml-[42px] max-sm:ml-0">
+            <span className="text-[12px] text-muted self-center mr-1">Ask him next:</span>
+            {shown.ask.map((q) => <button key={q} type="button" className="chip h-auto min-h-8 py-1.5 text-left text-[12.5px]" onClick={() => askKairos(q)}><Sparkles size={12} className="shrink-0" /> {q}</button>)}
+          </div>}
+        </>}
       </div>
     </section>
   );
@@ -156,6 +155,7 @@ function IncomeBar({ parts, total, title, note }: { parts: { key: string; label:
 }
 
 function Levers({ levers, title, sub }: { levers: Lever[]; title: string; sub: string }) {
+  const guide = useGuideName();
   if (!levers.length) return null;
   return (
     <section className="card p-4 md:p-5">
@@ -168,7 +168,7 @@ function Levers({ levers, title, sub }: { levers: Lever[]; title: string; sub: s
             <div className="text-[12.5px] text-ink2 mt-1 flex-1">{l.detail}</div>
             <div className="mt-2.5 flex items-baseline gap-1.5"><b className="text-[20px] font-extrabold num"><Money v={l.monthly} /></b><span className="text-[12px] text-muted">{l.oneOff ? "this month" : "a month"}</span></div>
             <div className="text-[12.5px] font-bold t-ok">{l.oneOff ? `${timeLabel(l.days)} of work kept` : l.days >= 1 ? `freedom day ${timeLabel(l.days)} sooner` : `${inr(l.monthly * 12)} a year`}</div>
-            <button type="button" className="chip h-8 mt-2.5 self-start" onClick={() => askKairos(l.ask)}><Sparkles size={12} /> Ask Kairos how</button>
+            <button type="button" className="chip h-8 mt-2.5 self-start" onClick={() => askKairos(l.ask)}><Sparkles size={12} /> Ask {guide} how</button>
           </div>
         ))}
       </div>

@@ -604,7 +604,8 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
 .drop-busy { cursor: progress; opacity: .75; }
 
 /* Kairos chat: formatted replies and app-drawn visuals (frosted, on the bubble) */
-.rich p + p, .rich p + ul, .rich ul + p { margin-top: 7px; }
+.rich p + p, .rich p + ul, .rich ul + p { margin-top: 9px; }
+.rich b { font-weight: 650; } .rich { color: color-mix(in oklab, var(--ink) 90%, transparent); }
 .rich p, .rich li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; text-wrap: pretty; }
 .rich-list { display: grid; gap: 4px; margin-top: 4px; } .rich-list li { position: relative; padding-left: 13px; }
 .rich-list li::before { content: ""; position: absolute; left: 1px; top: .6em; width: 5px; height: 5px; border-radius: 9px; background: #A5729B; }
@@ -642,3 +643,45 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
 }
 /* budget sliders: filled to the amount; past the "all your income given out" mark the track turns red: that part would be borrowed */
 input[type="range"].slider.room::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--accent) 0 min(var(--p), var(--r)), #D0543F min(var(--p), var(--r)) var(--p), color-mix(in oklab, var(--ink) 20%, #fff) var(--p) var(--r), color-mix(in oklab, #D0543F 22%, #fff) var(--r) 100%); }
+/* ---------- Kairos speaking outside the chat: face + pastel bubble, like the chat ---------- */
+.kc-list { display: flex; flex-direction: column; gap: 10px; }
+.kc-row { display: flex; gap: 10px; align-items: flex-start; }
+.kc-face { flex: none; border-radius: 999px; object-fit: cover; object-position: top; background: #EADCE6; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(60,20,50,.18); margin-top: 2px; }
+.kc-bub { --k: #8B456F; flex: 1; min-width: 0; padding: 10px 14px 11px; border-radius: 16px; background: color-mix(in oklab, var(--k) 7%, #fff); border: 1px solid color-mix(in oklab, var(--k) 16%, transparent); box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 6px 18px -14px color-mix(in oklab, var(--k) 60%, transparent); }
+.kc-tail { border-top-left-radius: 6px; }
+.kc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.kc-label { font-size: 11.5px; font-weight: 700; letter-spacing: .01em; color: color-mix(in oklab, var(--k) 78%, #2a1028); }
+.kc-note { font-weight: 500; color: var(--muted); }
+.kc-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.kc-act { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; color: color-mix(in oklab, var(--k) 80%, #2a1028); background: color-mix(in oklab, var(--k) 10%, #fff); border: 1px solid color-mix(in oklab, var(--k) 14%, transparent); transition: background-color .16s ease, transform .16s cubic-bezier(.23,1,.32,1); }
+.kc-act:hover { background: color-mix(in oklab, var(--k) 17%, #fff); } .kc-act:active { transform: scale(.96); }
+.kc-text { font-size: 13.5px; line-height: 1.6; color: color-mix(in oklab, var(--ink) 88%, transparent); text-wrap: pretty; }
+.kc-text b, .kc-text strong { font-weight: 650; color: var(--ink); }
+.kc-typing { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.kc-wait { animation: kc-in .35s ease both; }
+@keyframes kc-in { from { opacity: 0; transform: translateY(3px); } }
+.kc-dots { display: inline-flex; gap: 4px; } .kc-dots i { width: 6px; height: 6px; border-radius: 9px; background: color-mix(in oklab, var(--k) 55%, #fff); animation: kc-dot 1.1s ease-in-out infinite; }
+.kc-dots i:nth-child(2) { animation-delay: .15s; } .kc-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes kc-dot { 0%, 70%, 100% { transform: translateY(0); opacity: .5; } 35% { transform: translateY(-4px); opacity: 1; } }
+/* a Plan read: his verdict first, then the points in pastel groups */
+.kc-groups { column-count: 1; column-gap: 10px; margin-left: 42px; }
+@media (min-width: 900px) { .kc-groups { column-count: 2; } }
+.kc-group { --k: #8B456F; break-inside: avoid; display: inline-block; width: 100%; margin-bottom: 10px; border-radius: 14px; padding: 10px 14px 12px; background: color-mix(in oklab, var(--k) 6%, #fff); border: 1px solid color-mix(in oklab, var(--k) 14%, transparent); }
+.kc-group-h { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: color-mix(in oklab, var(--k) 80%, #2a1028); margin-bottom: 6px; }
+.kc-group-h::before { content: ""; width: 7px; height: 7px; border-radius: 9px; background: color-mix(in oklab, var(--k) 60%, #fff); }
+.kc-group ul { display: grid; gap: 8px; }
+.kc-group li { font-size: 13px; line-height: 1.58; color: color-mix(in oklab, var(--ink) 82%, transparent); text-wrap: pretty; }
+.kc-group li b { display: block; font-weight: 650; color: var(--ink); margin-bottom: 1px; }
+@media (max-width: 639px) { .kc-groups { margin-left: 0; } .kc-text { font-size: 13.5px; } }
+@media (prefers-reduced-motion: reduce) { .kc-dots i, .kc-wait { animation: none; } }
+/* ---------- lock screen: snappy keys, filling dots, an emerald "unlocking" bar, and a soft fade out ---------- */
+.lock-scene { transition: opacity .45s cubic-bezier(.4,0,.2,1), transform .45s cubic-bezier(.4,0,.2,1), filter .45s ease; }
+.lock-scene[data-leaving="true"] { opacity: 0; transform: scale(1.03); filter: blur(4px); pointer-events: none; }
+.pin-key { transition: transform .12s cubic-bezier(.23,1,.32,1), background-color .15s ease; -webkit-tap-highlight-color: transparent; }
+.pin-key:active { transform: scale(.94); background: rgba(255,255,255,.2); }
+.pin-dot { width: 14px; height: 14px; border-radius: 99px; border: 2px solid currentColor; transition: transform .18s cubic-bezier(.23,1,.32,1), background-color .25s ease, border-color .25s ease; }
+.pin-dot[data-on="true"] { background: currentColor; transform: scale(1.12); }
+/* checking: the filled dots fade to emerald and ripple along the row */
+.pin-dots[data-check="true"] .pin-dot { background: #6FCF9E; border-color: #6FCF9E; animation: pin-ripple .9s ease-in-out infinite; }
+@keyframes pin-ripple { 0%, 100% { transform: translateY(0) scale(1); opacity: .65; } 40% { transform: translateY(-5px) scale(1.15); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pin-dots[data-check="true"] .pin-dot { animation: none; } .lock-scene { transition: opacity .2s; } .lock-scene[data-leaving="true"] { transform: none; filter: none; } }

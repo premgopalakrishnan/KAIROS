@@ -1,4 +1,5 @@
 "use client";
+import { useGuideName } from "@/lib/guide";
 import { useIsPhone } from "@/lib/phone";
 import { sharedAsk } from "@/lib/shared-ask";
 import { useEffect, useRef, useState } from "react";
@@ -103,7 +104,7 @@ function WhatIf({ toast, only }: { toast: (m: string) => void; only?: "wish" | "
         {show.wish && k.on("wishlist") && <WishList toast={toast} />}
       </div>}
       {/* the chat keeps one fixed height and stays in view while the left side scrolls; it never grows with the wish list. Phone: it fills the screen */}
-      {show.chat && <div className={`relative min-h-0 min-w-0 ${only === "chat" ? "h-[calc(100dvh-215px)] min-h-[420px]" : "h-[600px] lg:h-[min(780px,calc(100dvh-170px))] lg:sticky lg:top-[84px] order-first lg:order-none"}`}><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>}
+      {show.chat && <div className={`relative min-h-0 min-w-0 ${only === "chat" ? "h-[calc(100dvh-215px)] min-h-[420px]" : "h-[640px] lg:h-[max(600px,calc(100dvh-110px))] lg:sticky lg:top-[84px] order-first lg:order-none"}`}><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>}
     </div>
   );
 }
@@ -119,6 +120,7 @@ function Lever({ label, value, max, step, fmt, onChange }: { label: string; valu
 
 /* ---------- wish list: add it, Kairos ranks it; each wish shows its cost in work and in freedom ---------- */
 function WishList({ toast }: { toast: (m: string) => void }) {
+  const guide = useGuideName();
   const k = useKairos()!;
   const { data, refresh, eye } = useStore();
   const [name, setName] = useState("");
@@ -172,7 +174,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
     <section className="card p-4 md:p-5 flex flex-col">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[16px] font-extrabold flex items-center gap-2"><Gift size={16} /> Wish list</h2>
-        {open.length > 1 && <button className="chip h-8" disabled={ranking} onClick={() => rank()}><Sparkles size={13} /> {ranking ? "Kairos is judging…" : "Re-rank"}</button>}
+        {open.length > 1 && <button className="chip h-8" disabled={ranking} onClick={() => rank()}><Sparkles size={13} /> {ranking ? `${guide} is judging…` : "Re-rank"}</button>}
       </div>
       {(
         <div className="wish-ribbon mt-3">
@@ -192,7 +194,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
             <motion.div key={w.id} layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ layout: { type: "spring", duration: 0.5, bounce: 0.15 }, delay: i * 0.03 }} className="wish-row">
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2"><span className="font-bold text-[14px] truncate">{w.name}</span><b className="num text-[14px] shrink-0"><Money v={w.amount} /></b></div>
-                <div className="wish-say"><span className="wish-say-who">Kairos</span>{w.ai_note || blunt(w.amount, d)}</div>
+                <div className="wish-say"><span className="wish-say-who">{guide}</span>{w.ai_note || blunt(w.amount, d)}</div>
                 <div className="flex gap-1.5 mt-2">
                   <button className="chip h-7" onClick={() => buyIt(w.id, w.name)}><Check size={13} /> Bought it</button>
                   <button className="chip h-7" onClick={() => remove(w.id)}><Trash2 size={13} /> Remove</button>
@@ -204,7 +206,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
         {!open.length && (
           <div className="wish-empty">
             {[0, 1, 2].map((i) => <div key={i} className="wish-ghost" style={{ opacity: 1 - i * 0.28 }}><span className="ghost-bar" style={{ width: `${62 - i * 14}%` }} /><span className="ghost-bar ml-auto" style={{ width: "14%" }} /></div>)}
-            <p className="text-[13px] text-muted text-center pt-2">Your wishes line up here, ranked by Kairos.<br />Add the thing you keep thinking about and see what it really costs.</p>
+            <p className="text-[13px] text-muted text-center pt-2">Your wishes line up here, ranked by {guide}.<br />Add the thing you keep thinking about and see what it really costs.</p>
           </div>
         )}
       </div>

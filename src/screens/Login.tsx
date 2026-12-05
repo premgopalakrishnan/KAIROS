@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ArrowRight, Mail } from "lucide-react";
-import { sb } from "@/lib/sb";
+import { callFn, sb } from "@/lib/sb";
 import { Pills } from "@/ui/kit";
 
 type Mode = "signin" | "link";
@@ -16,8 +16,19 @@ export default function Login() {
 
   const submit = async () => {
     setBusy(true); setMsg(null);
-    // a plain username (e.g. "judge1") is stored in Supabase Auth as judge1@kairos.app
-    const e = email.trim().includes("@") ? email.trim() : `${email.trim().toLowerCase()}@kairos.app`;
+    const typed = email.trim();
+    const isEmail = typed.includes("@");
+    if (mode === "link" && !isEmail) { setBusy(false); setMsg("Sign-in links go to an email address. Type the email on your profile, or sign in with your username and password."); return; }
+    if (mode !== "link" && !isEmail) {
+      // a username: the server looks up that login and signs in for it, then hands the session back
+      try {
+        const t = await callFn<{ access_token: string; refresh_token: string }>("signin", { username: typed, password: pw });
+        const { error } = await sb().auth.setSession(t);
+        if (error) setMsg(error.message);
+      } catch (err) { setMsg((err as Error).message); }
+      setBusy(false); return;
+    }
+    const e = typed.toLowerCase();
     if (mode === "link") {
       // links only for logins an admin has created
       const { error } = await sb().auth.signInWithOtp({ email: e, options: { emailRedirectTo: redirectTo, shouldCreateUser: false } });
@@ -58,7 +69,7 @@ export default function Login() {
         </div>
         <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
           <h2 className="text-[24px] font-extrabold tracking-tight">Welcome back</h2>
-          <p className="text-muted text-[13px] mt-1">Sign in with the login an admin gave you.</p>
+          <p className="text-muted text-[13px] mt-1">Sign in with your username or email. An email can also get a one-tap link.</p>
           <div className="mt-5"><Pills size="sm" stretch className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
             options={[{ value: "signin", label: "Password" }, { value: "link", label: "Email link" }]} /></div>
           <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
@@ -77,6 +88,39 @@ export default function Login() {
           <p className="text-[11.5px] text-muted mt-5">Single sign-on with Google and Microsoft is coming later.</p>
         </div>
       </section>
+    </main>
+  );
+}
+
+/* First sign-in of a login made from an email: they came in through the link, so they choose a password now.
+   The passkey comes next, on the lock screen. */
+export function SetPassword({ email }: { email: string }) {
+  const [pw, setPw] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async () => {
+    if (pw.length < 8) return setMsg("At least 8 characters.");
+    if (pw !== again) return setMsg("The two passwords don't match.");
+    setBusy(true); setMsg(null);
+    const { error } = await sb().auth.updateUser({ password: pw, data: { must_set_password: false } });
+    if (error) { setMsg(error.message); setBusy(false); }
+  };
+  return (
+    <main className="auth-main min-h-dvh grid place-items-center p-4">
+      <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
+        <h2 className="text-[24px] font-extrabold tracking-tight">Welcome to Kairos</h2>
+        <p className="text-muted text-[13px] mt-1">You&apos;re in as <b className="text-ink2">{email}</b>. Choose a password for next time; after that you&apos;ll set your 6-digit passkey.</p>
+        <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); save(); }}>
+          <label className="block"><span className="auth-label">New password</span>
+            <input className="auth-input" type="password" autoComplete="new-password" placeholder="8 or more characters" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+          <label className="block"><span className="auth-label">Type it again</span>
+            <input className="auth-input" type="password" autoComplete="new-password" placeholder="••••••••" value={again} onChange={(e) => setAgain(e.target.value)} /></label>
+          <button className="auth-btn" disabled={busy || !pw || !again}>{busy ? "Saving…" : <>Set password <ArrowRight size={15} /></>}</button>
+        </form>
+        {msg && <p className="text-[13px] text-ink2 mt-3">{msg}</p>}
+        <button className="text-[12px] text-muted underline mt-4" onClick={() => sb().auth.signOut()}>Sign out</button>
+      </div>
     </main>
   );
 }

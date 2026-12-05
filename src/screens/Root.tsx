@@ -4,7 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { sb } from "@/lib/sb";
 import { StoreProvider } from "@/lib/store";
 import { Mark } from "@/ui/kit";
-import Login from "./Login";
+import Login, { SetPassword } from "./Login";
 import Shell from "./Shell";
 
 export default function Root() {
@@ -19,6 +19,8 @@ export default function Root() {
 
   if (session === undefined) return <Splash />;
   if (!session) return <Login />;
+  // a login made from an email: the first sign-in comes through the link, so a password is chosen before anything else
+  if (session.user.user_metadata?.must_set_password) return <SetPassword email={session.user.email ?? ""} />;
   return (
     <StoreProvider key={session.user.id} uid={session.user.id} email={session.user.email ?? ""}>
       <Shell />

@@ -2,9 +2,12 @@
 import { useEffect, useState } from "react";
 import { callFn } from "@/lib/sb";
 import { sharedAsk } from "@/lib/shared-ask";
-import { facts, Portrait } from "./Chat";
+import { facts } from "./Chat";
+import { AnimatePresence } from "motion/react";
+import { Face, KLine, KTyping, type Tone } from "@/ui/KairosLine";
+import { useGuideName } from "@/lib/guide";
 import { moodFace, moodSay } from "@/lib/mood";
-import { ArrowRight, CalendarClock, Inbox, Lock, Repeat, Scissors, ShieldCheck, Sparkles, Target } from "lucide-react";
+import { ArrowRight, RefreshCw, CalendarClock, Inbox, Lock, Repeat, Scissors, ShieldCheck, Sparkles, Target } from "lucide-react";
 import { BUCKET_LABEL, BUCKETS, inr, monthOf, timeLabel } from "@/engine/budget";
 import type { Transaction } from "@/engine/types";
 import type { Kairos } from "@/lib/kairos";
@@ -21,10 +24,13 @@ export const askKairos = (q: string) => { try { sessionStorage.setItem("kairos.a
 /* Kairos says: his callouts for today, in the chat's voice. Each is a flag, a recommendation, praise or a heads-up,
    tinted to match; tap to go and act on it, or mark it done. Refreshed once a day or when new spends land. */
 type Callout = { text: string; mood?: string; kind?: string; go?: string };
-const KIND_LABEL: Record<string, string> = { flag: "Flag", recommendation: "Do this", praise: "Well done", info: "Heads-up" };
+const KIND_LABEL: Record<string, string> = { flag: "Needs you now", recommendation: "Do this", praise: "Well done", info: "Heads-up" };
+const RANK: Record<string, number> = { flag: 0, recommendation: 1, info: 2, praise: 3 };
+const TONE_OF: Record<string, Tone> = { flag: "flag", recommendation: "do", info: "info", praise: "good" };
 const cid = (c: Callout) => [...c.text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7).toString(36);
 export function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
   const { data, eye } = useStore();
+  const name = useGuideName();
   const n = data?.transactions?.length ?? 0;
   const key = `kairos.says2.${k.today}.${n}.${k.clarify.length}.${k.alerts.length}.${eye ? 1 : 0}`;
   const doneKey = `kairos.says.done.${k.today}`;
@@ -52,37 +58,40 @@ export function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void })
     return () => { live = false; };
   }, [key, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const finish = (c: Callout) => { const next = [...done, cid(c)]; setDone(next); try { localStorage.setItem(doneKey, JSON.stringify(next)); } catch {} };
-  const open = (items ?? []).filter((c) => !done.includes(cid(c)));
+  // most urgent first: what needs you now, then moves to make, heads-ups, and praise last
+  const open = (items ?? []).filter((c) => !done.includes(cid(c))).sort((a, b) => (RANK[a.kind ?? "info"] ?? 2) - (RANK[b.kind ?? "info"] ?? 2));
   const face = moodFace(open[0]?.mood);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { if (items !== null || failed) return; const t = setInterval(() => setTick((x) => x + 1), 1800); return () => clearInterval(t); }, [items, failed]);
+  const thinking = [`${name} is going through your records…`, "Checking what came in and what went out…", "Looking for what needs you today…", "Choosing his words. Mostly…"];
   return (
     <section className="card p-4 md:p-5 rise">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[16px] font-extrabold">Kairos says</h2>
-        <div className="flex items-center gap-2 text-[12px] text-muted">
-          {items && items.length > 0 && <span>{open.length ? `${open.length} open` : "all done"}{done.length ? ` · ${items.length - open.length} done` : ""}</span>}
-          <button type="button" className="chip h-7" onClick={() => { setDone([]); setFailed(false); try { localStorage.removeItem(doneKey); } catch {} setNonce((x) => x + 1); }}>Ask again</button>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Face face={items === null ? (failed ? "neutral" : "thinking") : open.length ? face : "pleased"} size={40} />
+          <div className="min-w-0">
+            <h2 className="text-[16px] font-extrabold leading-tight">{name} says</h2>
+            <p className="text-[12px] text-muted truncate">{items === null ? (failed ? "Couldn't reach him just now" : "Thinking…") : open.length ? `${open.length} thing${open.length === 1 ? "" : "s"} for today${done.length ? ` · ${items.length - open.length} done` : ""}` : "All dealt with today"}</p>
+          </div>
         </div>
+        <button type="button" className="chip h-8 shrink-0" onClick={() => { setDone([]); setFailed(false); try { localStorage.removeItem(doneKey); } catch {} setNonce((x) => x + 1); }}><RefreshCw size={12} /> Ask again</button>
       </div>
-      <div className="ks mt-3">
-        <div className="ks-face" aria-hidden><Portrait face={items === null ? (failed ? "neutral" : "thinking") : open.length ? face : "pleased"} size="sm" nod={0} /></div>
-        <div className="ks-body">
-          {items === null && !failed && <div className="ks-bubble ks-wait">Kairos is going through your records…</div>}
-          {items === null && failed && <div className="ks-bubble">Kairos couldn&apos;t be reached just now. Your numbers are all here on Home; tap <b>Ask again</b> for his take.</div>}
-          {items?.length === 0 && <div className="ks-bubble">Nothing to scold you about yet. Add a few spends and I will.</div>}
-          {items && items.length > 0 && !open.length && <div className="ks-bubble ks-praise">All dealt with. Even I have nothing to add. Rare.</div>}
-          {open.map((c, i) => (
-            <div key={cid(c)} className={`ks-bubble ks-${c.kind ?? "info"} rise`} style={{ animationDelay: `${i * 70}ms` }}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="ks-tag">{KIND_LABEL[c.kind ?? "info"] ?? "Heads-up"}{moodSay(c.mood) ? ` · Kairos ${moodSay(c.mood)}` : ""}</span>
-                <span className="flex gap-1 shrink-0">
-                  {c.go && <button type="button" className="ks-act" onClick={() => onGo(c.go as Route)}>Open</button>}
-                  <button type="button" className="ks-act" aria-label="Mark done" onClick={() => finish(c)}>Done</button>
-                </span>
-              </div>
-              <div className="mt-1">{c.text}</div>
-            </div>
-          ))}
-        </div>
+      <div className="kc-list mt-4">
+        {items === null && !failed && <KTyping text={thinking[tick % thinking.length]} />}
+        {items === null && failed && <KLine face="neutral">I couldn&apos;t be reached just now. Your numbers are all here on Home; tap <b>Ask again</b> for my take.</KLine>}
+        {items?.length === 0 && <KLine face="neutral">Nothing to scold you about yet. Add a few spends and I will.</KLine>}
+        {items && items.length > 0 && !open.length && <KLine face="pleased" tone="good">All dealt with. Even I have nothing to add. Rare.</KLine>}
+        <AnimatePresence initial={false}>
+          {open.map((c, i) => {
+            const kind = c.kind ?? "info";
+            return (
+              <KLine key={cid(c)} i={i} face={moodFace(c.mood)} tone={TONE_OF[kind] ?? "info"} label={KIND_LABEL[kind] ?? "Heads-up"} note={moodSay(c.mood) ? `${name} ${moodSay(c.mood)}` : undefined}
+                actions={<>{c.go && <button type="button" className="kc-act" onClick={() => onGo(c.go as Route)}>Open <ArrowRight size={11} className="inline -mt-px" /></button>}<button type="button" className="kc-act" aria-label="Mark done" onClick={() => finish(c)}>Done</button></>}>
+                {c.text}
+              </KLine>
+            );
+          })}
+        </AnimatePresence>
       </div>
     </section>
   );
@@ -186,6 +195,7 @@ function Panel({ title, color, rows, onClick }: { title: string; color: string; 
 const ICON = { shield: ShieldCheck, cut: Scissors, repeat: Repeat, target: Target, inbox: Inbox, lock: Lock, calendar: CalendarClock } as const;
 
 export function DailyDose({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
+  const guide = useGuideName();
   const m = timeMeter(k);
   const dose = dailyDose(k, m.days);
   return (
@@ -200,7 +210,7 @@ export function DailyDose({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         {dose.map((d, i) => <DoseRow key={d.id} d={d} n={i + 1} onGo={onGo} />)}
         {dose.length === 0 && <div className="text-[13px] text-muted">Add a few days of spending and Kairos will have moves for you.</div>}
       </div>
-      <button className="btn btn-primary mt-3 w-full justify-center" onClick={() => askKairos(DOSE_ASK)}><Sparkles size={15} /> Ask Kairos for a plan</button>
+      <button className="btn btn-primary mt-3 w-full justify-center" onClick={() => askKairos(DOSE_ASK)}><Sparkles size={15} /> Ask {guide} for a plan</button>
     </section>
   );
 }
