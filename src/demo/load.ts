@@ -18,8 +18,8 @@ const MONEY_TABLES = ["mail_items", "upcoming", "wishes", "transactions", "merch
 
 /** Admin: wipe Kairos back to a blank first-run (logins and connected mailboxes stay), so anyone can go through setup again. */
 export async function resetKairos(sb: SupabaseClient) {
-  // what Kairos said about the old data goes too
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith("kairos.review.") || k === "kairos.nextOff") localStorage.removeItem(k); } catch {}
+  // what Kairos said about the old data goes too: his Plan reads, Home callouts, ticked-off items, wish notes
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("kairos.") && k !== "kairos.eye") localStorage.removeItem(k); } catch {}
   const { data: h } = await sb.from("households").select("id").order("created_at").limit(1).single();
   if (!h) throw new Error("Household not found");
   await sb.from("households").update({ focus_goal_id: null }).eq("id", h.id);
@@ -55,11 +55,12 @@ export async function loadDummy(sb: SupabaseClient, onStep?: (s: string) => void
     const { count } = await sb.from("wishes").select("id", { count: "exact", head: true });
     if (!count) {
       const r = (x: number) => Math.max(500, Math.round(x / 500) * 500);
-      await sb.from("wishes").insert([
+      const { error: we } = await sb.from("wishes").insert([
         { user_id: h.id, name: "Noise-cancelling headphones", amount: r(income * 0.03), priority: 1 },
         { user_id: h.id, name: "Weekend trip", amount: r(income * 0.1), priority: 2 },
         { user_id: h.id, name: "New phone", amount: r(income * 0.4), priority: 3 },
       ]);
+      if (we) throw new Error("wishes: " + we.message);
       if (!Number(h.wish_monthly)) await sb.from("households").update({ wish_monthly: r(income * 0.03) }).eq("id", h.id);
     }
     // the reminders the history would have produced (bill due, line running hot, income in)
