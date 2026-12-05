@@ -68,7 +68,7 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
     toast("Marked as a refund. Not counted as income.");
   };
 
-  const [list, setList] = useState<"questions" | "money" | "mailask" | "proof" | "dupes" | "bills" | "payees" | "mail">("questions");
+  const [list, setList] = useState<"questions" | "money" | "mailask" | "proof" | "dupes" | "owed" | "bills" | "payees" | "mail">("questions");
   const debits = queue.filter((t) => t.direction === "debit");
   const credits = queue.filter((t) => t.direction === "credit");
   const { data } = useStore();
@@ -78,7 +78,8 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
   const asks = (data!.mailItems ?? []).filter((m) => m.verdict in ord).sort((a, b) => ord[a.verdict] - ord[b.verdict]);
   // Quick Add entries paid by card, UPI or bank: counted at once, but nothing from the bank has shown them yet
   const unproven = (k.txns as Transaction[]).filter((t) => t.source === "manual" && t.channel !== "cash" && (t.origin ?? "manual") === "manual" && !t.cleared_by_statement && !t.is_demo).sort((a, b) => b.txn_date.localeCompare(a.txn_date));
-  const bills = (data!.upcoming ?? []).filter((u) => u.status === "open");
+  const bills = (data!.upcoming ?? []).filter((u) => u.status === "open" && u.direction !== "in");
+  const owed = (data!.upcoming ?? []).filter((u) => u.status === "open" && u.direction === "in");
   const mail = (data!.mailItems ?? []).filter((m) => !["transaction", "ask", "awaiting", "pick", "resolved", "linked", "invoice"].includes(m.verdict));
   const lists = [
     { v: "questions" as const, t: "Questions for you", sub: "money out, purpose unknown", n: debits.length, hot: true },
@@ -86,6 +87,7 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
     { v: "mailask" as const, t: "Emails to check", sub: "money mentioned, not from a bank", n: asks.length, hot: true },
     { v: "proof" as const, t: "Evidence missing", sub: "added by you, not seen in the bank yet", n: unproven.length, hot: true },
     { v: "dupes" as const, t: "Possible duplicates", sub: "same amount, day and payee, twice", n: k.dupes.length, hot: true },
+    { v: "owed" as const, t: "Still owed to you", sub: "the rest of a part payment", n: owed.length },
     { v: "bills" as const, t: "Bills on the way", sub: "invoices found in the mailbox", n: bills.length },
     { v: "payees" as const, t: "Remembered payees", sub: "answered once, applied always", n: payees.length },
     { v: "mail" as const, t: "Not money emails", sub: "seen in the mailbox, not counted", n: mail.length },
@@ -108,13 +110,14 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">{lists.find((l) => l.v === list)!.t}</h2>
-        <p className="text-[12.5px] text-muted mb-1">{list === "questions" ? "Pick what each payment was, or say it in your own words and Kairos works out where it goes. It files this one and every future payment to the same payee." : list === "money" ? "Is it income, a refund, or your own money moving between accounts?" : list === "mailask" ? "Mails from every folder that talk about money but aren't a bank's own alert: gift cards, salary mails, invoices, money asked for or promised, and anything that looks like a scam. Kairos records nothing on a mail alone. Say yes and it waits here until the money shows up in your bank (an alert or a statement) or you give the bank reference number." : list === "proof" ? "Payments you added yourself by card, UPI or bank. They already count in your Ledger and budgets. Each one closes by itself when the bank shows it: a bank alert, or a statement you upload. Kairos checks every morning, and straight after every statement." : list === "dupes" ? "Kairos already merges repeat alerts it can prove: the same bank reference number, or a second mail in the same thread for the same amount. Different amounts or different reference numbers are kept as separate payments. These are the ones it could not prove either way." : list === "bills" ? "Invoices and bills from the mailbox. They count as costs still to come in Plan, and close themselves when the payment lands." : list === "payees" ? "Change a payee's category and every future payment follows." : "Emails the scan read but did not count: offers, OTPs, statements and anything that is not a bank alert."}</p>
+        <p className="text-[12.5px] text-muted mb-1">{list === "questions" ? "Pick what each payment was, or say it in your own words and Kairos works out where it goes. It files this one and every future payment to the same payee." : list === "money" ? "Is it income, a refund, or your own money moving between accounts?" : list === "mailask" ? "Mails from every folder that talk about money but aren't a bank's own alert: gift cards, salary mails, invoices, money asked for or promised, and anything that looks like a scam. Kairos records nothing on a mail alone. Say yes and it waits here until the money shows up in your bank (an alert or a statement) or you give the bank reference number." : list === "proof" ? "Payments you added yourself by card, UPI or bank. They already count in your Ledger and budgets. Each one closes by itself when the bank shows it: a bank alert, or a statement you upload. Kairos checks every morning, and straight after every statement." : list === "dupes" ? "Kairos already merges repeat alerts it can prove: the same bank reference number, or a second mail in the same thread for the same amount. Different amounts or different reference numbers are kept as separate payments. These are the ones it could not prove either way." : list === "owed" ? "When a mail says only part of a sum was paid, the part is recorded once your bank shows it, and the rest waits here. Mark each instalment as it arrives; it closes when the whole sum is in." : list === "bills" ? "Invoices and bills from the mailbox. They count as costs still to come in Plan, and close themselves when the payment lands." : list === "payees" ? "Change a payee's category and every future payment follows." : "Emails the scan read but did not count: offers, OTPs, statements and anything that is not a bank alert."}</p>
         <div className="divide-y divide-[color:var(--glass-edge)]">
           {list === "questions" && debits.map((t) => <AskRow key={t.id} t={t} k={k} onSpend={asSpend} onTransfer={asTransfer} />)}
           {list === "money" && credits.map((t) => <MoneyRow key={t.id} t={t} k={k} onIncome={asIncome} onNew={newStream} onRefund={asRefund} onTransfer={asTransfer} />)}
           {list === "mailask" && asks.map((m) => <MailAskRow key={m.id} m={m} k={k} toast={toast} />)}
           {list === "proof" && unproven.map((t) => <ProofRow key={t.id} t={t} toast={toast} />)}
           {list === "dupes" && k.dupes.map((t) => <DupeRow key={t.id} t={t} k={k} toast={toast} />)}
+          {list === "owed" && owed.map((u) => <OwedRow key={u.id} u={u} toast={toast} />)}
           {list === "bills" && bills.map((u) => (
             <div key={u.id} className="py-3 flex items-center gap-3">
               <div className="min-w-0 flex-1"><div className="font-semibold text-[14px] truncate">{u.title}</div><div className="text-[12px] text-muted">{u.due_date ? `due ${fmtDate(u.due_date)}` : "no due date in the mail"} · marked paid when the debit lands</div></div>
@@ -131,7 +134,7 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
             </div>
           ))}
         </div>
-        {((list === "questions" && !debits.length) || (list === "money" && !credits.length) || (list === "mailask" && !asks.length) || (list === "proof" && !unproven.length) || (list === "dupes" && !k.dupes.length) || (list === "bills" && !bills.length) || (list === "payees" && !payees.length) || (list === "mail" && !mail.length)) && (
+        {((list === "questions" && !debits.length) || (list === "money" && !credits.length) || (list === "mailask" && !asks.length) || (list === "proof" && !unproven.length) || (list === "dupes" && !k.dupes.length) || (list === "owed" && !owed.length) || (list === "bills" && !bills.length) || (list === "payees" && !payees.length) || (list === "mail" && !mail.length)) && (
           <div className="py-8 text-center text-ink2"><Check className="mx-auto mb-2 t-ok" size={30} />Nothing here. All clear.</div>
         )}
       </section>
@@ -256,7 +259,16 @@ function MailAskRow({ m, k, toast }: { m: import("@/lib/store").MailItem; k: Kai
     patch((d) => ({ ...d, mailItems: (d.mailItems ?? []).map((x) => (x.id === m.id ? { ...x, ...change } as typeof x : x)) }));
     await sb().from("mail_items").update(change).eq("id", m.id);
   };
-  const real = async () => { setBusy(true); await setMail({ verdict: "awaiting", amount: amount || null, direction: dir }); setBusy(false); toast("Noted. It stays in Clarify until the money shows up in your bank or you add the reference number."); };
+  // a part payment: the part waits for proof like any other; the rest is kept as money still owed, so it is never forgotten
+  const total = m.total_amount && amount && m.total_amount > amount ? m.total_amount : 0;
+  const real = async () => {
+    setBusy(true);
+    await setMail({ verdict: "awaiting", amount: amount || null, direction: dir });
+    if (total && dir === "credit") await sb().from("upcoming").insert({ title: m.subject?.slice(0, 120) || "Part payment", amount: total - amount, direction: "in", counterparty: m.merchant || m.sender || null, status: "open", source_ref: `owed:${m.ref}` });
+    setBusy(false);
+    toast(total ? `Noted. ${inr(amount)} waits for your bank to show it; ${inr(total - amount)} is kept under Still owed to you.` : "Noted. It stays in Clarify until the money shows up in your bank or you add the reference number.");
+    if (total) refresh(["upcoming"]);
+  };
   const ignore = async () => { setBusy(true); await setMail({ verdict: "resolved" }); setBusy(false); toast(flag === "suspicious" ? "Ignored. Don't click its links or reply." : "Ignored. It won't be counted."); };
   const linked = async (id?: string) => { setBusy(true); await setMail({ verdict: "resolved", reason: "matched", matched_txn: id ?? match?.id ?? null, candidates: null }); setBusy(false); toast("Matched to the payment already in your bank. Nothing counted twice."); };
   const record = async (giftCard = false) => {
@@ -277,6 +289,7 @@ function MailAskRow({ m, k, toast }: { m: import("@/lib/store").MailItem; k: Kai
           <div className="flex items-center gap-2 flex-wrap"><span className={`pill ${cls}`}>{label}</span>{waiting && <span className="pill p-warn">Waiting for proof</span>}{picking && <span className="pill p-bad">Pick the match</span>}</div>
           <div className="font-semibold text-[14px] truncate mt-1">{m.subject || "(no subject)"}</div>
           <div className="text-[12px] text-muted truncate">from {m.sender} · {fmtDate(m.received_at)}</div>
+          {total > 0 && <div className="text-[12.5px] mt-1"><span className="pill p-warn">Part payment</span> <b className="num"><Money v={amount} /></b> of <b className="num"><Money v={total} /></b> · <b className="num"><Money v={total - amount} /></b> would still be due</div>}
         </div>
         {amount ? <b className={`num shrink-0 ${dir === "credit" ? "t-ok" : ""}`}>{dir === "credit" ? "+" : "−"}<Money v={amount} /></b> : null}
       </div>
@@ -389,6 +402,40 @@ function DupeRow({ t, k, toast }: { t: Transaction; k: Kairos; toast: (m: string
       <div className="flex flex-wrap gap-2">
         <button className="chip h-8" data-on="true" disabled={busy} onClick={same}>One payment: count it once</button>
         <button className="chip h-8" disabled={busy} onClick={different}>Two payments: keep both</button>
+      </div>
+    </div>
+  );
+}
+
+/* the rest of a part payment: someone still owes it. Each instalment is marked as it arrives; the line closes when it's all in */
+function OwedRow({ u, toast }: { u: import("@/lib/store").UpcomingItem; toast: (m: string) => void }) {
+  const { refresh } = useStore();
+  const [amt, setAmt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const left = Math.max(0, u.amount - (u.received ?? 0));
+  const got = Number(amt.replace(/[^\d.]/g, "")) || 0;
+  const mark = async (n: number) => {
+    if (n <= 0) return toast("How much came in?");
+    setBusy(true);
+    const received = (u.received ?? 0) + Math.min(n, left);
+    const done = received >= u.amount - 1;
+    const { error } = await sb().from("upcoming").update({ received, status: done ? "paid" : "open" }).eq("id", u.id);
+    setBusy(false); setAmt("");
+    if (error) return toast(error.message);
+    toast(done ? "All of it is in. Closed." : `Noted. ${inr(u.amount - received)} still owed. The money itself counts when your bank shows it.`);
+    refresh(["upcoming"]);
+  };
+  return (
+    <div className="py-3 space-y-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{u.counterparty || u.title}</div><div className="text-[12px] text-muted truncate">{u.title}{u.received ? ` · ${inr(u.received)} received so far` : ""}</div></div>
+        <div className="text-right shrink-0"><b className="num t-ok"><Money v={left} /></b><div className="text-[11px] text-muted">still owed</div></div>
+      </div>
+      <div className="flex flex-wrap gap-2 items-center">
+        <input className="input input-sm w-[150px] text-right num" inputMode="numeric" placeholder="₹ came in" value={got ? "₹" + got.toLocaleString("en-IN") : ""} onChange={(e) => setAmt(e.target.value.replace(/[^\d]/g, ""))} aria-label="Amount that came in" />
+        <button className="btn btn-primary h-8 px-3 text-[12.5px]" disabled={busy || !got} onClick={() => mark(got)}>Mark received</button>
+        <button className="chip h-8" disabled={busy} onClick={() => mark(left)}>All of it came in</button>
+        <button className="chip h-8" disabled={busy} onClick={async () => { await sb().from("upcoming").update({ status: "dismissed" }).eq("id", u.id); refresh(["upcoming"]); }}>Written off</button>
       </div>
     </div>
   );

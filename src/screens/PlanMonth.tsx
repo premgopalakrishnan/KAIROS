@@ -303,7 +303,9 @@ export function MonthView() {
   const { data, eye } = useStore();
   const m = useMemo(() => monthRead(k), [k]);
   const name = longMonth(k.today);
-  const invoices = (data?.upcoming ?? []).filter((u) => u.status === "open");
+  const invoices = (data?.upcoming ?? []).filter((u) => u.status === "open" && u.direction !== "in");
+  // money someone still owes you: the rest of a part payment, waiting to come in
+  const owed: Dated[] = (data?.upcoming ?? []).filter((u) => u.status === "open" && u.direction === "in" && u.amount - (u.received ?? 0) > 0).map((u) => ({ key: u.id, date: u.due_date, label: u.counterparty ? `${u.counterparty}, still owed` : u.title, note: u.received ? `${inr(u.received)} received so far · not counted until it lands` : "the rest of a part payment · not counted until it lands", amount: u.amount - (u.received ?? 0), tag: ["Owed", "p-warn"] as [string, string] }));
   const endOfMonth = k.today.slice(0, 8) + String(m.dim).padStart(2, "0");
   const onDay = (d: number | null | undefined) => (d ? k.today.slice(0, 8) + String(Math.min(d, m.dim)).padStart(2, "0") : null);
   const out: Dated[] = [
@@ -340,7 +342,7 @@ export function MonthView() {
 
       <div className="grid gap-4 lg:grid-cols-2 items-stretch">
         <DatedList today={k.today} icon={<ArrowUpRight size={16} />} title={`Still to go out in ${name}`} sub={savingLeft > 0 ? `Bills and everyday spending. The ${inr(savingLeft)} for your own savings is listed last and is not in the total.` : "Bills not yet paid, and everyday spending for the days left."} rows={out} total={outLeft} totalLabel="still to be spent" empty={`Everything for ${name} has gone out.`} />
-        <DatedList today={k.today} icon={<ArrowDownLeft size={16} />} title={`Still to come in during ${name}`} sub={got.length ? `${inr(m.income.received)} is already in.` : "Nothing has arrived yet this month."} rows={[...inn, ...gotRows]} total={m.income.toCome} totalLabel="still to arrive" sign="+" tone="t-ok" empty={`All of ${name}'s income has arrived.`} />
+        <DatedList today={k.today} icon={<ArrowDownLeft size={16} />} title={`Still to come in during ${name}`} sub={got.length ? `${inr(m.income.received)} is already in.` : "Nothing has arrived yet this month."} rows={[...inn, ...owed, ...gotRows]} total={m.income.toCome} totalLabel="still to arrive" sign="+" tone="t-ok" empty={`All of ${name}'s income has arrived.`} />
       </div>
 
       <LineBoard lines={m.lines} today={k.today} />
@@ -391,7 +393,7 @@ export function NextView() {
   const ym = n.month.slice(0, 7);
   const dimNext = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
   const onDay = (d: number | null) => (d ? `${ym}-${String(Math.min(d, dimNext)).padStart(2, "0")}` : null);
-  const invoices = (data?.upcoming ?? []).filter((u) => u.status === "open" && u.due_date && u.due_date.slice(0, 7) === ym);
+  const invoices = (data?.upcoming ?? []).filter((u) => u.status === "open" && u.direction !== "in" && u.due_date && u.due_date.slice(0, 7) === ym);
   const basisWord = n.basis === "budget" ? "your targets" : n.basis === "last" ? "last month" : "your three-month average";
   const out: Dated[] = [
     ...n.fixed.filter((x) => !off.has(x.id)).map((x) => ({ key: x.id, date: onDay(x.dueDay), label: x.name, note: x.dueDay ? "fixed commitment" : "fixed commitment · add its due day in Configure", amount: x.amount, tag: ["Bill", "p-acc"] as [string, string] })),

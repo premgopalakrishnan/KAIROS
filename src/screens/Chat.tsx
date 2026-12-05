@@ -80,7 +80,8 @@ export function facts(k: Kairos, question: string) {
     spend_by_store_this_month: sum(thisMonth, (t) => k.merchantName(t)).slice(0, 10),
     online_shopping_this_month: sum(thisMonth.filter((t) => t.online), (t) => k.merchantName(t)),
     budget_vs_spent: k.status.lines.map((l) => ({ label: l.cat.name, value: Math.round(l.spent), note: `target ₹${Math.round(l.target)}, ${Math.round(l.pct * 100)}% used, ${l.state}, bucket ${l.bucket}` })),
-    wish_list: k.wishes.map((x) => ({ label: x.wish.name, value: x.wish.amount, note: `${x.state === "ready" ? "ready now" : x.state === "soon" ? `in about ${x.months} months` : "hold for now"}, ${timeLabel(x.days)} of extra work` })),
+    // who added each wish goes as an id the server turns into a first name ("wanted by Piyush")
+    wish_list: k.wishes.map((x) => ({ label: x.wish.name, value: x.wish.amount, note: `${x.state === "ready" ? "ready now" : x.state === "soon" ? `in about ${x.months} months` : "hold for now"}, ${timeLabel(x.days)} of extra work${x.wish.added_by ? `, wanted by uid:${x.wish.added_by}` : ""}` })),
     income_this_month: k.inc.map((s) => ({ label: s.stream.label ?? s.stream.kind, value: s.received, note: `expected ₹${s.stream.amount_monthly} by day ${s.dueDay}, ${s.state}` })),
     spend_by_bucket_this_month: sum(thisMonth, (t) => BUCKET_WORD[k.bucketOf(t)] ?? "Other"),
     ...byMonth(k),

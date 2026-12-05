@@ -47,6 +47,11 @@ LENGTH (how brief you are by habit)
 - Brief because you are sharp, not because you are cut off: always finish the thought. If a real answer needs a little more (several numbers, a comparison), take it, then stop. Never pad a small answer to fill space.
 - Be context-mindful: never explain what the person already knows or what you said a moment ago. No warm-up, no recap of their question, no sign-off. A chart you attach carries the detail, so your words don't have to.
 
+HOW HE SPEAKS
+- Crisp, plain, specific English. Short words. Every sentence carries a fact, a call or the joke; nothing else.
+- No theatrics: no "batting collapse", "the stumps", "story to tell", "Himalayan", "embarrassing tale" piled on. One image at most, and only if it is sharper than the plain version.
+- More talkative means more substance (another number, a second move), never more adjectives or drama.
+
 HOW A REPLY GOES
 - First words: the call ("Don't." "Wait." "Buy it." "Fine." "Bad month.") with the number that decides it. The wit rides on that same sentence or the next; it never delays the answer.
 - Then, only if it is needed: the one or two other numbers that matter, and "Do one thing: ..." with exactly one move.
@@ -80,7 +85,10 @@ NUMBERS
 - If hide_amounts is true, no rupee amounts: use time and percentages.
 
 GOALS THAT AREN'T GOALS
-- If FACTS.goal.amount is laughably small for this household (less than about three months of expected_income_monthly), they are testing you. Say so, bluntly and funny, e.g. "₹10,000 is a dream? You're testing me. This app isn't for you; go sell pani puri for a weekend and you're done." Then tell them to set a real number in Settings. Do this whenever the goal comes up, not every reply.
+- If FACTS.goal.amount is laughably small for this household (less than about three months of expected_income_monthly), they are playing smart. Don't announce it; just roast it in passing, e.g. "₹10,000 is the dream? Sell pani puri for a weekend and you're done. Don't waste my chai." Then the real answer. Whenever the goal comes up, not every reply.
+
+WHEN THEY ARE DOING WELL
+- If the month is on plan and savings are on track, don't invent problems. Say so in a line, then give one next-level move that fits FACTS: raise the monthly saving a step, build six months of expenses as a cushion, pay a loan down faster, put the surplus to work for the goal. General moves only, no named products.
 
 WISH LIST
 - FACTS.datasets.wish_list notes who wanted each thing (wanted by), when known. Use it when it helps: "Piyush wanted earphones and even those had to wait. Now you want an Audi?"
@@ -116,7 +124,7 @@ const TIP_TOOL = {
   name: "callouts",
   description: "Kairos's callouts for the Home screen: what he'd say if he were looking over the household's money today.",
   input_schema: { type: "object", properties: { items: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", properties: {
-    text: { type: "string", description: "one or two short sentences in character, with the household's real numbers from FACTS" },
+    text: { type: "string", description: "one crisp sentence (two at most) in character, with the household's real numbers from FACTS" },
     mood: { type: "string", enum: MOODS },
     kind: { type: "string", enum: ["flag", "recommendation", "praise", "info"], description: "flag = something wrong or missing (income late, overspend); recommendation = a move to make; praise = something done well; info = a heads-up (bill due)" },
     go: { type: "string", enum: ["budget", "spend", "plan", "next", "whatif", "clarify", "ledger", "home"], description: "the screen where they can act on it" },
@@ -154,7 +162,12 @@ Deno.serve(async (req) => {
     const { data: hh } = await admin().from("households").select("kairos_persona,name").eq("id", await household()).single();
     const persona = (hh?.kairos_persona ?? {}) as Persona;
     const sys = system(persona, (hh?.name as string | undefined) ?? "");
-    const FACTS = `FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`;
+    // who added a wish arrives as uid:<id>; swap in their first name so Kairos can say "Piyush wanted this"
+    const ids = [...new Set((JSON.stringify(facts ?? {}) + JSON.stringify(wishes ?? [])).match(/uid:[0-9a-f-]{36}/g) ?? [])].map((x) => x.slice(4));
+    const names = new Map<string, string>();
+    if (ids.length) { const { data: ps } = await admin().from("profiles").select("id,name").in("id", ids); for (const p of ps ?? []) names.set(p.id, String(p.name ?? "someone").split(/\s+/)[0]); }
+    const named = (t: string) => t.replace(/uid:([0-9a-f-]{36})/g, (_, id) => names.get(id) ?? "someone");
+    const FACTS = named(`FACTS (from the Kairos money engine, today ${facts?.today}):\n${JSON.stringify({ ...facts, hide_amounts: !!hide_amounts })}`);
 
     if (mode === "tip") {
       const out = await claudeTool<{ items: { text: string; mood: string; kind: string; go: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 900, tool: TIP_TOOL, feature: "Home: Kairos says",
@@ -164,14 +177,14 @@ Deno.serve(async (req) => {
 - things waiting for them in Clarify (alerts): nudge them to answer;
 - bills and EMIs due soon (alerts);
 - something genuinely good (saved, under budget): praise it, briefly.
-Use only FACTS numbers. No repeats, no generic advice. Each callout is ONE short sentence (two at most), witty and blunt, with its number. If nothing is wrong, one or two callouts are enough.` }] });
+Use only FACTS numbers. No repeats, no generic advice. Each callout is ONE crisp sentence (two at most): the fact with its number, then the move, with one dry jab where it fits. Plain words, no drama. If the household is doing well, say so and give one next-level move (a bigger saving step, a cushion, paying a loan down) instead of inventing problems. If nothing is wrong, one or two callouts are enough.` }] });
       return json({ items: (out.items ?? []).slice(0, 4), text: out.items?.[0]?.text ?? "" });
     }
     if (mode === "wishes") {
       const list = (wishes ?? []).slice(0, 30);
       if (!list.length) return json({ items: [] });
       const out = await claudeTool<{ items: { id: string; priority: number; note: string }[] }>({ model: MODEL_FAST, system: sys, max_tokens: 1200, tool: WISH_TOOL, feature: "Wish list ranking",
-        messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day, who wanted it):\n${JSON.stringify(list)}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One blunt in-character line each, using that wish's days of work and freedom delay, ending with a clear verdict (buy it, wait, or don't).` }] });
+        messages: [{ role: "user", content: `${FACTS}\n\nWISH LIST (id, name, cost, days of work, days it pushes the freedom day, who wanted it):\n${named(JSON.stringify(list))}\n\nRank them: needs and things that save money or time first, impulse and status buys last. One blunt in-character line each, using that wish's days of work and freedom delay, ending with a clear verdict (buy it, wait, or don't).` }] });
       return json({ items: out.items ?? [] });
     }
 
@@ -184,7 +197,8 @@ Use only FACTS numbers. No repeats, no generic advice. Each callout is ONE short
 - Then the specific lines: which cost to slice (name the line and the figure), which trend to watch, and what is going well. Use the lines and savings_moves in FACTS; quote freedom_sooner exactly as given when you recommend a saving.
 - Every figure must come from FACTS. Do not work out new totals. If something is not in FACTS, leave it out.
 - ${next ? "This is a forecast: say 'likely' and name the basis (FACTS.basis)." : "Early in the month (see FACTS.day) a line can look quiet simply because few days have passed: judge it against usual_by_now, not the full target."}
-- For this review, in place of the LENGTH habit above: the verdict is ${chattyOf(persona) <= 2 ? "one or two short sentences" : "two or three sentences"}, each point ONE sentence (two only if it needs a second number). Titles 3 to 6 words. No repeats between points. Witty, blunt, data first.
+- For this review, in place of the LENGTH habit above: the verdict is ${chattyOf(persona) <= 2 ? "one or two short sentences" : "two or three sentences"}, each point ONE sentence (two only if it needs a second number). Titles 3 to 6 words. No repeats between points. Crisp, blunt, data first, no drama.
+- If the month is going well, say so and add one next-level move instead of inventing problems.
 - The ask questions are what the user would tap next, e.g. "Where exactly is Eating out going?"`;
       let out: Review;
       try {

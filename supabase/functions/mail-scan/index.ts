@@ -18,7 +18,8 @@ const tool = (cats: string[]) => ({
       flag: { type: "string", enum: ["gift_card", "salary", "payment_claim", "money_request", "invoice_sent", "refund", "suspicious", "other"], description: "for unsure: what kind of money mention it is" },
       question: { type: "string", description: "for unsure: one short, plain question to ask the person, e.g. 'It's a ₹2,000 Google Play gift card. Are you using it? Should I record it as income?'" },
       merchant: { type: "string", description: "shop, person or company on the other side, cleaned up" },
-      amount: { type: "number" },
+      amount: { type: "number", description: "the money that actually moved; for a part payment, only the part paid" },
+      total: { type: "number", description: "for a part payment only: the whole sum it is part of (e.g. 200000 for '30,000 of the 2 lakhs'); else leave out" },
       date: { type: "string", description: "YYYY-MM-DD the money moved, as printed in the alert itself (alerts are day-first), never the day it was forwarded. For invoice_due: the due date if printed, else empty" },
       ref: { type: "string", description: "the bank's own reference number for this transaction exactly as printed (UPI transaction reference no., txn id, RRN, cheque no.); empty if none is printed" },
       direction: { type: "string", enum: ["debit", "credit"] },
@@ -49,7 +50,7 @@ unsure: any other mail that talks about this household's money but is not a bank
 - suspicious: it looks like a scam or phishing: prizes, lottery, urgent KYC, asks for OTP, PIN or card details, odd links, sender name not matching the address. Say so plainly in the question ("This looks like a scam: it asks for your card details. Did you share anything?");
 - other: anything else about money.
 Give amount, direction (credit for money coming in, debit for money going out) and merchant (the person or company) when the mail says them.
-Part payments: when the mail says only part of a larger sum was paid ("I've sent 30,000 of the 2 lakhs", "first instalment of ₹50,000 towards ₹3,00,000"), amount is the part actually paid, and the question says both, plainly: "Piyush says he paid ₹30,000 of the ₹2,00,000. Did ₹30,000 reach your account? ₹1,70,000 would still be due." Never record the whole sum as paid.
+Part payments: when the mail says only part of a larger sum was paid ("I've sent 30,000 of the 2 lakhs", "first instalment of ₹50,000 towards ₹3,00,000"), amount is the part actually paid, total is the whole sum, and the question says both, plainly: "Piyush says he paid ₹30,000 of the ₹2,00,000. Did ₹30,000 reach your account? ₹1,70,000 would still be due." Never record the whole sum as paid.
 
 not_money, with a 1-4 word reason, only for mails with nothing to ask:
 - "promo": offers, cashback offers, loan or card offers, newsletters;
@@ -67,7 +68,7 @@ Dates: the date is the day the money moved, as printed in the alert. A forwarded
 
 Rules: be literal; take amounts and dates exactly as printed, never guess or round. Merchant cleaned up ("Swiggy", "Ravi Kumar"). Payment-gateway descriptors hide the real shop: read through them when the shop is plain ("RAZPBLINKCOMMERCE" or "RAZP*BLINKIT" is Blinkit, "PAYU*SWIGGY" is Swiggy); if it is not plain, keep the descriptor as printed. Return only the fields asked.`;
 
-type Item = { i: number; kind: "bank_alert" | "order_receipt" | "invoice_due" | "not_money" | "unsure"; flag?: string; question?: string; reason?: string; merchant?: string; amount?: number; date?: string; ref?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
+type Item = { i: number; kind: "bank_alert" | "order_receipt" | "invoice_due" | "not_money" | "unsure"; flag?: string; question?: string; reason?: string; merchant?: string; amount?: number; total?: number; date?: string; ref?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
 
 async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
   const out: Item[] = [];
@@ -178,7 +179,7 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       const m = fresh[it.i];
       if (!m) continue;
       if (it.kind === "unsure") {
-        logs.push({ ...log(m, "ask", it.flag ?? "other"), question: it.question ?? "Is this real money? Should I record it?", amount: it.amount ?? null, direction: it.direction ?? null, merchant: it.merchant ?? null, txn_date: /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") ? it.date : m.date.slice(0, 10) });
+        logs.push({ ...log(m, "ask", it.flag ?? "other"), question: it.question ?? "Is this real money? Should I record it?", amount: it.amount ?? null, total_amount: it.total && it.amount && it.total > it.amount ? it.total : null, direction: it.direction ?? null, merchant: it.merchant ?? null, txn_date: /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") ? it.date : m.date.slice(0, 10) });
         continue;
       }
       if (it.kind === "invoice_due") {
@@ -242,7 +243,7 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       rows.push(row);
       if (it.direction === "debit") pool.push({ id: "", amount: it.amount, txn_date: date, origin: row.origin, merchant_raw: name, row });
       // a bill that was waiting is now paid
-      if (it.direction === "debit") await db.from("upcoming").update({ status: "paid" }).eq("user_id", mb.user_id).eq("status", "open").gte("amount", it.amount - 1).lte("amount", it.amount + 1);
+      if (it.direction === "debit") await db.from("upcoming").update({ status: "paid" }).eq("user_id", mb.user_id).eq("status", "open").eq("direction", "out").gte("amount", it.amount - 1).lte("amount", it.amount + 1);
     }
     if (dues.length) await db.from("upcoming").upsert(dues, { onConflict: "user_id,source_ref", ignoreDuplicates: true });
     if (logs.length) await db.from("mail_items").upsert(logs, { onConflict: "user_id,ref", ignoreDuplicates: true });

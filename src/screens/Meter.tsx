@@ -110,13 +110,13 @@ export function TimeMeter({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
         {(() => { const fc = freedomClock(k, m.days); if (!fc?.now || !fc.planned) return null; const c = fc.onTime ? EVEN : fc.shiftDays > 0 ? LOSS : WIN;
           return <span className="pill" style={{ background: `color-mix(in oklab, ${c} 16%, transparent)`, color: c }}>{fc.onTime ? "On time" : fc.shiftDays > 0 ? "Behind the agreed date" : "Ahead of the agreed date"}</span>; })()}
       </div>
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,0.82fr)_minmax(440px,1.35fr)_minmax(0,0.82fr)] items-center mt-2">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,0.82fr)_minmax(440px,1.35fr)_minmax(0,0.82fr)] items-stretch mt-2">
         <Panel title="Saved and earned" color={WIN} rows={[
           { label: "Saved this month", v: P.saved, sub: P.savingsPlan ? `of ${inr(P.savingsPlan)} planned · ${timeLabel(k.days(P.saved))} of life bought back` : `${timeLabel(k.days(P.saved))} of life bought back`, pct: P.savingsPlan ? P.saved / P.savingsPlan : null },
           { label: "Income received", v: P.incomeIn, sub: `of ${inr(P.incomeExp)} expected this month`, pct: P.incomeExp ? P.incomeIn / P.incomeExp : null },
           { label: "Saved in all", v: P.banked, sub: `${timeLabel(k.banked.days.value)} banked · grows to ${inr(Math.round(futureValue(P.banked, 0, 60, k.growth)))} in 5 years at ${Math.round(k.growth * 1000) / 10}%`, pct: null },
         ]} onClick={() => onGo("plan")} />
-        <div className="order-first lg:order-none"><FreedomClockView k={k} meterDays={m.days} onGo={onGo} /></div>
+        <div className="order-first lg:order-none flex"><FreedomClockView k={k} meterDays={m.days} onGo={onGo} /></div>
         <Panel title="Spent" color={LOSS} rows={[
           { label: "Daily living", v: P.living, sub: P.livingTarget ? `${P.living > P.livingShare ? inr(P.living - P.livingShare) + " over" : inr(P.livingShare - P.living) + " under"} today's even share · ${timeLabel(k.days(P.living))} of work` : "", pct: P.livingTarget ? P.living / P.livingTarget : null, bad: P.living > P.livingShare },
           { label: "Bills and EMIs paid", v: P.fixedPaid, sub: `of ${inr(P.fixedTarget)} fixed this month`, pct: P.fixedTarget ? P.fixedPaid / P.fixedTarget : null },
@@ -153,8 +153,10 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
   const dLabel = (x: Date) => x.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   const tx = 12 + 276 * Math.max(0.02, fc.progress);
   const px = fc.planned ? pos(fc.planned.getTime()) * 3 : 0;
+  // the clock column runs the full height of the two panels beside it: title at the top, the sentence at the bottom
   return (
-    <div className="text-center">
+    <div className="text-center flex-1 flex flex-col justify-between gap-2">
+      <div>
       <div className="text-[10.5px] font-extrabold tracking-[.12em] uppercase text-muted">At today&apos;s pace, free on</div>
       <div className="flex justify-center gap-2 mt-1.5" aria-label={`Freedom day ${d.toDateString()}`}>
         {[[two(d.getDate()), "day"], [two(d.getMonth() + 1), "month"], [String(d.getFullYear()), "year"]].map(([v, l]) => (
@@ -164,7 +166,8 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
           </div>
         ))}
       </div>
-      <svg viewBox="0 0 300 62" className="w-full max-w-[460px] mx-auto mt-5 block overflow-visible" aria-hidden>
+      </div>
+      <svg viewBox="0 0 300 62" className="w-full max-w-[460px] mx-auto block overflow-visible" aria-hidden>
         <line x1="12" y1="26" x2="288" y2="26" stroke="color-mix(in oklab, var(--ink) 12%, transparent)" strokeWidth="7" strokeLinecap="round" />
         <line x1="12" y1="26" x2={tx} y2="26" stroke={WIN} strokeWidth="7" strokeLinecap="round" className="runway-fill" />
         {/* today: a green dot that breathes, where the saving so far has reached */}
@@ -175,7 +178,8 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
         <text x="12" y="52" fontSize="10" fontWeight="700" fill="var(--muted)">today · {Math.round(fc.progress * 100)}%</text>
         <text x="288" y="52" textAnchor="end" fontSize="10" fontWeight="700" fill="var(--muted)">freedom · {d.getFullYear()}</text>
       </svg>
-      <div className="mt-2 flex justify-center">
+      <div>
+      <div className="flex justify-center">
         {!fc.planned ? <span className="pill p-mute">No date agreed yet</span>
           : shift < 1 ? <span className="pill" style={{ background: "color-mix(in oklab, #D9A23A 16%, transparent)", color: "#9A6A12" }}>Right on plan</span>
           : <span className="pill" style={{ background: `color-mix(in oklab, ${later ? LOSS : WIN} 14%, transparent)`, color: later ? LOSS : WIN }}>{later ? "▲" : "▼"} {shiftLabel} {later ? "later" : "sooner"} than plan</span>}
@@ -186,13 +190,14 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
           : later ? <>You agreed on <b>{dLabel(fc.planned)}</b>. At today&apos;s pace you get there on <b>{dLabel(d)}</b>, {shiftLabel} late. Save more each month to pull it back.</>
           : <>You agreed on <b>{dLabel(fc.planned)}</b>. At today&apos;s pace you get there on <b>{dLabel(d)}</b>, {shiftLabel} early. Keep it up.</>}
       </p>}
+      </div>
     </div>
   );
 }
 
 function Panel({ title, color, rows, onClick }: { title: string; color: string; rows: { label: string; v: number; sub: string; pct: number | null; bad?: boolean }[]; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="driver w-full text-left rounded-2xl p-3.5 border self-stretch flex flex-col gap-3" style={{ borderColor: `color-mix(in oklab, ${color} 26%, transparent)`, background: `color-mix(in oklab, ${color} 6%, var(--glass))` }}>
+    <button onClick={onClick} className="driver w-full text-left rounded-2xl p-3.5 border self-stretch flex flex-col justify-between gap-3" style={{ borderColor: `color-mix(in oklab, ${color} 26%, transparent)`, background: `color-mix(in oklab, ${color} 6%, var(--glass))` }}>
       <div className="kicker" style={{ color }}>{title}</div>
       {rows.map((r) => (
         <div key={r.label}>

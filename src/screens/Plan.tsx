@@ -150,7 +150,7 @@ function WishList({ toast }: { toast: (m: string) => void }) {
       // one ranking per set of wishes, saved as soon as it arrives even if you've left the page
       await sharedAsk(`wishes:${open.map((w) => w.id).sort().join(",")}`, async () => {
         const r = await callFn<{ items: { id: string; priority: number; note: string }[] }>("chat", { mode: "wishes", facts: facts(k, ""), hide_amounts: eye,
-          wishes: open.map((w) => ({ id: w.id, name: w.name, cost: w.amount, days_of_work: Math.round(k.days(w.amount) ?? 0), freedom_delay_days: delay(w.amount) })) });
+          wishes: open.map((w) => ({ id: w.id, name: w.name, cost: w.amount, days_of_work: Math.round(k.days(w.amount) ?? 0), freedom_delay_days: delay(w.amount), wanted_by: w.added_by ? `uid:${w.added_by}` : null })) });
         await Promise.all(r.items.map((it) => sb().from("wishes").update({ priority: it.priority, ai_note: it.note }).eq("id", it.id)));
         return r;
       }, () => {});
