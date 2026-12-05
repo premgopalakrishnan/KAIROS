@@ -69,7 +69,9 @@ export default function Lock({ mode, onOpen, onChange }: { mode: Mode; onOpen: (
   // a right passkey: the emerald bar finishes, says so, and the lock melts away
   const pass = useCallback(() => { setLeaving(true); setTimeout(() => { onOpen(); setLeaving(false); setPin(""); }, 520); }, [onOpen]);
 
-  const fail = (m: string) => { setShake((s) => s + 1); setPin(""); setMsg(m); };
+  // a wrong passkey: the filled dots turn a soft red and shake, then clear for the next try
+  const [bad, setBad] = useState(false);
+  const fail = (m: string) => { setShake((s) => s + 1); setMsg(m); setBad(true); setTimeout(() => { setBad(false); setPin(""); }, 650); };
 
   const submit = useCallback(async (p: string) => {
     setBusy(true);
@@ -100,7 +102,8 @@ export default function Lock({ mode, onOpen, onChange }: { mode: Mode; onOpen: (
 
   useEffect(() => { if (pin.length === 6 && !busy && !leaving) submit(pin); }, [pin]); // eslint-disable-line react-hooks/exhaustive-deps
   // keys are ignored while the passkey is being checked, so a fast typist never overfills or restarts it
-  const lockedOut = busy || leaving;
+  const lockedOut = busy || leaving || bad;
+  const checking = busy || leaving;
   const press = useCallback((d: string) => { if (!lockedOut) setPin((p) => (p.length >= 6 ? p : p + d)); }, [lockedOut]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.repeat) return; if (/^\d$/.test(e.key)) { e.preventDefault(); press(e.key); } if (e.key === "Backspace" && !lockedOut) setPin((p) => p.slice(0, -1)); };
@@ -119,8 +122,8 @@ export default function Lock({ mode, onOpen, onChange }: { mode: Mode; onOpen: (
         <div className="serif text-[30px] mt-3 text-center">{title}</div>
         <div className="text-ink2 text-[13px] mb-6 text-center">{sub}</div>
         {/* once all six are in, the dots turn a soft emerald and ripple along the row while the passkey is checked, then Kairos opens */}
-        <motion.div key={shake} animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}} transition={{ duration: 0.35 }} className="flex gap-3 mb-6 h-[22px] items-center pin-dots" data-check={lockedOut} role="status" aria-label={lockedOut ? "Checking your passkey" : undefined}>
-          {Array.from({ length: 6 }).map((_, i) => <span key={i} className="pin-dot" data-on={i < pin.length || lockedOut} style={{ animationDelay: `${i * 90}ms` }} />)}
+        <motion.div key={shake} animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}} transition={{ duration: 0.35 }} className="flex gap-3 mb-6 h-[22px] items-center pin-dots" data-check={checking} data-bad={bad} role="status" aria-label={checking ? "Checking your passkey" : undefined}>
+          {Array.from({ length: 6 }).map((_, i) => <span key={i} className="pin-dot" data-on={i < pin.length || checking} style={{ animationDelay: `${i * 90}ms` }} />)}
         </motion.div>
         <div className="grid grid-cols-3 gap-3 w-full">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => <Key key={n} onPress={() => press(n)}>{n}</Key>)}

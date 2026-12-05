@@ -92,9 +92,17 @@ function ProfileSheet({ open, onClose, toast, onPassword }: { open: boolean; onC
   const save = async () => {
     setBusy(true);
     try {
-      await callFn("users", { action: "me", name, age_group: age, avatar_url: pic, ...(email.trim() && email.trim().toLowerCase() !== realEmail ? { email: email.trim() } : {}) });
+      await callFn("users", { action: "me", name, age_group: age, avatar_url: pic });
+      // a new email only takes effect once they click the link sent to it, so nobody can claim an address they don't own
+      const e = email.trim().toLowerCase();
+      let note = "Profile saved";
+      if (e && e !== realEmail) {
+        const { error } = await sb().auth.updateUser({ email: e }, { emailRedirectTo: location.origin });
+        if (error) throw new Error(/already/i.test(error.message) ? "That email belongs to another login" : error.message);
+        note = `Saved. Open the link we sent to ${e} to confirm it.`;
+      }
       await refresh(["profile"]);
-      toast("Profile saved");
+      toast(note);
       onClose();
     } catch (e) { toast((e as Error).message); }
     setBusy(false);

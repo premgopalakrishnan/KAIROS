@@ -94,7 +94,7 @@ export default function Login() {
 
 /* First sign-in of a login made from an email: they came in through the link, so they choose a password now.
    The passkey comes next, on the lock screen. */
-export function SetPassword({ email }: { email: string }) {
+export function SetPassword({ email, temp }: { email: string; temp?: boolean }) {
   const [pw, setPw] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,14 +103,14 @@ export function SetPassword({ email }: { email: string }) {
     if (pw.length < 8) return setMsg("At least 8 characters.");
     if (pw !== again) return setMsg("The two passwords don't match.");
     setBusy(true); setMsg(null);
-    const { error } = await sb().auth.updateUser({ password: pw, data: { must_set_password: false } });
+    const { error } = await sb().auth.updateUser({ password: pw, data: { must_set_password: false, temp_password: false } });
     if (error) { setMsg(error.message); setBusy(false); }
   };
   return (
     <main className="auth-main min-h-dvh grid place-items-center p-4">
       <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
         <h2 className="text-[24px] font-extrabold tracking-tight">Welcome to Kairos</h2>
-        <p className="text-muted text-[13px] mt-1">You&apos;re in as <b className="text-ink2">{email}</b>. Choose a password for next time; after that you&apos;ll set your 6-digit passkey.</p>
+        <p className="text-muted text-[13px] mt-1">You&apos;re in as <b className="text-ink2">{email}</b>. {temp ? "You signed in with a temporary password. Choose your own now; after that you'll set your 6-digit passkey." : "Choose a password for next time; after that you'll set your 6-digit passkey."}</p>
         <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); save(); }}>
           <label className="block"><span className="auth-label">New password</span>
             <input className="auth-input" type="password" autoComplete="new-password" placeholder="8 or more characters" value={pw} onChange={(e) => setPw(e.target.value)} /></label>

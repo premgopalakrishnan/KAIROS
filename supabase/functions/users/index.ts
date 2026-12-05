@@ -22,13 +22,10 @@ Deno.serve(async (req) => {
       if (typeof b.name === "string") patch.name = b.name.trim().slice(0, 40) || null;
       if (typeof b.age_group === "string") patch.age_group = AGES.includes(b.age_group) ? b.age_group : null;
       if (b.avatar_url === null || (typeof b.avatar_url === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(b.avatar_url) && b.avatar_url.length < 120000)) patch.avatar_url = b.avatar_url;
-      if (typeof b.email === "string" && b.email.trim()) {
-        const e = b.email.trim().toLowerCase();
-        if (!EMAIL.test(e)) return json({ error: "Enter a valid email" }, 400);
-        const { error } = await db.auth.admin.updateUserById(me.uid, { email: e, email_confirm: true });
-        if (error) return json({ error: /already/i.test(error.message) ? "That email belongs to another login" : error.message }, 400);
-        patch.contact_email = e;
-      }
+      // email changes go through Supabase's own confirmation link (sent from the app); once confirmed, the profile copies it
+      const { data: au } = await db.auth.admin.getUserById(me.uid);
+      const confirmed = au?.user?.email ?? "";
+      if (confirmed && !confirmed.endsWith("@kairos.app")) patch.contact_email = confirmed.toLowerCase();
       if (Object.keys(patch).length) { const { error } = await db.from("profiles").update(patch).eq("id", me.uid); if (error) throw error; }
       return json({ ok: true });
     }
@@ -83,7 +80,7 @@ Deno.serve(async (req) => {
       if (String(b.password ?? "").length < 8) return json({ error: "Password needs at least 8 characters" }, 400);
       const contact = String(b.email ?? "").trim().toLowerCase();
       if (contact && !EMAIL.test(contact)) return json({ error: "That email doesn't look right" }, 400);
-      const { data, error } = await db.auth.admin.createUser({ email: contact || `${raw}@kairos.app`, password: b.password, email_confirm: true, user_metadata: { name } });
+      const { data, error } = await db.auth.admin.createUser({ email: contact || `${raw}@kairos.app`, password: b.password, email_confirm: true, user_metadata: { name, must_set_password: true, temp_password: true } });
       if (error) throw new Error(/already/i.test(error.message) ? "That username or email is taken" : error.message);
       await db.from("profiles").update({ name: name || raw, role: b.role, username: raw, contact_email: contact || null }).eq("id", data.user.id);
       return json({ ok: true, id: data.user.id });
@@ -111,7 +108,9 @@ Deno.serve(async (req) => {
     if (b.action === "password") {
       if (id === me.uid) return json({ error: "Change your own password from Settings" }, 400);
       if (String(b.password ?? "").length < 8) return json({ error: "Password needs at least 8 characters" }, 400);
-      const { error } = await db.auth.admin.updateUserById(id, { password: b.password });
+      // a reset password is temporary: they must choose their own at the next sign-in
+      const { data: who } = await db.auth.admin.getUserById(id);
+      const { error } = await db.auth.admin.updateUserById(id, { password: b.password, user_metadata: { ...(who?.user?.user_metadata ?? {}), must_set_password: true, temp_password: true } });
       if (error) throw error;
       return json({ ok: true });
     }

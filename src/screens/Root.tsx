@@ -20,7 +20,7 @@ export default function Root() {
   if (session === undefined) return <Splash />;
   if (!session) return <Login />;
   // a login made from an email: the first sign-in comes through the link, so a password is chosen before anything else
-  if (session.user.user_metadata?.must_set_password) return <SetPassword email={session.user.email ?? ""} />;
+  if (session.user.user_metadata?.must_set_password) return <SetPassword email={(session.user.email ?? "").replace(/@kairos\.app$/, "")} temp={!!session.user.user_metadata?.temp_password} />;
   return (
     <StoreProvider key={session.user.id} uid={session.user.id} email={session.user.email ?? ""}>
       <Shell />

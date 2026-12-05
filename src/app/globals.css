@@ -685,5 +685,6 @@ input[type="range"].slider.room::-webkit-slider-runnable-track { background: lin
 .pin-dot[data-on="true"] { background: currentColor; transform: scale(1.12); }
 /* checking: the filled dots fade to emerald and ripple along the row */
 .pin-dots[data-check="true"] .pin-dot { background: #6FCF9E; border-color: #6FCF9E; animation: pin-ripple .9s ease-in-out infinite; }
+.pin-dots[data-bad="true"] .pin-dot { background: #F08A8A; border-color: #F08A8A; animation: none; }
 @keyframes pin-ripple { 0%, 100% { transform: translateY(0) scale(1); opacity: .65; } 40% { transform: translateY(-5px) scale(1.15); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pin-dots[data-check="true"] .pin-dot { animation: none; } .lock-scene { transition: opacity .2s; } .lock-scene[data-leaving="true"] { transform: none; filter: none; } }

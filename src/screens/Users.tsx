@@ -43,14 +43,14 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
       const r = await callFn<{ id: string; sent?: boolean }>("users", { action: "create", kind: f.kind, name: f.name, role: f.role, email: f.email, username: f.username, password: f.password, redirect: window.location.origin });
       toast(f.kind === "email"
         ? r.sent ? `Sign-in link sent to ${f.email}. They choose a password, then a passkey.` : `Login made for ${f.email}, but the link couldn't be mailed just now. They can tap "Email link" on the sign-in page.`
-        : `${f.username} can sign in now with the password you set. They choose their own passkey the first time.`);
+        : `${f.username} can sign in now with the temporary password. On first sign-in they choose their own password, then their passkey.`);
       void r; setF(blank); setAvail(null); setAdding(false); await load();
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   const [pwFor, setPwFor] = useState<U | null>(null);
   const [newPw, setNewPw] = useState("");
   const resetPw = (u: U) => { setNewPw(""); setPwFor(u); };
-  const savePw = () => { if (pwFor && newPw.length >= 8) { run({ action: "password", id: pwFor.id, password: newPw }, "Password changed"); setPwFor(null); setNewPw(""); } };
+  const savePw = () => { if (pwFor && newPw.length >= 8) { run({ action: "password", id: pwFor.id, password: newPw }, "Temporary password set. They choose their own at next sign-in"); setPwFor(null); setNewPw(""); } };
   const remove = (u: U) => {
     if (confirm(`Remove the login ${u.email}? Kairos data stays; only this login goes.`)) run({ action: "remove", id: u.id }, "Login removed");
   };
