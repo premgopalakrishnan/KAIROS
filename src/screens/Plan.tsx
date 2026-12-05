@@ -253,19 +253,22 @@ function Flap({ ch, delay }: { ch: string; delay: number }) {
   const [shown, setShown] = useState(ch);
   const [prev, setPrev] = useState(ch);
   const [n, setN] = useState(0);
+  // the two moving leaves exist only while a flip plays: left in place they sit exactly on top of the still digit,
+  // and two layers on one plane shimmer when the screen is captured (screen share)
+  const [live, setLive] = useState(false);
   useEffect(() => {
     if (ch === shown) return;
-    const t = setTimeout(() => { setPrev(shown); setShown(ch); setN((x) => x + 1); }, reduce ? 0 : delay);
+    const t = setTimeout(() => { setPrev(shown); setShown(ch); setN((x) => x + 1); setLive(true); }, reduce ? 0 : delay);
     return () => clearTimeout(t);
   }, [ch]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <span className="flap">
       <span className="flap-half flap-t"><span>{shown}</span></span>
       <span className="flap-half flap-b"><span>{shown}</span></span>
-      {n > 0 && !reduce && (
+      {live && n > 0 && !reduce && (
         <>
           <span key={"a" + n} className="flap-half flap-t flap-fold"><span>{prev}</span></span>
-          <span key={"b" + n} className="flap-half flap-b flap-drop"><span>{shown}</span></span>
+          <span key={"b" + n} className="flap-half flap-b flap-drop" onAnimationEnd={() => setLive(false)}><span>{shown}</span></span>
         </>
       )}
     </span>

@@ -75,21 +75,14 @@
 }
 
 html { background: var(--bg); }
-body { background: var(--page); background-attachment: fixed; background-color: var(--bg); color: var(--ink); min-height: 100dvh; }
+body { color: var(--ink); min-height: 100dvh; }
 body {
   font-family: var(--font-sans); font-size: 14px; letter-spacing: -.003em;
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none;
 }
-/* ambient field behind the glass, drifting slowly */
-body::before {
-  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(38% 34% at 12% 18%, var(--orb1), transparent 70%),
-    radial-gradient(34% 30% at 88% 12%, var(--orb2), transparent 70%),
-    radial-gradient(40% 36% at 78% 82%, var(--orb3), transparent 70%),
-    radial-gradient(34% 32% at 20% 88%, var(--orb4), transparent 70%);
-  filter: blur(30px); /* still: a drifting field made every glass panel redraw on every frame */
-}
+/* the page field sits on its own still layer. A fixed background on the body itself is redrawn on every scroll,
+   and the old blurred layer here was invisible but still cost a full-screen blur */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--page); }
 @keyframes drift { 0% { transform: translate3d(0,0,0) scale(1) } 50% { transform: translate3d(-2%,1.5%,0) scale(1.04) } 100% { transform: translate3d(2%,-1%,0) scale(1.02) } }
 ::selection { background: var(--accent-soft); }
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -130,7 +123,6 @@ button.tile:hover, a.tile:hover { transform: translateY(-2px); background-color:
 /* plum glass masthead, as in Nidhi */
 .mast {
   background: var(--mast-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
   color: #F4EAF2; border-color: rgba(255,255,255,.10);
 }
 .grad, .grad-diag { background: var(--grad); color: #F4EAF2; }
@@ -456,7 +448,7 @@ button:active > .nav-plus { transform: scale(0.94); }
 .flip-date{display:inline-flex;gap:.28em;perspective:500px}
 .flip-part{position:relative;display:inline-grid;overflow:hidden;line-height:1.15}
 .flip-ghost{visibility:hidden;grid-area:1/1}
-.flip-val{grid-area:1/1;display:inline-block;transform-origin:50% 50% -8px;backface-visibility:hidden;will-change:transform}
+.flip-val{grid-area:1/1;display:inline-block;transform-origin:50% 50% -8px;backface-visibility:hidden}
 
 
 /* Kairos header: frosted glass, still. The portrait greets once and nods once per answer (handoff motion spec). */
@@ -695,7 +687,7 @@ input[type="range"].slider.room::-webkit-slider-runnable-track { background: lin
 
 /* suggestion pills: a pale, slow glow so they read as something to tap. The glow is a layer that only fades (cheap to animate) */
 .ask-chip { position: relative; background: linear-gradient(180deg, #fff, color-mix(in oklab, #BC96B7 10%, #fff)); border-color: color-mix(in oklab, #A5729B 38%, transparent); box-shadow: 0 1px 2px rgba(50,26,53,.06); transition: transform .16s cubic-bezier(.23,1,.32,1); }
-.ask-chip::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 3px rgba(188,150,183,.20), 0 0 14px rgba(188,150,183,.38); opacity: 0; animation: ask-glow 3.2s ease-in-out infinite; animation-delay: inherit; will-change: opacity; }
+.ask-chip::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 3px rgba(188,150,183,.20), 0 0 14px rgba(188,150,183,.38); opacity: 0; animation: ask-glow 3.2s ease-in-out infinite; animation-delay: inherit; }
 .ask-chip:hover::after { animation: none; opacity: 1; }
 .ask-chip:active { transform: scale(.97); }
 @keyframes ask-glow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
