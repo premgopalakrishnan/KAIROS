@@ -20,19 +20,21 @@ const CHANNEL: [RegExp, string][] = [
 
 /** keyword → system category name */
 const CATS: [RegExp, string][] = [
+  // habits and drinks first, so "cigarette shop" or "wine store" isn't filed as plain shopping (spellings vary on shop boards)
+  [/ciga?r|cigg?e?r?e?t|tobac|paan|\bpan shop|beedi|\bbidi|gutkha|smok|vape|hookah|liquor|wine|beer|\bbar\b|\bpub\b|toddy|brew/, "Entertainment"],
   [/salary|payroll/, "Salary"], [/freelance|refund|cashback|interest|dividend/, "Other income"],
   [/rent\b/, "Rent"], [/emi|loan/, "EMI"], [/insurance|premium|lic\b/, "Insurance"],
   [/electric|bescom|water|gas|broadband|wifi|internet|recharge|airtel|jio|phone bill|bill/, "Bills & Utilities"],
-  [/grocer|vegetable|veggies|milk|kirana|bigbasket|blinkit|zepto|dmart|fruits?/, "Groceries"],
+  [/grocer|vegetable|veggies|milk|dairy|kirana|provision|supermarket|super market|\bmart\b|bigbasket|blinkit|zepto|instamart|dmart|fruits?|meat|chicken|fish|egg/, "Groceries"],
   [/auto|uber|ola|rapido|cab|taxi|metro|bus|train|parking|toll/, "Transport"],
-  [/petrol|diesel|fuel/, "Fuel"], [/doctor|medicine|pharma|hospital|clinic|apollo|medplus/, "Health"],
+  [/petrol|diesel|fuel/, "Fuel"], [/doctor|medicine|medical|chemist|pharma|hospital|clinic|diagnostic|\blab\b|apollo|medplus|netmeds|1mg/, "Health"],
   [/school|tuition|fees|course|daycare|books?/, "Education"], [/maid|help|cook|repair|plumber|electrician/, "Household"],
-  [/swiggy|zomato|lunch|dinner|breakfast|coffee|tea|chai|restaurant|cafe|food|pizza|biryani|snack/, "Food & Dining"],
+  [/swiggy|zomato|lunch|dinner|breakfast|coffee|tea|chai|restaurant|cafe|food|pizza|biryani|snack|bakery|bakers|sweets|juice|dhaba|canteen|mess\b|kfc|mcdonald|domino|starbucks/, "Food & Dining"],
   [/movie|netflix|prime|hotstar|spotify|concert|game|bookmyshow/, "Entertainment"],
   [/subscription|membership|gym|cult/, "Subscriptions"],
   [/flight|hotel|trip|holiday|travel|irctc|makemytrip/, "Travel"], [/salon|haircut|spa|parlour|grooming/, "Personal care"],
   [/gift|wedding|birthday/, "Gifts"], [/sip|mutual fund|\bfd\b|\brd\b|ppf|nps|gold/, "Savings & SIP"],
-  [/phone|laptop|shoes|shirt|dress|amazon|flipkart|myntra|shopping|clothes|tv|watch/, "Shopping"],
+  [/phone|laptop|shoes|shirt|dress|amazon|flipkart|myntra|ajio|nykaa|shopping|clothes|textile|footwear|electronics|tv|watch|\bshop\b|\bstore\b/, "Shopping"],
 ];
 
 export interface Parsed {
