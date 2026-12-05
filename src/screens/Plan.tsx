@@ -33,6 +33,18 @@ export default function Plan({ tab, toast, onGo }: { tab: "upcoming" | "next" | 
   );
 }
 
+/* the one-off purchase, checked against the money there is: savings today, and savings three months from now */
+function BuyCheck({ buy, saved, monthly }: { buy: number; saved: number; monthly: number }) {
+  const short = buy - saved, short3 = buy - (saved + 3 * monthly);
+  const months = short > 0 && monthly > 0 ? Math.ceil(short / monthly) : 0;
+  const pct = saved > 0 ? Math.round((buy / saved) * 100) : 0;
+  const [tone, text] = short <= 0
+    ? pct <= 25 ? ["t-ok", `You can pay for this from savings: it's ${pct}% of everything you've saved.`] as const
+      : ["t-warn", `Your savings cover it, but it takes ${pct}% of everything you've saved. The freedom date above is what it costs.`] as const
+    : ["t-bad", `You don't have this money. Buy it today and you'd be borrowing ${inr(short)}.${short3 > 0 ? ` Even three months from now you'd be ${inr(short3)} short, so buying it this quarter means a loan.` : ` Wait about ${months} month${months === 1 ? "" : "s"} and your saving covers it, no loan needed.`}${months && short3 > 0 ? ` At ${inr(monthly)} a month, it takes about ${months} month${months === 1 ? "" : "s"} to pay cash.` : monthly <= 0 ? " Nothing is being saved each month, so the gap won't close on its own." : ""}`] as const;
+  return <p className={`text-[12.5px] mt-3 font-semibold ${tone}`}>{text}</p>;
+}
+
 /* ---------- what-if: the date agreed at setup, the date you're heading for, and the date your changes would give ---------- */
 // the sliders survive moving between the phone's What if and Talk to Kairos tabs, so Kairos can still see them
 const sliders = { save: 0, income: 0, trim: 0, buy: 0 };
@@ -80,6 +92,7 @@ function WhatIf({ toast, only }: { toast: (m: string) => void; only?: "wish" | "
             <Lever label="Trim daily living" value={trim} max={40} step={5} fmt={(v) => `−${v}% · ${inr(Math.round((v / 100) * k.totals.living))}`} onChange={setTrim} />
             <Lever label="A one-off purchase today" value={buy} max={500000} step={5000} fmt={(v) => inr(v)} onChange={setBuy} />
           </div>
+          {buy > 0 && g && <BuyCheck buy={buy} saved={g.saved} monthly={Math.max(0, k.pace) + extra} />}
           {touched > 0 && <button className="chip mt-3" onClick={() => { setSave(0); setIncome(0); setTrim(0); setBuy(0); }}>Reset</button>}
         </section>}
         {show.wish && k.on("wishlist") && <WishList toast={toast} fill={show.chat && show.whatif} />}

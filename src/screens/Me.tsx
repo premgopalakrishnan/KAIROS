@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Bell, Database, Download, FileUp, Mail, RefreshCw, RotateCcw, Share, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
@@ -194,6 +194,18 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
   const remaining = Math.max(0, Math.ceil(COOLDOWN - since));
   const last = data!.scans.find((s) => s.mailbox_id === mb.id);
   const next = mb.last_scan_at ? new Date(new Date(mb.last_scan_at).getTime() + interval * 60000) : null;
+  // a live check when the page opens (no mail is read, no AI used): can Kairos still get in, and can it read?
+  const [check, setCheck] = useState<{ ok: boolean; stage?: string; error?: string } | null>(null);
+  const [testing, setTesting] = useState(false);
+  const test = useCallback(async (say = false) => {
+    setTesting(true);
+    try { const r = await callFn<{ ok: boolean; stage?: string; error?: string }>("mail-scan", { mailbox_id: mb.id, test: true }); setCheck(r); if (say) toast(r.ok ? "Connected, and Kairos can read the mailbox." : r.error ?? "Not working"); }
+    catch (e) { setCheck({ ok: false, stage: "connect", error: (e as Error).message }); }
+    setTesting(false);
+  }, [mb.id, toast]);
+  useEffect(() => { const t = setTimeout(() => test(), 0); return () => clearTimeout(t); }, [test]);
+  const state: "ok" | "warn" | "off" | "wait" = check ? (check.ok ? (last?.error ? "warn" : "ok") : check.stage === "read" ? "warn" : "off") : mb.status !== "active" ? "off" : "wait";
+  const STATE = { ok: ["#2E9A68", "Connected · reading every folder"], warn: ["#D99A1E", check?.ok ? `Connected · last scan failed: ${last?.error ?? ""}` : check?.error ?? "Connected, but can't read"], off: ["#D0543F", check?.error ?? "Not connected · access expired"], wait: ["#BDB3BC", "Checking the connection…"] } as const;
 
   const scan = async () => {
     setScanning(true);
@@ -214,12 +226,14 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
     <div className="card-soft p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-semibold text-[14px] truncate">{mb.email}</div>
-          <div className="text-[12px] text-muted">{mb.provider === "gmail" ? "Gmail" : "Outlook"} · {mb.status} · last {mb.scan_window_months} months{mb.last_scan_at ? ` · scanned ${new Date(mb.last_scan_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}</div>
+          <div className="font-semibold text-[14px] truncate flex items-center gap-2"><span className="relative inline-flex w-2.5 h-2.5 shrink-0" aria-hidden>{state === "ok" && <span className="absolute inset-0 rounded-full animate-ping opacity-40" style={{ background: STATE.ok[0] }} />}<span className="relative w-2.5 h-2.5 rounded-full" style={{ background: STATE[state][0] }} /></span>{mb.email}</div>
+          <div className="text-[12.5px] font-semibold mt-0.5" style={{ color: STATE[state][0] }}>{STATE[state][1]}</div>
+          <div className="text-[12px] text-muted">{mb.provider === "gmail" ? "Gmail" : "Outlook"} · inbox, sent, spam and bin · last {mb.scan_window_months} months{mb.last_scan_at ? ` · scanned ${new Date(mb.last_scan_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}</div>
           {last && <div className="text-[12px] text-ink2">Last run: {last.found} found · {last.added} added{last.error ? ` · ${last.error}` : ""}</div>}
           {next && <div className="text-[12px] text-muted">Next scheduled: {next.toLocaleString("en-IN", { timeStyle: "short", dateStyle: next.toDateString() === new Date().toDateString() ? undefined : "medium" })}</div>}
         </div>
         <div className="flex gap-2 shrink-0">
+          <button className="btn btn-ghost h-10" disabled={testing} onClick={() => test(true)}>{testing ? "Testing…" : "Test"}</button>
           <button className="btn btn-primary h-10" disabled={scanning || remaining > 0} onClick={scan}>
             <motion.span animate={{ rotate: scanning ? 360 : 0 }} transition={scanning ? { repeat: Infinity, duration: 0.9, ease: "linear" } : {}}><RefreshCw size={15} /></motion.span>
             {scanning ? "Scanning" : remaining > 0 ? `${remaining}s` : "Scan now"}
@@ -231,7 +245,7 @@ function MailboxRow({ mb, lastManual, interval, toast }: { mb: Mailbox; lastManu
       <div className="h-1 rounded-full bg-line mt-3 overflow-hidden">
         <div className="h-full rounded-full" style={{ background: "linear-gradient(90deg,#FBD873,#D99A1E)", width: `${(remaining / COOLDOWN) * 100}%`, transition: "width 1s linear" }} />
       </div>
-      {mb.status !== "active" && <p className="text-[12px] t-warn mt-2">Access has expired. Remove and connect again.</p>}
+      {state === "off" && <p className="text-[12px] t-bad mt-2">Kairos can&apos;t get into this mailbox. Remove it and connect again.</p>}
     </div>
   );
 }

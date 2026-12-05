@@ -73,13 +73,14 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
   const credits = queue.filter((t) => t.direction === "credit");
   const { data } = useStore();
   const payees = (data!.merchants ?? []).filter((m) => m.default_category_id);
-  const asks = (data!.mailItems ?? []).filter((m) => m.verdict === "ask");
+  // money mentioned in a mail that isn't a bank's own alert: asked first, then kept here until proof arrives
+  const asks = (data!.mailItems ?? []).filter((m) => m.verdict === "ask" || m.verdict === "awaiting").sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === "ask" ? -1 : 1));
   const bills = (data!.upcoming ?? []).filter((u) => u.status === "open");
-  const mail = (data!.mailItems ?? []).filter((m) => !["transaction", "ask", "resolved", "linked", "invoice"].includes(m.verdict));
+  const mail = (data!.mailItems ?? []).filter((m) => !["transaction", "ask", "awaiting", "resolved", "linked", "invoice"].includes(m.verdict));
   const lists = [
     { v: "questions" as const, t: "Questions for you", sub: "money out, purpose unknown", n: debits.length, hot: true },
     { v: "money" as const, t: "Money to explain", sub: "money in, source unknown", n: credits.length, hot: true },
-    { v: "mailask" as const, t: "Emails to check", sub: "Kairos wasn't sure, so it asks", n: asks.length, hot: true },
+    { v: "mailask" as const, t: "Emails to check", sub: "money mentioned, not from a bank", n: asks.length, hot: true },
     { v: "dupes" as const, t: "Possible duplicates", sub: "same amount, day and payee, twice", n: k.dupes.length, hot: true },
     { v: "bills" as const, t: "Bills on the way", sub: "invoices found in the mailbox", n: bills.length },
     { v: "payees" as const, t: "Remembered payees", sub: "answered once, applied always", n: payees.length },
@@ -103,7 +104,7 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
 
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">{lists.find((l) => l.v === list)!.t}</h2>
-        <p className="text-[12.5px] text-muted mb-1">{list === "questions" ? "Pick what each payment was, or say it in your own words and Kairos works out where it goes. It files this one and every future payment to the same payee." : list === "money" ? "Is it income, a refund, or your own money moving between accounts?" : list === "mailask" ? "Kairos read these but could not be sure they were real payments. Record the genuine ones; ignore the rest." : list === "dupes" ? "Kairos already merges repeat alerts it can prove: the same bank reference number, or a second mail in the same thread for the same amount. Different amounts or different reference numbers are kept as separate payments. These are the ones it could not prove either way." : list === "bills" ? "Invoices and bills from the mailbox. They count as costs still to come in Plan, and close themselves when the payment lands." : list === "payees" ? "Change a payee's category and every future payment follows." : "Emails the scan read but did not count: offers, OTPs, statements and anything that is not a bank alert."}</p>
+        <p className="text-[12.5px] text-muted mb-1">{list === "questions" ? "Pick what each payment was, or say it in your own words and Kairos works out where it goes. It files this one and every future payment to the same payee." : list === "money" ? "Is it income, a refund, or your own money moving between accounts?" : list === "mailask" ? "Mails from every folder that talk about money but aren't a bank's own alert: gift cards, salary mails, invoices, money asked for or promised, and anything that looks like a scam. Kairos records nothing on a mail alone. Say yes and it waits here until the money shows up in your bank (an alert or a statement) or you give the bank reference number." : list === "dupes" ? "Kairos already merges repeat alerts it can prove: the same bank reference number, or a second mail in the same thread for the same amount. Different amounts or different reference numbers are kept as separate payments. These are the ones it could not prove either way." : list === "bills" ? "Invoices and bills from the mailbox. They count as costs still to come in Plan, and close themselves when the payment lands." : list === "payees" ? "Change a payee's category and every future payment follows." : "Emails the scan read but did not count: offers, OTPs, statements and anything that is not a bank alert."}</p>
         <div className="divide-y divide-[color:var(--glass-edge)]">
           {list === "questions" && debits.map((t) => <AskRow key={t.id} t={t} k={k} onSpend={asSpend} onTransfer={asTransfer} />)}
           {list === "money" && credits.map((t) => <MoneyRow key={t.id} t={t} k={k} onIncome={asIncome} onNew={newStream} onRefund={asRefund} onTransfer={asTransfer} />)}
@@ -222,51 +223,87 @@ function PayeeRow({ id, name, catId, k, toast }: { id: string; name: string; cat
   );
 }
 
-/* an email Kairos couldn't settle: it shows its question; the answer records the payment (filed at once if a category is picked) or lets it go */
+/* what the mail is about, as a short pill */
+const FLAG: Record<string, [string, string]> = {
+  gift_card: ["Gift card", "p-ok"], salary: ["Salary mail", "p-ok"], payment_claim: ["Payment mentioned", "p-mute"], money_request: ["Money asked for", "p-warn"],
+  invoice_sent: ["Invoice you sent", "p-mute"], refund: ["Refund promised", "p-mute"], suspicious: ["Looks like a scam", "p-bad"], other: ["Money mentioned", "p-mute"],
+};
+
+/* a mail that talks about money but isn't the bank's own alert. Step 1: is it real? Step 2: it waits for proof
+   (the same amount turning up in the bank, or a bank reference number) before anything is recorded. A gift card has no bank trail, so it can be counted on the person's word. */
 function MailAskRow({ m, k, toast }: { m: import("@/lib/store").MailItem; k: Kairos; toast: (m: string) => void }) {
-  const { refresh } = useStore();
+  const { refresh, patch } = useStore();
   const [busy, setBusy] = useState(false);
   const [amt, setAmt] = useState(m.amount ? String(m.amount) : "");
-  const [dir, setDir] = useState<"debit" | "credit">(m.direction === "credit" ? "credit" : "debit");
+  const [dir, setDir] = useState<"debit" | "credit">(m.direction === "debit" ? "debit" : "credit");
+  const [ref, setRef] = useState("");
   const [pick, setPick] = useState("");
-  const [words, setWords] = useState("");
   const amount = Number(amt.replace(/[^\d.]/g, "")) || 0;
-  const guess = !pick && dir === "debit" ? guessLine(words, k.lines, k.today) : null;
-  const lineId = dir === "debit" ? pick || guess?.id || "" : "";
-  const settle = async (record: boolean) => {
+  const flag = m.reason && FLAG[m.reason] ? m.reason : "other";
+  const [label, cls] = FLAG[flag];
+  const waiting = m.verdict === "awaiting";
+  const day = m.txn_date ?? m.received_at.slice(0, 10);
+  // the proof: the same amount, same way, within a week, already in the books from a bank alert or a statement
+  const match = waiting && amount > 0 ? (k.txns as Transaction[]).find((t) => t.direction === dir && Math.abs(t.amount - amount) <= 1 && Math.abs(new Date(t.txn_date).getTime() - new Date(day).getTime()) <= 7 * 864e5 && t.source !== "manual" && t.source_ref !== m.ref) : undefined;
+  const setMail = async (change: Record<string, unknown>) => {
+    patch((d) => ({ ...d, mailItems: (d.mailItems ?? []).map((x) => (x.id === m.id ? { ...x, ...change } as typeof x : x)) }));
+    await sb().from("mail_items").update(change).eq("id", m.id);
+  };
+  const real = async () => { setBusy(true); await setMail({ verdict: "awaiting", amount: amount || null, direction: dir }); setBusy(false); toast("Noted. It stays in Clarify until the money shows up in your bank or you add the reference number."); };
+  const ignore = async () => { setBusy(true); await setMail({ verdict: "resolved" }); setBusy(false); toast(flag === "suspicious" ? "Ignored. Don't click its links or reply." : "Ignored. It won't be counted."); };
+  const linked = async () => { setBusy(true); await setMail({ verdict: "resolved", reason: "matched" }); setBusy(false); toast("Matched to the payment already in your bank. Nothing counted twice."); };
+  const record = async (giftCard = false) => {
+    if (amount <= 0) return toast("Put in the amount first.");
     setBusy(true);
-    if (record) {
-      const payee = m.merchant || m.subject?.slice(0, 120) || "From email";
-      const { error } = await sb().from("transactions").insert({ txn_date: m.txn_date ?? m.received_at.slice(0, 10), amount, direction: dir, merchant_raw: payee, channel: "other", source: "mail", source_ref: m.ref, origin: "bank", category_id: lineId || null, needs_sort: !lineId, note: words.trim() || null });
-      if (error) { setBusy(false); return toast(error.message); }
-      if (lineId && m.merchant) await sb().from("merchants").upsert({ clean_name: cleanName(m.merchant), default_category_id: lineId, aliases: [m.merchant] }, { onConflict: "user_id,clean_name" });
-    }
-    await sb().from("mail_items").update({ verdict: "resolved" }).eq("id", m.id);
+    const lineId = dir === "debit" ? pick || null : null;
+    const { error } = await sb().from("transactions").insert({ txn_date: day, amount, direction: dir, merchant_raw: m.merchant || m.subject?.slice(0, 120) || "From email", channel: "other", source: "mail", source_ref: m.ref, origin: "bank", bank_ref: giftCard ? null : ref.trim() || null, category_id: lineId, needs_sort: dir === "credit" || !lineId, note: giftCard ? "gift card, counted on your word" : `confirmed with bank ref ${ref.trim()}` });
+    if (error) { setBusy(false); return toast(error.message); }
+    await setMail({ verdict: "resolved", reason: giftCard ? "gift card counted" : "recorded with reference" });
     setBusy(false);
-    toast(!record ? "Ignored. It won't be counted." : lineId ? `Recorded under ${k.lines.find((l) => l.id === lineId)?.name}.` : dir === "credit" ? "Recorded. Tell Kairos what it is under Money to explain." : "Recorded. Tell Kairos what it was under Questions for you.");
-    refresh(["mailItems", "transactions", "merchants"]);
+    toast(dir === "credit" ? "Recorded. Tell Kairos what it is under Money to explain." : lineId ? "Recorded." : "Recorded. Tell Kairos what it was under Questions for you.");
+    refresh(["transactions"]);
   };
   return (
     <div className="py-3.5 space-y-2">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{m.subject || "(no subject)"}</div><div className="text-[12px] text-muted truncate">from {m.sender} · {fmtDate(m.received_at)}</div></div>
-        {m.amount ? <b className={`num shrink-0 ${m.direction === "credit" ? "t-ok" : ""}`}>{m.direction === "credit" ? "+" : "−"}<Money v={m.amount} /></b> : null}
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap"><span className={`pill ${cls}`}>{label}</span>{waiting && <span className="pill p-warn">Waiting for proof</span>}</div>
+          <div className="font-semibold text-[14px] truncate mt-1">{m.subject || "(no subject)"}</div>
+          <div className="text-[12px] text-muted truncate">from {m.sender} · {fmtDate(m.received_at)}</div>
+        </div>
+        {amount ? <b className={`num shrink-0 ${dir === "credit" ? "t-ok" : ""}`}>{dir === "credit" ? "+" : "−"}<Money v={amount} /></b> : null}
       </div>
-      <p className="text-[13.5px] text-ink font-semibold">{m.question || "Is this a real payment from your account?"}</p>
-      <div className="grid gap-2 sm:grid-cols-[120px_130px_1fr_1fr] items-center">
-        <input className="input input-sm text-right num" inputMode="decimal" placeholder="₹ amount" value={amt ? "₹" + (Number(amt.replace(/[^\d.]/g, "")) || 0).toLocaleString("en-IN") : ""} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ""))} aria-label="Amount" />
-        <select className="input input-sm" value={dir} onChange={(e) => setDir(e.target.value as "debit" | "credit")} aria-label="Money out or in"><option value="debit">Money out</option><option value="credit">Money in</option></select>
-        <select className="input input-sm" value={pick} disabled={dir === "credit"} onChange={(e) => setPick(e.target.value)} aria-label="Category">
-          <option value="">{dir === "credit" ? "Explain it after recording" : "Category (optional)…"}</option>
-          {(["living", "planned", "fixed", "savings"] as const).map((b) => <optgroup key={b} label={BUCKET_LABEL[b]}>{k.lines.filter((l) => l.bucket === b).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>)}
-        </select>
-        <input className="input input-sm" placeholder="or say what it was" value={words} onChange={(e) => setWords(e.target.value)} aria-label="Describe it in your own words" maxLength={140} />
-      </div>
-      {guess && <div className="text-[12px] text-ink2">Kairos would file this under <b className="t-acc">{guess.name}</b>.</div>}
-      <div className="flex gap-2">
-        <button className="chip h-8" data-on="true" disabled={busy || amount <= 0} onClick={() => settle(true)}>Yes, record it</button>
-        <button className="chip h-8" disabled={busy} onClick={() => settle(false)}>Not a real payment, ignore</button>
-      </div>
+      <p className="text-[13.5px] text-ink font-semibold">{waiting ? (match ? "Found it in your bank:" : "Waiting for this to show up in your bank. Upload the statement, or give the bank reference number.") : m.question || "Is this real money? Should I record it?"}</p>
+      {flag === "suspicious" && !waiting && <p className="text-[12.5px] t-bad">Don&apos;t click its links, reply, or share an OTP, PIN or card number. If you already did, call your bank now.</p>}
+      {!waiting && (
+        <>
+          <div className="grid gap-2 grid-cols-[1fr_1fr] sm:grid-cols-[140px_150px] items-center">
+            <input className="input input-sm text-right num" inputMode="decimal" placeholder="₹ amount" value={amt ? "₹" + (Number(amt.replace(/[^\d.]/g, "")) || 0).toLocaleString("en-IN") : ""} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ""))} aria-label="Amount" />
+            <select className="input input-sm" value={dir} onChange={(e) => setDir(e.target.value as "debit" | "credit")} aria-label="Money in or out"><option value="credit">Money in</option><option value="debit">Money out</option></select>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {flag === "gift_card" ? <button className="chip h-8" data-on="true" disabled={busy || amount <= 0} onClick={() => record(true)}>Yes, I&apos;m using it: count it as income</button>
+              : <button className="chip h-8" data-on="true" disabled={busy} onClick={real}>{flag === "suspicious" ? "It's genuine" : "Yes, it's real"}</button>}
+            <button className="chip h-8" disabled={busy} onClick={ignore}>{flag === "suspicious" ? "It's a scam, ignore it" : flag === "gift_card" ? "Not using it" : "Not real, ignore"}</button>
+          </div>
+        </>
+      )}
+      {waiting && match && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="card-soft px-3 py-1.5 text-[13px]"><b className="num"><Money v={match.amount} /></b> {match.direction === "credit" ? "from" : "to"} {cleanName(match.merchant_raw)} on {fmtDate(match.txn_date)}</span>
+          <button className="chip h-8" data-on="true" disabled={busy} onClick={linked}>That&apos;s the one</button>
+        </div>
+      )}
+      {waiting && (
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] items-center">
+          <div className="grid gap-2 grid-cols-[1fr] sm:grid-cols-[1fr_1fr]">
+            <input className="input input-sm" placeholder="Bank reference number (UTR, UPI ref, txn ID)" value={ref} onChange={(e) => setRef(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 40))} aria-label="Bank reference number" />
+            {dir === "debit" && <select className="input input-sm" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Category"><option value="">Category (optional)…</option>{(["living", "planned", "fixed", "savings"] as const).map((b) => <optgroup key={b} label={BUCKET_LABEL[b]}>{k.lines.filter((l) => l.bucket === b).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>)}</select>}
+          </div>
+          <button className="chip h-8" data-on="true" disabled={busy || ref.length < 6 || amount <= 0} onClick={() => record(false)}>Record with this reference</button>
+          <button className="chip h-8" disabled={busy} onClick={ignore}>It never came, drop it</button>
+        </div>
+      )}
     </div>
   );
 }

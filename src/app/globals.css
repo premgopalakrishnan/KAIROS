@@ -640,3 +640,5 @@ input[type="range"].slider:disabled { opacity: .75; cursor: not-allowed; }
   .filterbar.one-row .fld:last-child { flex: 1 1 auto; flex-shrink: 1; min-width: 0; align-items: flex-start; }
   .filterbar.one-row .fld:last-child > .label { padding-left: 4px; }
 }
+/* budget sliders: filled to the amount; past the "all your income given out" mark the track turns red: that part would be borrowed */
+input[type="range"].slider.room::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--accent) 0 min(var(--p), var(--r)), #D0543F min(var(--p), var(--r)) var(--p), color-mix(in oklab, var(--ink) 20%, #fff) var(--p) var(--r), color-mix(in oklab, #D0543F 22%, #fff) var(--r) 100%); }

@@ -14,8 +14,9 @@ const tool = (cats: string[]) => ({
     properties: { items: { type: "array", items: { type: "object", properties: {
       i: { type: "integer", description: "index of the mail" },
       kind: { type: "string", enum: ["bank_alert", "order_receipt", "invoice_due", "not_money", "unsure"] },
-      reason: { type: "string", description: "for not_money: 1-4 words why (e.g. 'personal email', 'promo', 'OTP', 'hand-typed, not a bank alert')" },
-      question: { type: "string", description: "for unsure: one short question to ask the person, e.g. 'Is this ₹4,500 to Ravi a real payment you made?'" },
+      reason: { type: "string", description: "for not_money: 1-4 words why (e.g. 'promo', 'OTP', 'statement', 'no money')" },
+      flag: { type: "string", enum: ["gift_card", "salary", "payment_claim", "money_request", "invoice_sent", "refund", "suspicious", "other"], description: "for unsure: what kind of money mention it is" },
+      question: { type: "string", description: "for unsure: one short, plain question to ask the person, e.g. 'It's a ₹2,000 Google Play gift card. Are you using it? Should I record it as income?'" },
       merchant: { type: "string", description: "shop, person or company on the other side, cleaned up" },
       amount: { type: "number" },
       date: { type: "string", description: "YYYY-MM-DD the money moved (alerts are day-first). For invoice_due: the due date if printed, else empty" },
@@ -38,22 +39,32 @@ order_receipt: an order, booking or payment confirmation from a shop or service 
 
 invoice_due: an invoice or bill someone sent that is still to be paid (auditor, school fees, electricity bill due, rent invoice). Give the amount and the due date if printed. It becomes an upcoming cost, not a spend.
 
-not_money, with a 1-4 word reason:
-- "personal email": people talking, even about money ("can you send 500");
-- "hand-typed, not a bank alert": someone typed a line like "50,000 credited to HDFC" themselves, with no bank formatting;
+unsure: any other mail that talks about this household's money but is not a bank's own alert or a shop's receipt. Kairos never records these by itself; it asks the person, and they stay in Clarify until the person confirms with proof (a bank alert, a statement or a bank reference number). Set flag and write one short, plain question:
+- gift_card: a gift card or voucher received ("It's a ₹2,000 Google Play gift card. Are you using it? Should I record it as income?");
+- salary: a salary or payroll mail that is not the bank's own credit alert, including a hand-typed one ("This says your December salary of ₹1,50,000 was credited. Should I record it as income?");
+- payment_claim: someone saying money was paid, sent, credited or received, in their own words ("Ravi says he sent you ₹5,000. Did it reach your account?");
+- money_request: someone asking for money or for bank details ("Asha is asking you to send ₹3,000. Did you pay it?");
+- invoice_sent: an invoice or bill this household sent to someone else, money they expect to receive ("You invoiced Acme ₹40,000. Should I expect it as income?");
+- refund: a refund promised but not yet shown by the bank;
+- suspicious: it looks like a scam or phishing: prizes, lottery, urgent KYC, asks for OTP, PIN or card details, odd links, sender name not matching the address. Say so plainly in the question ("This looks like a scam: it asks for your card details. Did you share anything?");
+- other: anything else about money.
+Give amount, direction (credit for money coming in, debit for money going out) and merchant (the person or company) when the mail says them.
+
+not_money, with a 1-4 word reason, only for mails with nothing to ask:
 - "promo": offers, cashback offers, loan or card offers, newsletters;
 - "OTP": one-time passwords and security codes;
 - "statement": monthly statements and summaries (their entries already came as alerts);
 - "failed": declined, failed or cancelled payments;
-- "account notice": KYC, password, address, card status.
+- "account notice": password, address, card status (an urgent KYC demand with a link is suspicious instead);
+- "no money": the mail is not about money at all.
 
-unsure: it might be real money but the mail itself does not let you tell (no clear amount, odd format, a person describing a payment in their own words). Write one short, plain question for the person. These go to Clarify; they are never thrown away. A bank's own alert that money was debited to a person by UPI is a bank_alert, not unsure: the money moved, and Kairos asks what it was for separately.
+A bank's own alert that money was debited to a person by UPI is a bank_alert, not unsure: the money moved, and Kairos asks what it was for separately.
 
 Threads and repeats: a bank sometimes sends a second mail about the same payment, and a reply or forward may carry an earlier alert quoted underneath. Give each distinct transaction once per mail: same reference number, or the same amount, payee and date repeated, is ONE transaction; a different reference number or a different amount is a DIFFERENT transaction and gets its own entry with the same i. Always return the reference number in ref when one is printed: Kairos uses it to tell a repeat from a second payment.
 
 Rules: be literal; take amounts and dates exactly as printed, never guess or round. Merchant cleaned up ("Swiggy", "Ravi Kumar"). Payment-gateway descriptors hide the real shop: read through them when the shop is plain ("RAZPBLINKCOMMERCE" or "RAZP*BLINKIT" is Blinkit, "PAYU*SWIGGY" is Swiggy); if it is not plain, keep the descriptor as printed. Return only the fields asked.`;
 
-type Item = { i: number; kind: "bank_alert" | "order_receipt" | "invoice_due" | "not_money" | "unsure"; question?: string; reason?: string; merchant?: string; amount?: number; date?: string; ref?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
+type Item = { i: number; kind: "bank_alert" | "order_receipt" | "invoice_due" | "not_money" | "unsure"; flag?: string; question?: string; reason?: string; merchant?: string; amount?: number; date?: string; ref?: string; direction?: "debit" | "credit"; channel?: string; category?: string; confidence?: number };
 
 async function parse(mails: Mail[], cats: string[]): Promise<Item[]> {
   const out: Item[] = [];
@@ -163,7 +174,7 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       const m = fresh[it.i];
       if (!m) continue;
       if (it.kind === "unsure") {
-        logs.push({ ...log(m, "ask", it.reason ?? "needs your answer"), question: it.question ?? "Is this a real payment?", amount: it.amount ?? null, direction: it.direction ?? null, merchant: it.merchant ?? null, txn_date: /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") ? it.date : m.date.slice(0, 10) });
+        logs.push({ ...log(m, "ask", it.flag ?? "other"), question: it.question ?? "Is this real money? Should I record it?", amount: it.amount ?? null, direction: it.direction ?? null, merchant: it.merchant ?? null, txn_date: /^\d{4}-\d{2}-\d{2}$/.test(it.date ?? "") ? it.date : m.date.slice(0, 10) });
         continue;
       }
       if (it.kind === "invoice_due") {
@@ -175,7 +186,9 @@ async function scanOne(mailboxId: string, trigger: "manual" | "scheduled" | "ini
       }
       if (it.kind === "not_money" || !it.amount || it.amount <= 0 || !it.direction) {
         const r = (it.reason ?? "").toLowerCase();
-        logs.push(log(m, /offer|promo|cashback|sale/.test(r) ? "promo" : /personal|hand-typed|work|not a bank/.test(r) ? "not_bank" : "skipped", it.reason ?? "not a completed transaction"));
+        // a mail that talks about money but carries no amount we can use still goes to the person, never dropped
+        if (it.kind === "not_money" && /personal|hand-typed|salary|gift|invoice|refund/.test(r)) { logs.push({ ...log(m, "ask", "other"), question: "This mail talks about money. Is it real, and should I record it?" }); continue; }
+        logs.push(log(m, /offer|promo|cashback|sale/.test(r) ? "promo" : /no money|not a bank|account/.test(r) ? "not_bank" : "skipped", it.reason ?? "not a completed transaction"));
         continue;
       }
       const date = cleanDate(it.date, m);
@@ -280,6 +293,30 @@ Deno.serve(async (req) => {
     }
     const { uid } = await member(req);
     const { mailbox_id, trigger = "manual" } = body;
+    if (body.test) {
+      // a quick check of the connection: can Kairos get a key, and can it read one mail? Nothing is read or stored.
+      const { data: own } = await asUser(req).from("mailbox_connections").select("id").eq("id", mailbox_id).maybeSingle();
+      if (!own) return json({ error: "Mailbox not found" }, 404);
+      const db = admin();
+      const { data: mb } = await db.from("mailbox_connections").select("id,provider,status").eq("id", mailbox_id).single();
+      const { data: tok } = await db.from("mailbox_tokens").select("*").eq("connection_id", mailbox_id).maybeSingle();
+      if (!tok) return json({ ok: false, stage: "connect", error: "Not connected. Connect the mailbox again." });
+      let token: string;
+      try {
+        const t = await accessToken(mb!.provider, tok);
+        token = t.token;
+        if (t.refreshed) await db.from("mailbox_tokens").update({ ...t.refreshed, updated_at: new Date().toISOString() }).eq("connection_id", mailbox_id);
+      } catch (e) {
+        const msg = (e as Error).message;
+        if (/invalid_grant|expired|revoked/i.test(msg)) await db.from("mailbox_connections").update({ status: "expired" }).eq("id", mailbox_id);
+        return json({ ok: false, stage: "connect", error: "Access was withdrawn or expired. Connect the mailbox again." });
+      }
+      const url = mb!.provider === "gmail" ? "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=1&includeSpamTrash=true" : "https://graph.microsoft.com/v1.0/me/messages?$top=1&$select=id";
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) return json({ ok: false, stage: "read", error: `Connected, but the mailbox refused to be read (${r.status}).` });
+      if (mb!.status !== "active") await db.from("mailbox_connections").update({ status: "active" }).eq("id", mailbox_id);
+      return json({ ok: true, stage: "read" });
+    }
     const { data: own } = await asUser(req).from("mailbox_connections").select("id,last_scan_at").eq("id", mailbox_id).maybeSingle();
     if (!own) return json({ error: "Mailbox not found" }, 404);
     const initial = !own.last_scan_at;

@@ -113,6 +113,8 @@ export interface Transaction {
   bank_ref?: string | null;
   /** set when this row looks like an earlier one and Kairos could not prove it either way */
   dup_of?: string | null;
+  /** where it came from: the mail id or statement row */
+  source_ref?: string | null;
 }
 
 export interface Split {

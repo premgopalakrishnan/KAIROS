@@ -57,8 +57,8 @@ export async function accessToken(provider: "gmail" | "outlook", tok: { refresh_
 
 export interface Mail { id: string; thread: string; date: string; from: string; subject: string; text: string }
 
-// every mail in the inbox, whoever sent it: forwarded HDFC or UPI alerts count the same as the bank's own. Social mail is left out.
-const MONEY_Q = `in:inbox -category:social`;
+// every folder: inbox, sent, spam, bin, archive and every tab, whoever sent it. Only drafts and chats are left out.
+const MONEY_Q = `-in:drafts -in:chats`;
 
 function strip(html: string) {
   return html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#8377;|&#x20b9;/gi, "₹").replace(/\s+/g, " ").trim();
@@ -84,7 +84,7 @@ export async function listMoneyMails(provider: "gmail" | "outlook", token: strin
     let page = "";
     const ids: string[] = [];
     do {
-      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=${encodeURIComponent(`${MONEY_Q} after:${after}`)}${page ? `&pageToken=${page}` : ""}`, { headers: H });
+      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&includeSpamTrash=true&q=${encodeURIComponent(`${MONEY_Q} after:${after}`)}${page ? `&pageToken=${page}` : ""}`, { headers: H });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error?.message ?? "Gmail error");
       (j.messages ?? []).forEach((m: { id: string }) => ids.push(m.id));
@@ -131,8 +131,10 @@ export function digest(raw: string, max = 1400) {
 
 /** Does the text look like a money alert? An amount and a debit/credit word, anywhere in the subject or body. */
 export function looksLikeMoney(m: Mail) {
-  const money = MONEY;
-  const verb = /debited|credited|spent|paid|payment|transaction|upi|withdrawn|purchase|received|txn|invoice|due|order|bill|amount/i;
+  const money = /(₹|\brs\.?|\binr|\$|usd|€|£)\s?[\d,]+(\.\d+)?|\b\d[\d,]*\s?(lakh|lakhs|crore|k)\b/i;
+  const verb = /debited|credited|spent|paid|payment|transaction|upi|withdrawn|purchase|received|txn|invoice|due|order|bill|amount|refund|send|transfer/i;
+  // money talk without a printed amount still counts: a gift card, a salary mail, an invoice, a request for money or bank details
+  const talk = /gift ?card|voucher|redeem|salary|payroll|invoice|refund|reimburse|payment request|send (me )?money|bank details|account number|ifsc|wire transfer|lottery|prize money|you have won|kyc/i;
   const t = m.subject + " " + m.text;
-  return money.test(t) && verb.test(t);
+  return (money.test(t) && verb.test(t)) || talk.test(t);
 }

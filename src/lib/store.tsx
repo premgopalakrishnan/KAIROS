@@ -8,7 +8,7 @@ export interface Mailbox { id: string; provider: "gmail" | "outlook"; email: str
 export interface Nudge { id: string; kind: string; body: string; data: Record<string, unknown>; created_at: string; read_at: string | null }
 export interface Wish { id: string; name: string; amount: number; priority: number | null; ai_note?: string | null; bought_at: string | null; created_at: string }
 export interface AppModule { key: string; label: string; enabled: boolean; sort: number }
-export interface MailItem { id: string; ref: string; received_at: string; sender: string | null; subject: string | null; verdict: "transaction" | "not_bank" | "promo" | "skipped" | "ask" | "invoice" | "linked" | "resolved"; reason: string | null; question?: string | null; amount?: number | null; direction?: "debit" | "credit" | null; merchant?: string | null; txn_date?: string | null }
+export interface MailItem { id: string; ref: string; received_at: string; sender: string | null; subject: string | null; verdict: "transaction" | "not_bank" | "promo" | "skipped" | "ask" | "awaiting" | "invoice" | "linked" | "resolved"; reason: string | null; question?: string | null; amount?: number | null; direction?: "debit" | "credit" | null; merchant?: string | null; txn_date?: string | null }
 export interface UpcomingItem { id: string; title: string; amount: number; due_date: string | null; status: "open" | "paid" | "dismissed"; source_ref: string | null; created_at: string }
 export interface Scan { id: string; mailbox_id: string | null; trigger: string; status: string; started_at: string; finished_at: string | null; found: number; added: number; skipped: number; error: string | null }
 

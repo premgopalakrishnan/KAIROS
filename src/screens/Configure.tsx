@@ -69,6 +69,14 @@ export default function Configure({ toast }: { toast: (m: string) => void }) {
           </div>
           <span className={`pill ${free < 0 ? "p-bad" : "p-ok"}`}>{free < 0 ? `${inr(-free)} over income` : `${inr(free)} not allocated`}</span>
         </div>
+        {/* the money there is to give out: income against what the buckets already take */}
+        <div className="grid grid-cols-3 gap-2 mt-3 text-[12.5px]">
+          <div className="card-soft px-3 py-2"><div className="text-muted">Income a month</div><b className="num text-[15px]">{inr(k.income.value)}</b></div>
+          <div className="card-soft px-3 py-2"><div className="text-muted">Given to buckets</div><b className="num text-[15px]">{inr(allocated)}</b></div>
+          <div className="card-soft px-3 py-2" style={free < 0 ? { background: "color-mix(in oklab, var(--bad, #D0543F) 10%, transparent)" } : undefined}><div className="text-muted">{free < 0 ? "Short every month" : "Left to give"}</div><b className={`num text-[15px] ${free < 0 ? "t-bad" : "t-ok"}`}>{inr(Math.abs(free))}</b></div>
+        </div>
+        <p className="text-[12px] text-muted mt-2">Drag any line. The grey part of each slider is money still free; the pale red part is past your income, and dragging into it means borrowing.</p>
+        {free < 0 && <p className="text-[12.5px] t-bad mt-2">Your budget is bigger than your income by {inr(-free)} a month. Kept like this, you&apos;d be borrowing to cover it: bring a line down until this reads zero.</p>}
         <div className="flex h-8 rounded-xl overflow-hidden text-[11px] font-bold mt-3">
           {BUCKETS.map((b) => {
             const w = (k.totals[b] / Math.max(k.income.value, allocated, 1)) * 100;
@@ -86,7 +94,7 @@ export default function Configure({ toast }: { toast: (m: string) => void }) {
                 <button className="chip h-8 shrink-0" onClick={() => addLine(b)}><Plus size={13} /> Add</button>
               </div>
               <div className="mt-2 space-y-1.5">
-                {k.lines.filter((l) => l.bucket === b).map((l) => <LineEdit key={l.id} l={l} toast={toast} />)}
+                {k.lines.filter((l) => l.bucket === b).map((l) => <LineEdit key={l.id} l={l} toast={toast} free={free} />)}
               </div>
             </div>
           ))}
@@ -167,12 +175,19 @@ function GrowthCard({ toast }: { toast: (m: string) => void }) {
   );
 }
 
-function LineEdit({ l, toast }: { l: Category; toast: (m: string) => void }) {
+function LineEdit({ l, toast, free }: { l: Category; toast: (m: string) => void; free: number }) {
   const { refresh } = useStore();
   const planned = l.bucket === "planned";
   const [name, setName] = useState(l.name);
   const [amt, setAmt] = useState(String((planned ? l.annual_amount : l.monthly_target) || ""));
-  const [cap] = useState(() => Math.max(planned ? 120000 : 50000, Number((planned ? l.annual_amount : l.monthly_target) || 0) * 2));
+  // the slider runs from zero to everything this line could take: what it has now plus the income nobody has claimed.
+  // The far end is "all your income is given out"; past it you'd be borrowing, so the slider stops there (typing more is allowed, and flagged)
+  const per = planned ? 12 : 1;
+  const saved = Number((planned ? l.annual_amount : l.monthly_target) || 0);
+  const room = Math.max(0, saved + free * per);
+  const step = planned ? 1000 : 500;
+  const cap = Math.max(step * 10, Math.ceil((Math.max(room, num(amt)) * 1.4) / step) * step);
+  const left = room - num(amt); // after this change, in this line's own unit (a month, or a year for planned)
   const save = async (patch: Record<string, unknown>) => {
     const { error } = await sb().from("categories").update(patch).eq("id", l.id);
     if (error) toast(error.message); else refresh(["categories"]);
@@ -200,9 +215,10 @@ function LineEdit({ l, toast }: { l: Category; toast: (m: string) => void }) {
         ) : <span className="text-[11px] text-muted w-[42px]">a month</span>}
       </div>
       <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove" onClick={remove}><Trash2 size={14} /></button>
-      <input type="range" className="slider col-span-3 -mt-0.5" style={pf(num(amt), 0, cap)} min={0} max={cap} step={planned ? 1000 : 500} value={num(amt)} aria-label={`Drag to set ${l.name}`}
+      <input type="range" className="slider room col-span-3 -mt-0.5" style={{ ...pf(num(amt), 0, cap), ["--r" as string]: `${Math.min(100, (room / cap) * 100)}%` }} title="Past the red mark you'd be spending more than your income" min={0} max={cap} step={planned ? 1000 : 500} value={num(amt)} aria-label={`Drag to set ${l.name}`}
         onChange={(e) => setAmt(Number(e.target.value).toLocaleString("en-IN"))} onPointerUp={() => save(planned ? { annual_amount: num(amt) } : { monthly_target: num(amt) })} onKeyUp={() => save(planned ? { annual_amount: num(amt) } : { monthly_target: num(amt) })}
         />
+      {num(amt) !== saved && <div className={`col-span-3 text-[11.5px] -mt-1 ${left < 0 ? "t-bad font-semibold" : "text-muted"}`}>{left < 0 ? `${inr(-left / per)} a month more than your income: you'd be borrowing to pay for it.` : `${inr(left / per)} a month still left to give after this.`}</div>}
       {planned && <div className="col-span-3 text-[11px] text-muted -mt-1">{inr(monthlyShare(l))} parked a month for {monthName(l.due_month ?? 12)}</div>}
     </div>
   );
