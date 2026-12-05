@@ -37,6 +37,8 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const monthStart = (today: string, back: number) => { const t = new Date(today + "T00:00:00Z"); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - back, 1)); };
 const dayIn = (m: Date, day: number) => { const last = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 0)).getUTCDate(); return iso(new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), Math.min(Math.max(1, day), last)))); };
 
+const addDaysD = (d: Date, n: number) => new Date(d.getTime() + n * 864e5);
+
 export async function fillSampleHistory(sb: SupabaseClient, today: string, onStep?: (s: string) => void) {
   const { data: h } = await sb.from("households").select("id,tracking_since").order("created_at").limit(1).single();
   if (!h) throw new Error("Household not found");
@@ -129,6 +131,13 @@ export async function fillSampleHistory(sb: SupabaseClient, today: string, onSte
     const { error } = await sb.from("transactions").insert(rows.slice(i, i + 200));
     if (error) throw new Error("transactions: " + error.message);
   }
+  // money still owed to you: a shared bill and a loan partly paid back (Clarify › Still owed to you)
+  await sb.from("upcoming").delete().like("source_ref", "demo:%").eq("user_id", h.id);
+  const { error: oe } = await sb.from("upcoming").insert([
+    { user_id: h.id, title: "Goa weekend hotel: you paid ₹24,000, Rohan's half to come", amount: 12000, received: 0, direction: "in", counterparty: "Rohan", status: "open", due_date: iso(addDaysD(new Date(today + "T00:00:00Z"), 10)), source_ref: "demo:owed-hotel" },
+    { user_id: h.id, title: "Lent to Suresh for his bike repair: ₹15,000, ₹5,000 paid back", amount: 15000, received: 5000, direction: "in", counterparty: "Suresh", status: "open", due_date: iso(addDaysD(new Date(today + "T00:00:00Z"), 20)), source_ref: "demo:owed-loan" },
+  ]);
+  if (oe) throw new Error("owed: " + oe.message);
   const start = iso(monthStart(today, 5));
   if (!h.tracking_since || h.tracking_since > start) await sb.from("households").update({ tracking_since: start }).eq("id", h.id);
   return rows.length;

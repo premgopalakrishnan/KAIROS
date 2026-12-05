@@ -96,6 +96,7 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
   const removeSample = async () => {
     if (!confirm("Remove all sample transactions? Real ones from mail and statements stay.")) return;
     await sb().from("transactions").delete().eq("is_demo", true).eq("user_id", data!.hh.id);
+    await sb().from("upcoming").delete().like("source_ref", "demo:%").eq("user_id", data!.hh.id);
     toast("Sample data removed"); refresh(["transactions"]);
   };
 
