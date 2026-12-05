@@ -234,7 +234,8 @@ function DoseRow({ d, n, onGo }: { d: Dose; n: number; onGo: (r: Route) => void 
 
 /* ---------- slice the month four ways ---------- */
 type Slice = "bucket" | "category" | "weekday" | "merchant";
-const PALETTE = ["#C24F8B", "#6E5BC7", "#C9861A", "#2E9A68", "#3E86B5", "#D0543F", "#BDB3BC"];
+// soft pastels, the Online shopping palette: one hue per slice, and every slice named in the legend beside it
+const PALETTE = ["#F2B3B9", "#B7AEEA", "#F3D58C", "#9FD9BC", "#A9C4E8", "#F2B8A8", "#DCD3DB"];
 
 export function SliceCard({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) {
   const { eye } = useStore();
@@ -250,7 +251,7 @@ export function SliceCard({ k, onGo }: { k: Kairos; onGo: (r: Route) => void }) 
   };
   const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const parts = v === "bucket"
-    ? BUCKETS.filter((b) => b !== "savings").map((b) => ({ label: BUCKET_LABEL[b], value: sum(mtx.filter((t) => k.bucketOf(t) === b)), color: `var(--t-${b})` }))
+    ? BUCKETS.filter((b) => b !== "savings").map((b) => ({ label: BUCKET_LABEL[b], value: sum(mtx.filter((t) => k.bucketOf(t) === b)), color: `var(--c-${b})` }))
     : v === "category" ? top((t) => k.categoryName(t))
     : v === "merchant" ? top((t) => k.merchantName(t))
     : WD.map((w, i) => ({ label: w, value: sum(mtx.filter((t) => new Date(t.txn_date).getDay() === i)), color: PALETTE[i] }));

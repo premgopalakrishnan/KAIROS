@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowRight, Bell, CalendarClock, Hourglass, Info, Sparkles, Wallet } from "lucide-react";
 import { daysInMonth, dayOfMonth, inr, monthLabel, timeLabel } from "@/engine/budget";
 import { parseAmount } from "@/lib/parse";
+import { lastMonths } from "@/engine/insights";
 import { useKairos, ordinal, type Alert, type Kairos } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
@@ -175,17 +176,32 @@ function AlertCard({ a, cover, onKeep, onGo, onCover, onAck }: { a: Alert; cover
 }
 
 /* Money as time, one line: type an amount, see the days of extra work. */
+/** what is really spare each month: income, minus fixed bills, planned extras and your usual everyday spending (the last three full months) */
+function spareOf(k: Kairos) {
+  const full = lastMonths(k.today, 4).slice(0, 3);
+  const living = full.map((m) => k.txns.filter((t) => t.direction === "debit" && t.txn_date.startsWith(m) && k.bucketOf(t) === "living").reduce((s, t) => s + t.amount, 0)).filter((v) => v > 0);
+  const usual = living.length ? living.reduce((a, b) => a + b, 0) / living.length : k.totals.living;
+  const monthly = Math.max(0, k.income.value - k.totals.fixed - k.totals.planned - usual);
+  return { monthly, daily: monthly / 30, usual };
+}
+
 function TimeCalc({ k }: { k: Kairos }) {
   const [v, setV] = useState("30,000");
   const amt = parseAmount(v) ?? 0;
-  const d = k.days(amt);
+  const sp = spareOf(k);
+  // the honest measure: how long your real spare money takes to cover it, after bills and your usual spending
+  const d = sp.daily > 0 ? amt / sp.daily : 0;
+  const full = k.days(amt);
+  // Indian commas as you type: digits only are regrouped (3,00,000); words like "3 lakh" are left as typed
+  const onType = (raw: string) => setV(/^[\d,\s₹]*$/.test(raw) ? (raw.replace(/[^\d]/g, "") ? Number(raw.replace(/[^\d]/g, "")).toLocaleString("en-IN") : "") : raw);
   return (
     <section className="tile tint-gold p-4">
       <div className="kicker flex items-center gap-1.5"><Sparkles size={13} /> What does it cost in time?</div>
-      <input className="input mt-2" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} placeholder="₹30,000" />
-      <div className="mt-3 text-[13px] text-ink2">At your free daily earning of <b className="text-ink">{inr(k.fde.value)}</b>, this costs</div>
-      <div className="text-[30px] font-extrabold tracking-tight leading-tight upd" key={Math.round(d ?? 0)}>{d ? timeLabel(d) : "—"}</div>
-      <div className="text-[13px] font-semibold mt-1">{blunt(d ?? 0, k)}</div>
+      <input className="input mt-2" inputMode="decimal" value={v} onChange={(e) => onType(e.target.value)} placeholder="₹30,000 or 3 lakh" />
+      <div className="mt-3 text-[13px] text-ink2">Of what is really spare each month (<b className="text-ink">{inr(sp.monthly)}</b>, after bills, planned extras and your usual {inr(sp.usual)} of everyday spending), this takes</div>
+      <div className="text-[30px] font-extrabold tracking-tight leading-tight upd" key={Math.round(d)}>{d ? timeLabel(d) : sp.daily <= 0 ? "Nothing spare" : "—"}</div>
+      <div className="text-[12.5px] text-muted mt-0.5">{full ? `or ${timeLabel(full)} if every rupee after fixed bills went to it` : ""}</div>
+      <div className="text-[13px] font-semibold mt-1">{blunt(d, k, amt)}</div>
       <div className="flex flex-wrap gap-1.5 mt-3">
         {[["Dinner out", "3,000"], ["Shoes", "6,500"], ["Weekend trip", "35,000"], ["New phone", "80,000"]].map(([l, a]) => (
           <button key={l} className="chip h-7" data-on={v === a} onClick={() => setV(a)}>{l} · ₹{a}</button>
@@ -196,12 +212,12 @@ function TimeCalc({ k }: { k: Kairos }) {
 }
 
 /* the blunt line under a price: honest about what it costs in life */
-function blunt(d: number, k: Kairos) {
+function blunt(d: number, k: Kairos, amount: number) {
   if (!d) return "";
   const goal = k.goal;
-  const push = goal && k.goal!.input.pace ? ` It also pushes "${goal.name}" back by ${timeLabel((d * k.fde.value) / k.goal!.input.pace * 30)}.` : "";
-  if (d >= 365) return `That's ${timeLabel(d)} of your life at work. Is it worth that?${push}`;
-  if (d >= 30) return `More than a month of work for this. Sleep on it.${push}`;
-  if (d >= 7) return `A week or more of work. Only if you'd still want it next month.${push}`;
+  const push = goal && k.goal!.input.pace ? ` It also pushes "${goal.name}" back by ${timeLabel((amount / k.goal!.input.pace) * 30)}.` : "";
+  if (d >= 365) return `That's over a year of everything you manage to keep. Is it worth that?${push}`;
+  if (d >= 30) return `More than a month of your spare money. Sleep on it.${push}`;
+  if (d >= 7) return `A week or more of what you keep. Only if you'd still want it next month.${push}`;
   return `Small. If it makes you happy, enjoy it.`;
 }

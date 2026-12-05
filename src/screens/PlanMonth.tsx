@@ -141,13 +141,13 @@ function IncomeBar({ parts, total, title, note }: { parts: { key: string; label:
       <div className="relative mt-3" onMouseLeave={() => setHv(null)}>
         <div className="flex h-10 rounded-xl overflow-hidden">
           {parts.map((p) => p.v > 0 && (
-            <div key={p.key} onMouseEnter={() => setHv(p.key)} className="h-full flex items-center px-2 text-[11.5px] font-bold text-white overflow-hidden whitespace-nowrap cursor-default" style={{ width: `${(p.v / tot) * 100}%`, background: `var(--t-${p.key})`, opacity: hv && hv !== p.key ? 0.55 : 1, transition: "width .6s var(--ease-out), opacity .2s" }}>
+            <div key={p.key} onMouseEnter={() => setHv(p.key)} className="h-full flex items-center px-2 text-[11.5px] font-bold overflow-hidden whitespace-nowrap cursor-default" style={{ color: "var(--c-ink)", width: `${(p.v / tot) * 100}%`, background: `var(--c-${p.key})`, opacity: hv && hv !== p.key ? 0.55 : 1, transition: "width .6s var(--ease-out), opacity .2s" }}>
               {(p.v / tot) > 0.1 ? `${p.label} ${Math.round((p.v / tot) * 100)}%` : ""}
             </div>
           ))}
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 mt-2.5 text-[12.5px]">
-          {parts.filter((p) => p.v > 0).map((p) => <span key={p.key} className={`flex items-center gap-1.5 ${hv === p.key ? "font-bold" : ""}`}><span className="w-2.5 h-2.5 rounded-[4px]" style={{ background: `var(--t-${p.key})` }} />{p.label} <b className="num">{eye ? "₹••••" : inr(p.v)}</b> <span className="text-muted">{Math.round((Math.max(0, p.v) / tot) * 100)}%</span></span>)}
+          {parts.filter((p) => p.v > 0).map((p) => <span key={p.key} className={`flex items-center gap-1.5 ${hv === p.key ? "font-bold" : ""}`}><span className="w-2.5 h-2.5 rounded-[4px]" style={{ background: `var(--c-${p.key})` }} />{p.label} <b className="num">{eye ? "₹••••" : inr(p.v)}</b> <span className="text-muted">{Math.round((Math.max(0, p.v) / tot) * 100)}%</span></span>)}
         </div>
       </div>
     </section>

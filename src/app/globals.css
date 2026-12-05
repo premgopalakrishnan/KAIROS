@@ -16,6 +16,8 @@
   --ok: #2F7A45; --ok-bg: #E3F2E7; --warn: #8A5600; --warn-bg: #FBEFD8; --bad: #B3261E; --bad-bg: #FBE7E4;
   --gold: #B07A12;
   --t-fixed: #6E5BC7; --t-savings: #1B9A6C; --t-planned: #C9861A; --t-living: #C24F8B;
+  /* the same four buckets as soft pastels, for charts and bars (text stays on the deeper --t- colours) */
+  --c-fixed: #B7AEEA; --c-living: #F2B3B9; --c-planned: #F3D58C; --c-savings: #9FD9BC; --c-keep: #9FD9BC; --c-other: #DCD3DB; --c-ink: #3A2338;
   --glass: rgba(255,255,255,.72); --glass-2: rgba(255,255,255,.55); --glass-brd: rgba(255,255,255,.9);
   --glass-edge: rgba(110,60,110,.10); --glass-hi: rgba(255,255,255,.95);
   --shadow: 0 12px 34px -16px rgba(70,30,80,.25), 0 2px 6px -2px rgba(70,30,80,.08);

@@ -40,10 +40,11 @@ function group<T>(xs: T[], key: (x: T) => string, val: (x: T) => number) {
 }
 
 /* ---------- treemap: every tile carries its name, amount and share; colour is the bucket, size is the share of spend ---------- */
-const BUCKET_INK: Record<string, string> = { living: "#C24F8B", planned: "#C9861A", fixed: "#6E5BC7", other: "#8F8390" };
+// pastel buckets, the same soft family as Online shopping and the heat tables
+const BUCKET_INK: Record<string, string> = { living: "#E58F9A", planned: "#E8BE5A", fixed: "#9A8FE0", other: "#BFB3BE" };
 const BUCKET_NAME: Record<string, string> = { living: "Daily living", planned: "Planned extras", fixed: "Fixed", other: "To be clarified" };
 export type CatRow = { label: string; value: number; bucket: string; n: number };
-const tintOf = (bucket: string, rank: number) => `color-mix(in oklab, ${BUCKET_INK[bucket] ?? BUCKET_INK.other} ${Math.max(14, 46 - rank * 7)}%, #fff)`;
+const tintOf = (bucket: string, rank: number) => `color-mix(in oklab, ${BUCKET_INK[bucket] ?? BUCKET_INK.other} ${Math.max(22, 62 - rank * 8)}%, #fff)`;
 /** rank of each row inside its own bucket, so shades step down from the biggest line */
 function ranks(rows: CatRow[]) { const seen: Record<string, number> = {}; return rows.map((r) => { const i = seen[r.bucket] ?? 0; seen[r.bucket] = i + 1; return i; }); }
 
@@ -184,7 +185,7 @@ export function SpendView() {
   const budget = (bucket === "all" ? k.totals.living + k.totals.planned + k.totals.fixed : k.totals[bucket]) * months.length;
   const sixT = spendTxns(k, six).filter((t) => bucket === "all" || k.bucketOf(t) === bucket);
   const stackRows = (["living", "planned", "fixed", "other"] as const).filter((b) => bucket === "all" || bucket === b).map((b) => ({ label: BUCKET_NAME[b], values: six.map((m) => sixT.filter((t) => bk(t) === b && monthOf(t.txn_date) === m).reduce((s, t) => s + t.amount, 0)) })).filter((r) => r.values.some((v) => v > 0));
-  const stackColors = (["living", "planned", "fixed", "other"] as const).filter((b) => stackRows.some((r) => r.label === BUCKET_NAME[b])).map((b) => BUCKET_INK[b]);
+  const stackColors = (["living", "planned", "fixed", "other"] as const).filter((b) => stackRows.some((r) => r.label === BUCKET_NAME[b])).map((b) => `color-mix(in oklab, ${BUCKET_INK[b]} 72%, #fff)`);
   const mTot = six.map((_, i) => stackRows.reduce((s, r) => s + r.values[i], 0));
   const full = mTot.slice(0, 5).filter((v) => v > 0);
   const avgFull = full.length ? full.reduce((a, b) => a + b, 0) / full.length : 0;
