@@ -18,6 +18,8 @@ const MONEY_TABLES = ["mail_items", "upcoming", "wishes", "transactions", "merch
 
 /** Admin: wipe Kairos back to a blank first-run (logins and connected mailboxes stay), so anyone can go through setup again. */
 export async function resetKairos(sb: SupabaseClient) {
+  // what Kairos said about the old data goes too
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("kairos.review.") || k === "kairos.nextOff") localStorage.removeItem(k); } catch {}
   const { data: h } = await sb.from("households").select("id").order("created_at").limit(1).single();
   if (!h) throw new Error("Household not found");
   await sb.from("households").update({ focus_goal_id: null }).eq("id", h.id);

@@ -28,9 +28,11 @@ type Review = { verdict: string; mood?: string; points: Point[]; ask: string[]; 
 const KIND: Record<string, [string, Tone]> = { slice: ["Slice this", "flag"], watch: ["Keep an eye", "do"], do: ["Do this week", "info"], good: ["Going well", "good"] };
 
 function KairosReview({ view, cacheKey, stamp, facts, fallback, title }: { view: "month" | "next"; cacheKey: string; stamp: number; facts: () => unknown; fallback: Review; title: string }) {
-  const { eye } = useStore();
+  const { eye, data } = useStore();
   const name = useGuideName();
-  const key = `kairos.review.${cacheKey}.${eye ? 1 : 0}`;
+  // a saved read belongs to one household set-up: a new name or a fresh start never shows the old one
+  const hhTag = `${(data?.hh as { name?: string } | undefined)?.name ?? ""}|${data?.profile.tracking_since ?? ""}`.replace(/\s+/g, "_");
+  const key = `kairos.review.${cacheKey}.${eye ? 1 : 0}.${hhTag}`;
   // mounted afresh whenever the cache key changes (the parent keys it), so the saved read is picked up in the initialiser
   const [rev, setRev] = useState<Review | null | "fail">(() => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } });
   const [tick, setTick] = useState(0);

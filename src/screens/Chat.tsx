@@ -186,7 +186,8 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
     const next: Msg[] = [...(base ?? talk.get().msgs), { role: "user", content: q }];
     setMsgs(next); setText(""); setBusy(true);
     try {
-      const history = [...past.slice(-6), ...next.slice(0, -1)].filter((m) => !m.failed).slice(-8).map((m) => ({ role: m.role, content: m.content }));
+      // his memory: the saved conversation from earlier visits plus this one, the latest 16 messages
+      const history = [...past, ...next.slice(0, -1)].filter((m) => !m.failed).slice(-16).map((m) => ({ role: m.role, content: m.content }));
       const base = facts(k, q);
       setWait(waitingScript(q, base, name, eye));
       const f = { ...base, what_if_sliders: scenario?.changed ? scenario.summary : scenario ? { ...scenario.summary, note: "no sliders moved" } : null };

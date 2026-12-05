@@ -1,7 +1,7 @@
 "use client";
 import { useGuideName } from "@/lib/guide";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreVertical, PieChart, Plus, ReceiptText, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
+import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreVertical, PieChart, Plus, ReceiptText, Settings2, SlidersHorizontal, Sparkles, Wallet } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
 import { loadDummy } from "@/demo/load";
@@ -27,17 +27,17 @@ import { AccountMenu } from "./Account";
 export type Route = "home" | "budget" | "spend" | "trends" | "online" | "plan" | "next" | "whatif" | "wish" | "chat" | "clarify" | "ledger" | "configure" | "settings";
 
 /* the menu: seven places; three of them hold a small centred sub-menu */
-type Group = "home" | "budget" | "spend" | "plan" | "clarify" | "ledger" | "setup";
+type Group = "home" | "budget" | "spend" | "plan" | "whatif" | "clarify" | "ledger" | "setup";
 const SUBS: Partial<Record<Group, { r: Route; label: string }[]>> = {
   spend: [{ r: "spend", label: "Expenses" }, { r: "trends", label: "Trends" }, { r: "online", label: "Online shopping" }],
-  plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "What if" }],
+  plan: [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }],
   setup: [{ r: "configure", label: "Configure" }, { r: "settings", label: "Settings" }],
 };
-// phones: What if, Wish list and Talk to Kairos each get their own tab instead of sharing one screen
-const PLAN_PHONE: { r: Route; label: string }[] = [{ r: "plan", label: "This month" }, { r: "next", label: "Next month" }, { r: "whatif", label: "What if" }, { r: "wish", label: "Wish list" }, { r: "chat", label: "Talk to Kairos" }];
+// What if is its own menu. On a wide screen it is one page; on a phone its three parts each get a tab
+const WHATIF_PHONE: { r: Route; label: string }[] = [{ r: "whatif", label: "What if" }, { r: "wish", label: "Wish list" }, { r: "chat", label: "Talk to Kairos" }];
 // phone bottom bar: these five, the rest under ⋮ (Quick add lives in the top bar)
-const PHONE_NAV: Group[] = ["home", "budget", "spend", "plan", "clarify"];
-const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) ? "spend" : ["plan", "next", "whatif", "wish", "chat"].includes(r) ? "plan" : ["configure", "settings"].includes(r) ? "setup" : (r as Group));
+const PHONE_NAV: Group[] = ["home", "spend", "plan", "whatif", "clarify"];
+const groupOf = (r: Route): Group => (["spend", "trends", "online"].includes(r) ? "spend" : ["plan", "next"].includes(r) ? "plan" : ["whatif", "wish", "chat"].includes(r) ? "whatif" : ["configure", "settings"].includes(r) ? "setup" : (r as Group));
 
 export default function Shell() {
   const { data, loading, error, refresh, eye, setEye } = useStore();
@@ -105,11 +105,12 @@ export default function Shell() {
     { g: "budget", r: "budget", label: "Budget", icon: <Wallet size={19} />, mod: "budget" },
     { g: "spend", r: "spend", label: "Expenses", icon: <PieChart size={19} /> },
     { g: "plan", r: "plan", label: "Plan", icon: <SlidersHorizontal size={19} />, mod: "plan" },
+    { g: "whatif", r: "whatif", label: "What if", icon: <Sparkles size={19} />, mod: "plan" },
     { g: "clarify", r: "clarify", label: "Clarify", icon: <ListChecks size={19} />, badge: k.clarify.length + k.dupes.length + (data.mailItems ?? []).filter((m) => m.verdict === "ask").length, mod: "clarify" },
     { g: "ledger", r: "ledger", label: "Ledger", icon: <ReceiptText size={19} />, mod: "ledger" },
     { g: "setup", r: "configure", label: "Settings", icon: <Settings2 size={19} /> },
   ] as { g: Group; r: Route; label: string; icon: React.ReactNode; badge?: number; mod?: string }[]).filter((n) => !n.mod || k.on(n.mod));
-  const subs = (g: Group) => (g === "plan" && phone ? PLAN_PHONE.map((x) => (x.r === "chat" ? { ...x, label: `Talk to ${guide}` } : x)) : SUBS[g] ?? []).filter((x) => (x.r !== "trends" || k.on("trends")) && (x.r !== "online" || k.on("online")) && (x.r !== "wish" || k.on("wishlist")));
+  const subs = (g: Group) => (g === "whatif" ? (phone ? WHATIF_PHONE : []) : SUBS[g] ?? []).map((x) => (x.r === "chat" ? { ...x, label: `Talk to ${guide}` } : x)).filter((x) => (x.r !== "trends" || k.on("trends")) && (x.r !== "online" || k.on("online")) && (x.r !== "wish" || k.on("wishlist")));
   const bellOn = k.on("notifications");
   const addOn = k.on("quick_add");
   const alertsN = k.alerts.length + k.unread.length;
@@ -125,7 +126,7 @@ export default function Shell() {
     <div className="min-h-dvh" style={hidden ? { visibility: "hidden" } : undefined} aria-hidden={hidden || undefined}>
       {/* desktop: Nidhi-style dark plum masthead with the menu as pills */}
       <header className="masthead hidden md:block sticky top-0 z-30">
-        <div className="mx-auto max-w-[1360px] px-6 py-2.5 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
+        <div className="mx-auto max-w-[1360px] px-5 py-2.5 flex flex-wrap min-[1100px]:flex-nowrap items-center gap-x-3 gap-y-2">
           <button onClick={() => go("home")} aria-label="Kairos home" className="press flex items-center gap-2.5 min-w-0 shrink-0 text-left">
             <Mark size={34} />
             <div className="min-w-0 leading-none">
@@ -133,10 +134,10 @@ export default function Shell() {
               <div className="text-[11px] font-semibold tracking-[.04em] mt-1 opacity-70">Money is time</div>
             </div>
           </button>
-          <div className="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 flex justify-center min-w-0">
+          <div className="order-3 min-[1100px]:order-2 w-full min-[1100px]:w-auto min-[1100px]:flex-1 flex justify-center min-w-0">
             <MastNav items={nav} group={group} onGo={(g, r) => go(lastIn.current[g] ?? r)} />
           </div>
-          <div className="order-2 xl:order-3 ml-auto flex items-center gap-1.5 shrink-0">
+          <div className="order-2 min-[1100px]:order-3 ml-auto flex items-center gap-1.5 shrink-0">
             {addOn && <button className="mast-add" onClick={() => setAdd(true)}><Plus size={15} strokeWidth={2.5} /> Add</button>}
             {bellOn && <IconBtn label="Notifications" onClick={() => setBell(true)} dot={alertsN}><Bell size={16} /></IconBtn>}
             <IconBtn label={eye ? "Show amounts" : "Hide amounts"} onClick={() => setEye(!eye)}>{eye ? <EyeOff size={16} /> : <Eye size={16} />}</IconBtn>
@@ -219,7 +220,7 @@ function MastNav({ items, group, onGo }: { items: NavItem[]; group: Group; onGo:
       {f.hl && <span className="ind-mast absolute rounded-full" style={{ top: 4, bottom: 4, left: 0, width: f.hl.s, transform: `translateX(${f.hl.p}px)` }} />}
       {items.map((i) => (
         <button key={i.g} data-k={i.g} onPointerEnter={f.enter} onClick={() => onGo(i.g, i.r)}
-          className={`relative z-10 flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13.5px] font-semibold whitespace-nowrap transition-colors ${group === i.g ? "text-white" : "text-[#D9C8D7] hover:text-white"}`}>
+          className={`relative z-10 flex items-center gap-1.5 h-8 px-2.5 min-[1300px]:px-3.5 rounded-full text-[13px] min-[1300px]:text-[13.5px] font-semibold whitespace-nowrap transition-colors ${group === i.g ? "text-white" : "text-[#D9C8D7] hover:text-white"}`}>
           {i.label}
           {!!i.badge && <span className="min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full text-[10.5px] font-bold" style={{ background: "#E9C3DD", color: "#3A2340" }}>{i.badge}</span>}
         </button>

@@ -73,6 +73,7 @@ SHAPE OF A REPLY
 - First: your call and reaction in your own voice, with the number that decides it. ("Don't. That phone is 41 days of your work.")
 - Then: why, in a sentence or two a child could follow.
 - Last, when there is something to do: "Do one thing: ..." with exactly one move.
+- When they ask what to do, where to cut or how to improve: give the two or three moves that matter most, biggest first, each in one line with its number. Never a long list; if there are more, say "start with these".
 - Easy to read: a blank line between these parts. Use "- " lines only when listing two to four things. Never one solid block; never a report with headings.
 
 LENGTH
@@ -105,6 +106,9 @@ NUMBERS
 - PURCHASES: FACTS.purchase holds the only time costs you may quote. work_it_costs means every rupee after fixed bills going to it, eating nothing (say so if you quote it); saving_time_it_equals is the realistic one; freedom_day_moves_later_by is what it does to the goal. With no amount given, use a typical Indian price ("roughly ₹80,000") and price ÷ free_daily_earning for the days.
 - Money already spent is gone: never tell them to undo it; advise on the rest of the month and after.
 - If hide_amounts is true, no rupee amounts: use time and percentages.
+
+MEMORY
+- The earlier messages are your own conversation with this household, across visits. Remember it: build on what was said, hold them to what they promised ("last time you said you'd freeze Shopping"), and never repeat advice word for word or ask what they already told you.
 
 WISH LIST
 - FACTS.datasets.wish_list notes who wanted each thing (wanted by), when known. Use it when it helps: "Piyush wanted earphones and even those had to wait. Now you want an Audi?"
@@ -229,7 +233,7 @@ Use only FACTS numbers. No repeats, no generic advice. Each callout is ONE crisp
 
     if (!message || typeof message !== "string" || message.length > 800) return json({ error: "Message missing or too long" }, 400);
     const msgs = [
-      ...history.filter((h: { role: string; content: string }) => h?.content).slice(-8).map((h: { role: string; content: string }) => ({ role: h.role === "user" ? "user" : "assistant", content: String(h.content).slice(0, 1200) })),
+      ...history.filter((h: { role: string; content: string }) => h?.content).slice(-16).map((h: { role: string; content: string }) => ({ role: h.role === "user" ? "user" : "assistant", content: String(h.content).slice(0, 700) })),
       { role: "user", content: `${FACTS}\n\nUSER: ${message}` },
     ];
     while (msgs.length && msgs[0].role !== "user") msgs.shift();

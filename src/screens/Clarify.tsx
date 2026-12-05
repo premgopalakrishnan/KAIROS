@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Check } from "lucide-react";
 import { BUCKET_LABEL, inr, timeLabel } from "@/engine/budget";
 import type { Transaction } from "@/engine/types";
@@ -145,10 +145,20 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
 const prio = (a: number) => (a >= 5000 ? ["High", "p-bad"] : a >= 1000 ? ["Medium", "p-warn"] : ["Low", "p-mute"]);
 
 function AskRow({ t, k, onSpend, onTransfer }: { t: Transaction; k: Kairos; onSpend: (t: Transaction, id: string, name: string, note?: string) => void; onTransfer: (t: Transaction, note?: string) => void }) {
+  // Kairos' own suggestion, from where this payee went before or what the name says; it waits in the text box, ready to save or change
+  const rec = useMemo(() => {
+    const me = cleanName(t.merchant_raw).toLowerCase();
+    const seen = new Map<string, number>();
+    for (const x of k.txns) if (x.id !== t.id && x.direction === "debit" && x.category_id && !x.needs_sort && cleanName(x.merchant_raw).toLowerCase() === me) seen.set(x.category_id, (seen.get(x.category_id) ?? 0) + 1);
+    const top = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
+    const line = (top && k.lines.find((l) => l.id === top[0])) || guessLine(cleanName(t.merchant_raw), k.lines, k.today);
+    return line ? { id: line.id, name: line.name, text: `${line.name}: ${cleanName(t.merchant_raw)}`, why: top ? "where this payee went before" : "the payee's name" } : null;
+  }, [t.id, t.merchant_raw, k.txns, k.lines, k.today]);
   const [pick, setPick] = useState("");
-  const [words, setWords] = useState("");
+  const [words, setWords] = useState(rec?.text ?? "");
   const [p, cls] = prio(t.amount);
-  const guess = !pick ? guessLine(words, k.lines, k.today) : null;
+  const untouched = !!rec && words === rec.text;
+  const guess = !pick ? (untouched ? { id: rec!.id, name: rec!.name } : guessLine(words, k.lines, k.today)) : null;
   const chosen = pick || guess?.id || "";
   const note = words.trim() || undefined;
   const save = () => (chosen === "__transfer" ? onTransfer(t, note) : onSpend(t, chosen, k.lines.find((l) => l.id === chosen)!.name, note));
@@ -172,15 +182,24 @@ function AskRow({ t, k, onSpend, onTransfer }: { t: Transaction; k: Kairos; onSp
           <input className="input input-sm" placeholder="say it: e.g. advance to the carpenter" value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => e.key === "Enter" && chosen && save()} aria-label="Or describe it in your own words" maxLength={140} />
           <button className="btn btn-primary h-[38px] px-4" disabled={!chosen} onClick={save}>Save</button>
         </div>
-        {words.trim().length >= 3 && !pick && <div className="text-[12px] mt-1.5">{guess ? <span className="text-ink2">Kairos would file this under <b className="t-acc">{guess.name}</b> and keep your words as the note. Pick a category if that is wrong.</span> : <span className="text-muted">Kairos can&apos;t tell the category from that. Pick one on the left; your words are kept as the note.</span>}</div>}
+        {untouched && !pick ? <div className="text-[12px] mt-1.5 text-ink2">Kairos suggests <b className="t-acc">{rec!.name}</b>, going by {rec!.why}. Save it, or type over it.</div> : words.trim().length >= 3 && !pick && <div className="text-[12px] mt-1.5">{guess ? <span className="text-ink2">Kairos would file this under <b className="t-acc">{guess.name}</b> and keep your words as the note. Pick a category if that is wrong.</span> : <span className="text-muted">Kairos can&apos;t tell the category from that. Pick one on the left; your words are kept as the note.</span>}</div>}
       </div>
     </div>
   );
 }
 
 function MoneyRow({ t, k, onIncome, onNew, onRefund, onTransfer }: { t: Transaction; k: Kairos; onIncome: (t: Transaction, id: string, label: string, note?: string) => void; onNew: (t: Transaction, label: string, note?: string) => void; onRefund: (t: Transaction, note?: string) => void; onTransfer: (t: Transaction, note?: string) => void }) {
+  // suggestion for money in: a refund by its wording, else the income stream whose usual amount or name matches
+  const recIn = useMemo(() => {
+    const raw = (t.merchant_raw ?? "").toLowerCase();
+    if (/refund|reversal|cashback/.test(raw)) return "Refund";
+    const byName = k.streams.find((x) => (x.label ?? x.kind).toLowerCase().split(/\s+/).some((y) => y.length > 3 && raw.includes(y)));
+    const near = k.streams.filter((x) => Number(x.amount_monthly) > 0 && Math.abs(t.amount - Number(x.amount_monthly)) / Number(x.amount_monthly) <= 0.1);
+    const st = byName ?? (near.length === 1 ? near[0] : null);
+    return st ? (st.label ?? st.kind) : "";
+  }, [t.merchant_raw, t.amount, k.streams]);
   const [pick, setPick] = useState("");
-  const [words, setWords] = useState("");
+  const [words, setWords] = useState(recIn);
   const [name, setName] = useState("");
   const w = words.toLowerCase();
   // their own words can settle it: a refund, their own money moving, or the name of one of their income streams
