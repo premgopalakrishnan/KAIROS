@@ -85,7 +85,13 @@ export default function QuickAdd({ open, onClose, toast }: { open: boolean; onCl
           note: what.trim() || null, cash_from: method === "cash" && cashPick && cashPick !== "home" ? cashPick : method === "cash" && !cashPick && atm ? atm.t.id : null,
         });
         if (error) throw new Error(error.message);
-        toast(dir === "credit" ? `Noted: ₹${amount.toLocaleString("en-IN")} in. Tell Kairos what it is in Clarify.` : `Noted: ₹${amount.toLocaleString("en-IN")}, ${line?.name ?? "to clarify"}${d ? ` · ${timeLabel(d)} of extra work` : ""}.`);
+        // say plainly what happens next: cash is proven by its ATM withdrawal; anything else waits for the bank to show it
+        const rs = `₹${amount.toLocaleString("en-IN")}`;
+        const fromAtm = method === "cash" && dir === "debit" ? (cashPick && cashPick !== "home" ? atms.find((x) => x.t.id === cashPick)?.t : !cashPick ? atm?.t : null) : null;
+        toast(method === "cash" && dir === "debit"
+          ? fromAtm ? `Saved: ${rs} cash, out of your ${fmtDate(fromAtm.txn_date)} ATM withdrawal. Counted.` : `Saved: ${rs} cash from home. Counted; cash needs no bank proof.`
+          : dir === "credit" ? `Saved: ${rs} in, waiting for evidence. It's confirmed when the bank credit shows up; until then it sits in Clarify › Evidence missing.`
+          : `Saved: ${rs}, ${line?.name ?? "to clarify"}, waiting for evidence. It's confirmed when your bank alert or statement shows it; until then it sits in Clarify › Evidence missing.`);
       }
       reset(); onClose(); refresh(["transactions"]);
     } catch (e) { toast((e as Error).message); }
@@ -105,7 +111,7 @@ export default function QuickAdd({ open, onClose, toast }: { open: boolean; onCl
           </div>
         </div>
         <div className="flex gap-2">
-          <input className="input input-sm flex-1 min-w-0" placeholder="What for? (Swiggy, auto, medicines…)" value={what} onChange={(e) => setWhat(e.target.value)} />
+          <input className="input input-sm flex-1 min-w-0" placeholder={dir === "credit" ? "From whom? (salary, rent from tenant, refund, gift…)" : "What for? (Swiggy, auto, medicines…)"} value={what} onChange={(e) => setWhat(e.target.value)} />
           <input className="input input-sm w-[210px] shrink-0" type="datetime-local" aria-label="When" value={when} max={nowLocal()} onChange={(e) => { setWhen(e.target.value); setAnswer(null); }} />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[12.5px]">

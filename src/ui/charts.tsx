@@ -75,17 +75,19 @@ export function DayBars({ days, pace, fmt }: { days: { day: string; value: numbe
 
 /* Month over month (Nidhi): bars with value labels, an optional stack, a dashed full-month average,
    a chip with the change from the month before, and a summary rail on the left. The latest month is drawn as "so far". */
-export function MonthBars({ months, stacks, fmt, colors, partialLast = true, summaryLabel, picked = null, onPick }: {
+export function MonthBars({ months, stacks, fmt, colors, partialLast = true, summaryLabel, picked = null, onPick, line }: {
   months: string[]; // labels, oldest first
   stacks: { label: string; values: number[] }[]; // one row per stack segment; a single row draws plain bars
   fmt: (n: number) => string; colors: string[]; partialLast?: boolean; summaryLabel?: string;
   /** click-to-filter, like a slicer: the picked month stays lit, the rest fade; clicking it again or the empty chart clears it */
   picked?: number | null; onPick?: (i: number | null) => void;
+  /** a trend line drawn over the bars (e.g. income each month); when given it replaces the dashed average */
+  line?: { label: string; values: number[]; color: string };
 }) {
   const totals = months.map((_, i) => stacks.reduce((s, r) => s + (r.values[i] ?? 0), 0));
   const full = partialLast ? totals.slice(0, -1) : totals;
   const avg = full.length ? full.reduce((a, b) => a + b, 0) / full.length : 0;
-  const max = Math.max(1, avg, ...totals) * 1.12;
+  const max = Math.max(1, line ? 0 : avg, ...totals, ...(line?.values ?? [])) * 1.12;
   const last = totals.length - 1;
   const ch = (i: number) => (i > 0 && totals[i - 1] ? (totals[i] - totals[i - 1]) / totals[i - 1] : null);
   const hiI = full.indexOf(Math.max(...full)), loI = full.indexOf(Math.min(...full));
@@ -103,9 +105,11 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
         {full.length > 1 && <div><div className="kicker">Highest · lowest</div><div className="text-[15px] md:text-[20px] font-extrabold">{months[hiI]} · {months[loI]}</div><div className="text-[12px] text-muted">{fmt(full[hiI])} and {fmt(full[loI])}</div></div>}
       </div>
       <div className="min-w-0">
-        <div className="flex justify-end text-[12px] font-bold mb-1" style={{ color: "var(--accent)" }}>- - - Full-month average {fmt(avg)}</div>
+        {line ? <div className="flex justify-end items-center gap-1.5 text-[12px] font-bold mb-1" style={{ color: line.color }}><span className="w-5 h-[3px] rounded-full inline-block" style={{ background: line.color }} />{line.label}</div>
+          : <div className="flex justify-end text-[12px] font-bold mb-1" style={{ color: "var(--accent)" }}>- - - Full-month average {fmt(avg)}</div>}
         <div className="relative h-[230px] flex items-end gap-3 md:gap-5 px-1" onClick={onPick ? (e) => { if (e.target === e.currentTarget) onPick(null); } : undefined}>
-          {avg > 0 && <div className="absolute left-0 right-0 border-t-2 border-dashed pointer-events-none" style={{ bottom: `${(avg / max) * 100}%`, borderColor: "color-mix(in oklab, var(--accent) 55%, transparent)" }} />}
+          {!line && avg > 0 && <div className="absolute left-0 right-0 border-t-2 border-dashed pointer-events-none" style={{ bottom: `${(avg / max) * 100}%`, borderColor: "color-mix(in oklab, var(--accent) 55%, transparent)" }} />}
+          {line && <LineOver values={line.values} max={max} color={line.color} intro={intro} />}
           {months.map((m, i) => (
             <div key={months.length - i} className={`relative flex-1 h-full flex flex-col justify-end items-center min-w-0 ${onPick ? "cursor-pointer" : "cursor-default"}`} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
               onClick={onPick ? () => onPick(picked === i ? null : i) : undefined} role={onPick ? "button" : undefined} aria-pressed={onPick ? picked === i : undefined} aria-label={onPick ? `Filter the page to ${m}` : undefined}>
@@ -114,7 +118,8 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
                   <div className="flex justify-between font-extrabold text-[13px]"><span>{m}{partialLast && i === last ? " so far" : ""}</span><span className="num">{fmt(totals[i])}</span></div>
                   {stacks.length > 1 && <div className="mt-1.5 space-y-1">{stacks.map((st, si) => (st.values[i] ?? 0) > 0 && (
                     <div key={st.label} className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 min-w-0"><span className="w-2 h-2 rounded-[3px] shrink-0" style={{ background: colors[si % colors.length] }} /><span className="truncate">{st.label}</span></span><span className="num font-bold">{fmt(st.values[i] ?? 0)}</span></div>))}</div>}
-                  {avg > 0 && <div className="mt-1.5 pt-1.5 border-t border-[color:var(--glass-edge)] text-muted">{totals[i] >= avg ? `${fmt(totals[i] - avg)} above` : `${fmt(avg - totals[i])} below`} average</div>}
+                  {line ? (line.values[i] ?? 0) > 0 && <div className="mt-1.5 pt-1.5 border-t border-[color:var(--glass-edge)]"><div className="flex justify-between font-bold" style={{ color: line.color }}><span>{line.label}</span><span className="num">{fmt(line.values[i])}</span></div><div className="text-muted mt-0.5">{line.values[i] >= totals[i] ? `${fmt(line.values[i] - totals[i])} left after spending` : `${fmt(totals[i] - line.values[i])} more spent than came in`}</div></div>
+                    : avg > 0 && <div className="mt-1.5 pt-1.5 border-t border-[color:var(--glass-edge)] text-muted">{totals[i] >= avg ? `${fmt(totals[i] - avg)} above` : `${fmt(avg - totals[i])} below`} average</div>}
                 </div>
               )}
               <div className="text-[12px] font-bold num mb-1 whitespace-nowrap">{fmt(totals[i])}</div>
@@ -129,6 +134,22 @@ export function MonthBars({ months, stacks, fmt, colors, partialLast = true, sum
         </div>
         {stacks.length > 1 && <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[12.5px]">{stacks.map((s, si) => <span key={s.label} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[4px]" style={{ background: colors[si % colors.length] }} />{s.label}</span>)}</div>}
       </div>
+    </div>
+  );
+}
+
+/* a trend line laid over a bar chart: one point at the centre of each month's column, drawn in once */
+function LineOver({ values, max, color, intro }: { values: number[]; max: number; color: string; intro: boolean }) {
+  const n = values.length;
+  const pts = values.map((v, i) => [((i + 0.5) / n) * 100, 100 - (Math.max(0, v) / max) * 100] as const);
+  const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ");
+  return (
+    <div className="absolute inset-0 pointer-events-none z-20">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible">
+        <path d={d} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+          style={{ clipPath: intro ? "inset(0 100% 0 0)" : "inset(0 0 0 0)", animation: intro ? "revealLine 1s var(--ease-out) .35s forwards" : undefined, transition: "d .55s var(--ease-out)" }} />
+      </svg>
+      {pts.map(([x, y], i) => values[i] > 0 && <span key={i} className="absolute w-2.5 h-2.5 rounded-full -translate-x-1/2 -translate-y-1/2 ring-2 ring-white" style={{ left: `${x}%`, top: `${y}%`, background: color, transition: "top .55s var(--ease-out)" }} />)}
     </div>
   );
 }

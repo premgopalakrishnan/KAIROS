@@ -96,7 +96,7 @@ function ProfileSheet({ open, onClose, toast, onPassword }: { open: boolean; onC
       const e = email.trim().toLowerCase();
       const changed = !!p.username && !!e && e !== realEmail;
       await callFn("users", { action: "me", name, age_group: age, avatar_url: pic, ...(changed ? { email: e } : {}) });
-      const note = changed ? `Saved. ${e} can now get sign-in links too.` : "Profile saved";
+      const note = "Profile saved";
       await refresh(["profile"]);
       toast(note);
       onClose();
@@ -124,7 +124,7 @@ function ProfileSheet({ open, onClose, toast, onPassword }: { open: boolean; onC
           <span className="text-[11.5px] text-muted">How you sign in. Only an admin can change it.</span></label>}
         {p.username
           ? <label className="block"><span className="label">Email</span><input className="input mt-1" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <span className="text-[11.5px] text-muted">Optional. Add one and you can also sign in with an email link. Your username keeps working.</span></label>
+              <span className="text-[11.5px] text-muted">Optional. Kept on your profile; you still sign in with your username.</span></label>
           : <label className="block"><span className="label">Email</span><input className="input mt-1 opacity-70" value={realEmail} readOnly aria-readonly />
               <span className="text-[11.5px] text-muted">Your sign-in email. Your access was given to this address, so it can&apos;t be changed.</span></label>}
         <div><span className="label">Age group</span><div className="mt-1"><Pills size="sm" value={age} onChange={setAge} options={AGES.map((a) => ({ value: a, label: a }))} /></div></div>

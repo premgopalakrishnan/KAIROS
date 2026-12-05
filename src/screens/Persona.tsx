@@ -1,8 +1,9 @@
 "use client";
+import { motion } from "motion/react";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
-import { Pills, pf } from "@/ui/kit";
+import { pf } from "@/ui/kit";
 
 /* Kairos' personality: the household tunes the uncle; the chat prompt is rebuilt from these on every message */
 type Persona = { name: string; sarcasm: number; bluntness: number; praise: number; mix: "english" | "hinglish"; chatty: number; traits: string[]; catchphrases: string };
@@ -39,10 +40,10 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
   const dirty = JSON.stringify(p) !== JSON.stringify(saved);
   const save = async () => {
     setBusy(true);
-    const { error } = await sb().from("households").update({ kairos_persona: p }).eq("id", data!.hh.id);
+    const { error } = await sb().from("households").update({ kairos_persona: { ...p, name: "Kairos" } }).eq("id", data!.hh.id);
     setBusy(false);
     if (error) return toast(error.message);
-    toast(`${p.name || "Kairos"} has been briefed. The next reply uses the new personality.`);
+    toast(`$Kairos has been briefed. The next reply uses the new personality.`);
     refresh(["profile"]);
   };
   const slide = (k: "sarcasm" | "bluntness" | "praise", label: string, lo: string, hi: string) => (
@@ -56,8 +57,8 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
     <section className="card p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[15px] font-extrabold">{p.name?.trim() || "Kairos"}, his personality</h2>
-          <p className="text-[12.5px] text-muted">The money uncle behind the chat, the Home callouts and the Plan reads. His name here is used everywhere he appears. Tune how he talks; what he knows stays the same.</p>
+          <h2 className="text-[15px] font-extrabold">Kairos, his personality</h2>
+          <p className="text-[12.5px] text-muted">The money uncle behind the chat, the Home callouts and the Plan reads. Tune how he talks: every reply follows these settings. What he knows stays the same.</p>
         </div>
         <div className="flex gap-2">
           {dirty && <button className="btn btn-ghost h-9" onClick={() => setP(saved)}>Undo</button>}
@@ -65,11 +66,19 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
         </div>
       </div>
       <div className="grid gap-x-8 gap-y-4 md:grid-cols-2 mt-4">
-        <label className="block"><span className="label">His name</span>
-          <input className="input mt-1" maxLength={24} value={p.name} onChange={(e) => set("name", e.target.value)} />
+        <label className="block"><span className="label block">His name</span>
+          <input className="input mt-1 h-[44px] opacity-70 cursor-not-allowed" value="Kairos" readOnly aria-readonly title="His name is fixed" />
         </label>
         <div className="block"><span className="label block">Language</span>
-          <Pills size="sm" stretch className="mt-1 h-[44px]" value={p.mix} onChange={(v) => set("mix", v as Persona["mix"])} options={[{ value: "english", label: "English" }, { value: "hinglish", label: "Hinglish" }]} />
+          {/* two equal halves, text centred, the selected one marked by a pill that slides across */}
+          <div role="radiogroup" aria-label="Language" className="mt-1 h-[44px] p-1 grid grid-cols-2 rounded-full border border-[color:var(--glass-edge)] bg-[color:var(--ink-05,rgba(50,26,53,.05))]">
+            {([["english", "English"], ["hinglish", "Hinglish"]] as const).map(([v, l]) => (
+              <button key={v} type="button" role="radio" aria-checked={p.mix === v} onClick={() => set("mix", v)} className={`relative rounded-full grid place-items-center text-[13.5px] font-bold transition-colors ${p.mix === v ? "text-white" : "text-ink2"}`}>
+                {p.mix === v && <motion.span layoutId="mix-pill" className="absolute inset-0 rounded-full btn-primary" transition={{ type: "spring", duration: 0.35, bounce: 0.15 }} />}
+                <span className="relative">{l}</span>
+              </button>
+            ))}
+          </div>
           <span className="text-[11.5px] text-muted mt-1 block">{p.mix === "hinglish" ? "Indian English with a Hindi word or saying here and there: arre, bas, \"abhi bachche ho\"." : "Indian English the way an uncle talks it: \"Do one thing\", \"Listen to me\", no Hindi."}</span>
         </div>
         {slide("sarcasm", "Sarcasm", "straight talk", "dry as a papad")}
@@ -104,7 +113,7 @@ export default function PersonaCard({ toast }: { toast: (m: string) => void }) {
         <p className="text-[11.5px] text-muted mt-2">He uses one or two a reply at most. Hindi sayings only when Language is set to Hinglish.</p>
       </details>
       <div className="mt-4 rounded-2xl px-4 py-3 text-[13.5px] text-ink2" style={{ background: "color-mix(in oklab, #7A3E70 8%, var(--glass))", border: "1px solid var(--glass-edge)" }}>
-        <div className="kicker">How {p.name || "Kairos"} sounds</div>
+        <div className="kicker">How Kairos sounds</div>
         <div className="mt-0.5 italic">“{SAMPLE(p)}”</div>
       </div>
       <p className="text-[11.5px] text-muted mt-2">Whatever the setting, he never swears, never insults who you are, sticks to your household&apos;s money, and sends stock and fund picks to your CA.</p>

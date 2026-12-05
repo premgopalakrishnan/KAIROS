@@ -173,7 +173,7 @@ export default function Setup({ onDone, onSample, onSkip }: { onDone: () => void
               <p className="text-[14px] text-ink2">You have given Kairos the goal, the income and the budget. Here is what that adds up to, and what it would take to get there sooner. Agree a date and tracking starts.</p>
             </div>
             {num(goalAmt) && income && monthlySave >= 0
-              ? <GoalTalk key={`${goalAmt}-${past}-${monthlySave}-${growth}`} base={{ amount: num(goalAmt), saved: past, pace: Math.max(0, monthlySave), income, living: livingTotal, rate: growth / 100 }} busy={busy} agreeWord="Agree and start tracking:" onAgree={(d, a) => finish(d, a)} />
+              ? <GoalTalk key={`${goalAmt}-${past}-${monthlySave}-${growth}`} base={{ amount: num(goalAmt), saved: past, pace: Math.max(0, monthlySave), income, living: livingTotal, rate: growth / 100 }} busy={busy} agreeWord="Agree and start tracking:" onAgree={(d, a) => finish(d, a)} lines={living.map((r) => ({ name: r.name, amount: amt(r) }))} />
               : <p className="text-[13.5px] text-ink2">Fill in your freedom number, at least one income and your budget first.</p>}
             {gap && <p className="text-[13px] t-bad font-semibold">{gap}</p>}
             <button className="btn btn-ghost" onClick={() => setStep(3)}><ArrowLeft size={16} /> Back to the budget</button>

@@ -49,6 +49,7 @@ unsure: any other mail that talks about this household's money but is not a bank
 - suspicious: it looks like a scam or phishing: prizes, lottery, urgent KYC, asks for OTP, PIN or card details, odd links, sender name not matching the address. Say so plainly in the question ("This looks like a scam: it asks for your card details. Did you share anything?");
 - other: anything else about money.
 Give amount, direction (credit for money coming in, debit for money going out) and merchant (the person or company) when the mail says them.
+Part payments: when the mail says only part of a larger sum was paid ("I've sent 30,000 of the 2 lakhs", "first instalment of ₹50,000 towards ₹3,00,000"), amount is the part actually paid, and the question says both, plainly: "Piyush says he paid ₹30,000 of the ₹2,00,000. Did ₹30,000 reach your account? ₹1,70,000 would still be due." Never record the whole sum as paid.
 
 not_money, with a 1-4 word reason, only for mails with nothing to ask:
 - "promo": offers, cashback offers, loan or card offers, newsletters;

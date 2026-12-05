@@ -53,11 +53,15 @@ export function useLockGate(minutes: number, uid?: string) {
     return () => { evs.forEach((e) => removeEventListener(e, bump)); document.removeEventListener("visibilitychange", vis); clearInterval(iv); };
   }, [mins, uid]);
 
+  // the app is painted again only once the lock begins to fade, so it never flashes through
+  const [reveal, setReveal] = useState(false);
+  useEffect(() => { if (mode !== "open") setReveal(false); }, [mode]); // eslint-disable-line react-hooks/set-state-in-effect
+  const startReveal = useCallback(() => setReveal(true), []);
   const open = useCallback(() => { last.current = Date.now(); try { sessionStorage.setItem(SEEN, String(last.current)); } catch {} setMode("open"); }, []);
-  return { mode, setMode, open };
+  return { mode, setMode, open, reveal, startReveal };
 }
 
-export default function Lock({ mode, onOpen, onChange }: { mode: Mode; onOpen: () => void; onChange: (m: Mode) => void }) {
+export default function Lock({ mode, onOpen, onReveal, onChange }: { mode: Mode; onOpen: () => void; onReveal?: () => void; onChange: (m: Mode) => void }) {
   const [pin, setPin] = useState("");
   const [first, setFirst] = useState<string | null>(null);   // new passkey, waiting for the repeat
   const [old, setOld] = useState<string | null>(null);       // the passkey that just unlocked (for a forced change)
@@ -67,7 +71,7 @@ export default function Lock({ mode, onOpen, onChange }: { mode: Mode; onOpen: (
   const [leaving, setLeaving] = useState(false); // the lock fades away instead of vanishing
   const setting = mode === "setup" || mode === "change";
   // a right passkey: the emerald bar finishes, says so, and the lock melts away
-  const pass = useCallback(() => { setLeaving(true); setTimeout(() => { onOpen(); setLeaving(false); setPin(""); }, 520); }, [onOpen]);
+  const pass = useCallback(() => { setLeaving(true); onReveal?.(); setTimeout(() => { onOpen(); setLeaving(false); setPin(""); }, 520); }, [onOpen, onReveal]);
 
   // a wrong passkey: the filled dots turn a soft red and shake, then clear for the next try
   const [bad, setBad] = useState(false);
@@ -116,7 +120,7 @@ export default function Lock({ mode, onOpen, onChange }: { mode: Mode; onOpen: (
     : "Enter your 6-digit passkey";
 
   return (
-    <div className="scene-dark fixed inset-0 z-[80] grid place-items-center lock-scene" data-leaving={leaving}>
+    <div className="scene-dark fixed inset-0 z-[80] grid place-items-center lock-scene" data-leaving={leaving} style={{ visibility: "visible" }}>
       <div className="w-full max-w-[320px] px-6 flex flex-col items-center">
         <Mark size={64} progress={0.72} pulse />
         <div className="serif text-[30px] mt-3 text-center">{title}</div>

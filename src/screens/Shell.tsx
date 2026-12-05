@@ -110,8 +110,11 @@ export default function Shell() {
   const view: Route = !allowed(route) ? "home" : !phone && (route === "wish" || route === "chat") ? "whatif" : route;
   const group = groupOf(view);
 
+  // while locked (or still checking) the app underneath is not painted at all: nothing can show through the lock,
+  // not even for a frame in a screen share, and it appears only as the lock starts to fade away
+  const hidden = lock.mode !== "open" && !lock.reveal;
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh" style={hidden ? { visibility: "hidden" } : undefined} aria-hidden={hidden || undefined}>
       {/* desktop: Nidhi-style dark plum masthead with the menu as pills */}
       <header className="masthead hidden md:block sticky top-0 z-30">
         <div className="mx-auto max-w-[1360px] px-6 py-2.5 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
@@ -183,7 +186,7 @@ export default function Shell() {
         </div>
       </Sheet>
       <Toast msg={toast.msg} />
-      {lock.mode !== "open" && (lock.mode === "checking" ? <div className="scene-dark fixed inset-0 z-[80]" /> : <Lock mode={lock.mode} onOpen={lock.open} onChange={lock.setMode} />)}
+      {lock.mode !== "open" && (lock.mode === "checking" ? <div className="scene-dark fixed inset-0 z-[80]" style={{ visibility: "visible" }} /> : <Lock mode={lock.mode} onOpen={lock.open} onReveal={lock.startReveal} onChange={lock.setMode} />)}
     </div>
   );
 }

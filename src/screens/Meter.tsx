@@ -85,7 +85,7 @@ export function KairosSays({ k, onGo }: { k: Kairos; onGo: (r: Route) => void })
           {open.map((c, i) => {
             const kind = c.kind ?? "info";
             return (
-              <KLine key={cid(c)} i={i} face={moodFace(c.mood)} tone={TONE_OF[kind] ?? "info"} label={KIND_LABEL[kind] ?? "Heads-up"} note={moodSay(c.mood) ? `${name} ${moodSay(c.mood)}` : undefined}
+              <KLine key={cid(c)} i={i} face={moodFace(c.mood)} tone={TONE_OF[kind] ?? "info"} label={KIND_LABEL[kind] ?? "Heads-up"} note={moodSay(c.mood, c.text) ? `${name} ${moodSay(c.mood, c.text)}` : undefined}
                 actions={<>{c.go && <button type="button" className="kc-act" onClick={() => onGo(c.go as Route)}>Open <ArrowRight size={11} className="inline -mt-px" /></button>}<button type="button" className="kc-act" aria-label="Mark done" onClick={() => finish(c)}>Done</button></>}>
                 {c.text}
               </KLine>
@@ -148,10 +148,15 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
   const end = Math.max(d.getTime(), fc.planned?.getTime() ?? 0);
   const pos = (t: number) => 6 + ((t - start) / Math.max(1, end - start)) * 88;
   const shift = Math.abs(fc.shiftDays);
-  const shiftLabel = shift >= 365 ? `${Math.round(shift / 36.5) / 10} yrs` : shift >= 60 ? `${Math.round(shift / 30.4)} months` : `${shift} days`;
+  const yrs = Math.floor(shift / 365.25), mos = Math.round((shift - yrs * 365.25) / 30.44);
+  const shiftLabel = shift < 45 ? `${shift} days` : [yrs ? `${yrs} yr${yrs > 1 ? "s" : ""}` : "", mos ? `${mos} month${mos > 1 ? "s" : ""}` : ""].filter(Boolean).join(" ");
+  const dLabel = (x: Date) => x.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const tx = 12 + 276 * Math.max(0.02, fc.progress);
+  const px = fc.planned ? pos(fc.planned.getTime()) * 3 : 0;
   return (
     <div className="text-center">
-      <div className="flex justify-center gap-2 mt-1" aria-label={`Freedom day ${d.toDateString()}`}>
+      <div className="text-[10.5px] font-extrabold tracking-[.12em] uppercase text-muted">At today&apos;s pace, free on</div>
+      <div className="flex justify-center gap-2 mt-1.5" aria-label={`Freedom day ${d.toDateString()}`}>
         {[[two(d.getDate()), "day"], [two(d.getMonth() + 1), "month"], [String(d.getFullYear()), "year"]].map(([v, l]) => (
           <div key={l} className="flip" style={{ minWidth: l === "year" ? 92 : 64 }}>
             <div key={v} className="flip-v num">{span(v)}</div>
@@ -159,19 +164,28 @@ function FreedomClockView({ k, meterDays, onGo }: { k: Kairos; meterDays: number
           </div>
         ))}
       </div>
-      <svg viewBox="0 0 300 56" className="w-full max-w-[340px] mx-auto mt-4 block" aria-hidden>
+      <svg viewBox="0 0 300 62" className="w-full max-w-[340px] mx-auto mt-4 block overflow-visible" aria-hidden>
         <line x1="12" y1="26" x2="288" y2="26" stroke="color-mix(in oklab, var(--ink) 12%, transparent)" strokeWidth="7" strokeLinecap="round" />
-        <line x1="12" y1="26" x2={12 + 276 * Math.max(0.02, fc.progress)} y2="26" stroke={WIN} strokeWidth="7" strokeLinecap="round" className="runway-fill" />
-        {fc.planned && <g><line x1={pos(fc.planned.getTime()) * 3} y1="12" x2={pos(fc.planned.getTime()) * 3} y2="40" stroke="var(--muted)" strokeWidth="2" /><text x={pos(fc.planned.getTime()) * 3} y="9" textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--muted)">plan</text></g>}
-        <circle cx={pos(d.getTime()) * 3} cy="26" r="8" fill={later ? LOSS : sooner ? WIN : EVEN} className="runway-dot" />
+        <line x1="12" y1="26" x2={tx} y2="26" stroke={WIN} strokeWidth="7" strokeLinecap="round" className="runway-fill" />
+        {/* today: a green dot that breathes, where the saving so far has reached */}
+        <circle cx={tx} cy="26" r="6.5" fill={WIN} className="runway-dot" />
+        {/* the agreed date: a ring, so it reads as a target rather than where you are */}
+        {fc.planned && <g><circle cx={px} cy="26" r="7" fill="#fff" stroke="#8B456F" strokeWidth="3" className="runway-dot" style={{ animationDelay: ".8s" }} /><text x={px} y="10" textAnchor="middle" fontSize="10" fontWeight="700" fill="#8B456F">plan · {fc.planned.getFullYear()}</text></g>}
+        <circle cx={pos(d.getTime()) * 3} cy="26" r="8" fill={later ? LOSS : sooner ? WIN : EVEN} className="runway-dot" style={{ animationDelay: "1.6s" }} />
         <text x="12" y="52" fontSize="10" fontWeight="700" fill="var(--muted)">today · {Math.round(fc.progress * 100)}%</text>
-        <text x="288" y="52" textAnchor="end" fontSize="10" fontWeight="700" fill="var(--muted)">freedom</text>
+        <text x="288" y="52" textAnchor="end" fontSize="10" fontWeight="700" fill="var(--muted)">freedom · {d.getFullYear()}</text>
       </svg>
       <div className="mt-2 flex justify-center">
         {!fc.planned ? <span className="pill p-mute">No date agreed yet</span>
           : shift < 1 ? <span className="pill" style={{ background: "color-mix(in oklab, #D9A23A 16%, transparent)", color: "#9A6A12" }}>Right on plan</span>
           : <span className="pill" style={{ background: `color-mix(in oklab, ${later ? LOSS : WIN} 14%, transparent)`, color: later ? LOSS : WIN }}>{later ? "▲" : "▼"} {shiftLabel} {later ? "later" : "sooner"} than plan</span>}
       </div>
+      {/* what the pill means, in one plain sentence */}
+      {fc.planned && <p className="text-[12px] text-ink2 mt-2 max-w-[340px] mx-auto leading-snug">
+        {shift < 1 ? <>At today&apos;s pace you reach freedom on the date you agreed, <b>{dLabel(fc.planned)}</b>.</>
+          : later ? <>You agreed on <b>{dLabel(fc.planned)}</b>. At today&apos;s pace you get there on <b>{dLabel(d)}</b>, {shiftLabel} late. Save more each month to pull it back.</>
+          : <>You agreed on <b>{dLabel(fc.planned)}</b>. At today&apos;s pace you get there on <b>{dLabel(d)}</b>, {shiftLabel} early. Keep it up.</>}
+      </p>}
     </div>
   );
 }

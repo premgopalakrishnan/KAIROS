@@ -204,10 +204,11 @@ export function SpendView() {
       <section className="card p-4 md:p-5">
         <h2 className="text-[16px] font-extrabold">Month over month</h2>
         <div className="flex items-start justify-between gap-2 flex-wrap mb-4">
-          <p className="text-[12.5px] text-muted">Six months, stacked by bucket. <b className="text-ink2">Click a month to filter the whole page to it</b>; click it again or the empty chart to go back. This month is still running.</p>
+          <p className="text-[12.5px] text-muted">Six months of spending, stacked by bucket, with the income that came in each month as the green line. <b className="text-ink2">Click a month to filter the whole page to it</b>; click it again or the empty chart to go back. This month is still running.</p>
           {pick !== null && <button className="chip h-7" data-on="true" onClick={() => inPlace(() => setPick(null))}>Showing {mon(six[pick])} only · clear</button>}
         </div>
-        <MonthBars months={six.map(mon)} stacks={stackRows} colors={stackColors} fmt={short} picked={pick} onPick={(i) => inPlace(() => { setPick(i); setCat(null); })} />
+        <MonthBars months={six.map(mon)} stacks={stackRows} colors={stackColors} fmt={short} picked={pick} onPick={(i) => inPlace(() => { setPick(i); setCat(null); })}
+          line={{ label: "Income that came in", color: "#2E9A68", values: six.map((m) => k.txns.filter((t) => t.direction === "credit" && monthOf(t.txn_date) === m && !["transfer", "savings"].includes(k.bucketOf(t))).reduce((s, t) => s + t.amount, 0)) }} />
       </section>
 
       <FilterBar>

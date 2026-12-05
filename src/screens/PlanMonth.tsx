@@ -4,8 +4,8 @@
    money in, money out and what is kept; what is still to move; each line against its usual pace; and where to keep more. */
 import { sharedAsk } from "@/lib/shared-ask";
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
-import { ArrowDownLeft, ArrowUpRight, Equal, Minus, RefreshCw, Scissors, Sparkles } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, Equal, Minus, RefreshCw, Scissors, Sparkles } from "lucide-react";
 import { inr, monthLabel, monthName, timeLabel } from "@/engine/budget";
 import { lastMonths } from "@/engine/insights";
 import { useKairos, ordinal, type Kairos } from "@/lib/kairos";
@@ -14,7 +14,7 @@ import { callFn } from "@/lib/sb";
 import { moodFace, moodSay } from "@/lib/mood";
 import { monthRead, nextRead, reviewFacts, type Basis, type Lever, type LineRead, type MonthRead, type NextRead } from "@/lib/insight";
 import { Field, FilterBar, Money, Pills, pf } from "@/ui/kit";
-import { Bold, KLine, KTyping, TONE, type Tone } from "@/ui/KairosLine";
+import { Bold, KLine, KTyping, type Tone } from "@/ui/KairosLine";
 import { useGuideName } from "@/lib/guide";
 import { askKairos } from "./Meter";
 
@@ -62,26 +62,69 @@ function KairosReview({ view, cacheKey, stamp, facts, fallback, title }: { view:
       <div className="kc-list mt-4">
         {rev === null && <KTyping text={waiting[tick % waiting.length]} />}
         {shown && <>
-          <KLine face={rev === "fail" ? "neutral" : moodFace(shown.mood)} label={rev === "fail" ? "The numbers, straight" : `${name} ${moodSay(shown.mood) ?? "has gone through it"}`}>
+          <KLine face={rev === "fail" ? "neutral" : moodFace(shown.mood)} label={rev === "fail" ? "The numbers, straight" : `${name} ${moodSay(shown.mood, shown.verdict) ?? "has gone through it"}`}>
             <Bold text={shown.verdict} />
             {rev === "fail" && <div className="text-[12px] text-muted mt-1.5">I couldn&apos;t be reached for my own words just now. <button className="underline font-semibold t-acc" onClick={again}>Ask again</button></div>}
           </KLine>
           {rev !== "fail" && rev && rev.stamp !== undefined && rev.stamp !== stamp && <div className="text-[12px] text-muted ml-[42px]">Your records have changed since {name} read this. <button className="underline font-semibold t-acc" onClick={again}>Read it again</button></div>}
-          {/* the points, grouped by what to do about them, each group in its own pastel */}
-          {shown.points.length > 0 && <div className="kc-groups">
-            {(["slice", "watch", "do", "good"] as const).map((kind, gi) => { const ps = shown.points.filter((p) => (KIND[p.kind] ? p.kind : "do") === kind); if (!ps.length) return null; const [label, tone] = KIND[kind]; return (
-              <motion.div key={kind} className="kc-group" style={{ ["--k" as string]: TONE[tone] }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1], delay: 0.08 + gi * 0.06 }}>
-                <div className="kc-group-h">{label}</div>
-                <ul>{ps.map((p, i) => <li key={i}><b>{p.title}</b><Bold text={p.text} /></li>)}</ul>
-              </motion.div>
-            ); })}
-          </div>}
+          {/* each point is its own full-width message from him, in the pastel of what to do about it */}
+          {(["slice", "watch", "do", "good"] as const).flatMap((kind) => shown.points.filter((p) => (KIND[p.kind] ? p.kind : "do") === kind)).map((p, i) => {
+            const kind = (KIND[p.kind] ? p.kind : "do") as keyof typeof POINT_FACE; const [label, tone] = KIND[kind];
+            return <KLine key={p.title + i} i={i + 1} face={POINT_FACE[kind]} tone={tone} label={label}><b className="block font-[650] text-ink mb-0.5">{p.title}</b><Bold text={p.text} /></KLine>;
+          })}
           {shown.ask.length > 0 && <div className="flex flex-wrap gap-1.5 pt-1 ml-[42px] max-sm:ml-0">
             <span className="text-[12px] text-muted self-center mr-1">Ask him next:</span>
-            {shown.ask.map((q) => <button key={q} type="button" className="chip h-auto min-h-8 py-1.5 text-left text-[12.5px]" onClick={() => askKairos(q)}><Sparkles size={12} className="shrink-0" /> {q}</button>)}
+            {shown.ask.map((q, i) => <button key={q} type="button" className="chip ask-chip h-auto min-h-8 py-1.5 text-left text-[12.5px]" style={{ animationDelay: `${i * 0.5}s` }} onClick={() => askKairos(q)}><Sparkles size={12} className="shrink-0" /> {q}</button>)}
           </div>}
         </>}
       </div>
+    </section>
+  );
+}
+
+const POINT_FACE = { slice: "skeptical", watch: "thinking", do: "neutral", good: "pleased" } as const;
+
+/* next month's outgoings: each kind folded into one line with its total; open it to see and untick its lines */
+type GRow = { id: string; name: string; note: string; amount: number };
+function GoingOut({ name, groups, invoices, off, flip, total, assumptions }: { name: string; groups: { key: string; title: string; rows: GRow[] }[]; invoices: GRow[]; off: Set<string>; flip: (id: string) => void; total: number; assumptions: React.ReactNode }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const sum = (rows: GRow[]) => rows.filter((r) => !off.has(r.id)).reduce((s, r) => s + r.amount, 0);
+  const all = [...groups, ...(invoices.length ? [{ key: "invoices", title: "Invoices found in your mailbox", rows: invoices }] : [])];
+  return (
+    <section className="card p-4 md:p-5 flex flex-col min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0"><span className="mt-0.5 w-8 h-8 shrink-0 rounded-full grid place-items-center card-soft t-acc"><ArrowUpRight size={16} /></span><div className="min-w-0"><h2 className="text-[16px] font-extrabold leading-tight">Going out in {name}</h2><p className="text-[12.5px] text-muted">Open a line to see what is in it. Untick anything that won&apos;t happen; the figures above follow.</p></div></div>
+        <div className="text-right shrink-0"><div className="text-[20px] font-extrabold num leading-tight"><Money v={total} /></div><div className="text-[11px] text-muted">expected to be spent</div></div>
+      </div>
+      <div className="mt-3 space-y-2">
+        {all.map((g) => { const isOpen = open === g.key; const on = g.rows.filter((r) => !off.has(r.id)).length; return (
+          <div key={g.key} className={`go-group ${g.key === "savings" ? "go-save" : ""}`}>
+            <button type="button" aria-expanded={isOpen} className="go-head" onClick={() => setOpen(isOpen ? null : g.key)}>
+              <span className="w-2.5 h-2.5 rounded-[4px] shrink-0" style={{ background: g.key === "invoices" ? "#E8BE5A" : `var(--c-${g.key})` }} />
+              <span className="flex-1 min-w-0 text-left"><span className="font-bold text-[14px] block truncate">{g.title}</span><span className="text-[11.5px] text-muted">{on} of {g.rows.length} line{g.rows.length === 1 ? "" : "s"} counted{g.key === "savings" ? " · not in the total" : ""}</span></span>
+              <b className={`num text-[15px] ${g.key === "savings" ? "t-ok" : ""}`}><Money v={sum(g.rows)} /></b>
+              <ChevronDown size={16} className="shrink-0 transition-transform duration-200" style={{ transform: isOpen ? "rotate(180deg)" : "none" }} />
+            </button>
+            <AnimatePresence initial={false}>
+              {isOpen && <motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden">
+                <div className="px-1 pb-1">
+                  {g.rows.map((r) => (
+                    <label key={r.id} className={`grid grid-cols-[22px_1fr_auto] items-center gap-3 px-2 py-2 border-t border-[color:var(--glass-edge)] cursor-pointer transition-opacity ${off.has(r.id) ? "opacity-45" : ""}`}>
+                      {g.key === "invoices" ? <span /> : <input type="checkbox" className="w-4 h-4 accent-[#6E3A66]" checked={!off.has(r.id)} onChange={() => flip(r.id)} />}
+                      <div className="min-w-0"><div className="font-semibold text-[13.5px] truncate">{r.name}</div><div className="text-[12px] text-muted truncate">{r.note}</div></div>
+                      <span className="num font-bold text-[13.5px]"><Money v={r.amount} /></span>
+                    </label>
+                  ))}
+                </div>
+              </motion.div>}
+            </AnimatePresence>
+          </div>
+        ); })}
+      </div>
+      <details className="mt-3 text-[12.5px] text-ink2">
+        <summary className="cursor-pointer font-bold text-ink">The assumptions behind this</summary>
+        {assumptions}
+      </details>
     </section>
   );
 }
@@ -118,10 +161,11 @@ function DatedList({ title, sub, icon, rows, total, totalLabel, sign = "", tone,
       </div>
       <div className="mt-2 flex-1 overflow-y-auto scroll-soft max-h-[400px] pr-1 divide-y divide-[color:var(--glass-edge)]">
         {rows.map((x) => { const d = x.date ? days(x.date) : null; return (
-          <div key={x.key} className={`grid grid-cols-[64px_1fr_auto] items-center gap-3 py-2.5 ${x.done ? "opacity-60" : ""}`}>
-            <div>{x.done ? <><div className="text-[13.5px] font-bold leading-tight">{x.date ? dShort(x.date) : ""}</div><span className="pill p-ok">in</span></> : x.date ? <><div className="text-[13.5px] font-bold leading-tight">{dShort(x.date)}</div>{d !== null && <span className={`pill ${d <= 3 ? "p-bad" : "p-mute"}`}>{d <= 0 ? "today" : `in ${d} d`}</span>}</> : <span className="pill p-mute">any day</span>}</div>
+          <div key={x.key} className={`dl-row ${x.done ? "opacity-60" : ""}`}>
+            <div className="dl-date">{x.date ? <><div className="text-[13.5px] font-bold leading-tight">{dShort(x.date)}</div>{x.done ? <span className="pill p-ok">in</span> : d !== null && <span className={`pill ${d <= 3 ? "p-bad" : "p-mute"}`}>{d <= 0 ? "today" : `in ${d} d`}</span>}</> : <span className="text-[12.5px] font-semibold text-muted">any day</span>}</div>
             <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{x.label}</div><div className="text-[12px] text-muted truncate">{x.note}</div></div>
-            <div className="text-right">{x.tag && <span className={`pill ${x.tag[1]} hidden sm:inline-flex mr-2`}>{x.tag[0]}</span>}<b className={`num ${x.last === 2 ? "t-ok" : tone ?? ""}`}>{sign}<Money v={x.amount} /></b></div>
+            <div className="dl-tag">{x.tag && <span className={`pill ${x.tag[1]}`}>{x.tag[0]}</span>}</div>
+            <b className={`dl-amt num ${x.last === 2 ? "t-ok" : tone ?? ""}`}>{sign}<Money v={x.amount} /></b>
           </div>
         ); })}
         {!rows.length && <p className="text-[13.5px] text-ink2 py-6 text-center">{empty}</p>}
@@ -131,7 +175,18 @@ function DatedList({ title, sub, icon, rows, total, totalLabel, sign = "", tone,
 }
 
 /* where the income goes: one bar, each part named, hover for the figure */
-function IncomeBar({ parts, total, title, note }: { parts: { key: string; label: string; v: number }[]; total: number; title: string; note: string }) {
+/** what the split means, in one line: saving, short of plan, eating into savings, or borrowing */
+export function keepVerdict(keep: number, plan: number, banked: number, future: boolean): { text: string; tone: "ok" | "warn" | "bad" } {
+  const will = future ? "would" : "will";
+  if (keep >= plan && keep > 0) return { tone: "ok", text: `This looks like saving: you ${will} keep ${inr(keep)}${plan > 0 ? `, ${inr(keep - plan)} more than planned` : ""}.` };
+  if (keep > 0) return { tone: "warn", text: `You ${will} save, but ${inr(plan - keep)} short of your ${inr(plan)} plan. Trim daily living to close it.` };
+  if (keep === 0) return { tone: "warn", text: `Nothing ${will} be left to save. Every rupee in goes straight back out.` };
+  const short = -keep;
+  if (short <= banked * 0.25) return { tone: "bad", text: `You ${will} run ${inr(short)} short and have to eat into your savings to cover it.` };
+  return { tone: "bad", text: `You ${will} run ${inr(short)} short, more than your savings can comfortably cover. You might have to borrow.` };
+}
+
+function IncomeBar({ parts, total, title, note, verdict }: { parts: { key: string; label: string; v: number }[]; total: number; title: string; note: string; verdict?: { text: string; tone: "ok" | "warn" | "bad" } }) {
   const { eye } = useStore();
   const [hv, setHv] = useState<string | null>(null);
   const tot = Math.max(1, total, parts.reduce((s, p) => s + Math.max(0, p.v), 0));
@@ -150,6 +205,7 @@ function IncomeBar({ parts, total, title, note }: { parts: { key: string; label:
           {parts.filter((p) => p.v > 0).map((p) => <span key={p.key} className={`flex items-center gap-1.5 ${hv === p.key ? "font-bold" : ""}`}><span className="w-2.5 h-2.5 rounded-[4px]" style={{ background: `var(--c-${p.key})` }} />{p.label} <b className="num">{eye ? "₹••••" : inr(p.v)}</b> <span className="text-muted">{Math.round((Math.max(0, p.v) / tot) * 100)}%</span></span>)}
         </div>
       </div>
+      {verdict && !eye && <div className="flex justify-center mt-3.5"><motion.span initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }} className={`verdict-pill v-${verdict.tone}`}>{verdict.text}</motion.span></div>}
     </section>
   );
 }
@@ -279,7 +335,8 @@ export function MonthView() {
       {k.on("ai_read") && <KairosReview key={`month.${k.today}.${eye}`} view="month" title={`Kairos on ${name}`} cacheKey={`month.${k.today}`} stamp={k.txns.length} facts={() => reviewFacts(k, "month", m, null)} fallback={monthFallback(k, m)} />}
 
       <IncomeBar title={`Where ${name}'s income is going`} note="Daily living is what you have spent plus your usual pace for the days left" total={m.income.end}
-        parts={[{ key: "fixed", label: "Fixed", v: Math.max(m.out.fixedTarget, m.out.fixedPaid) }, { key: "living", label: "Daily living", v: m.out.livingHeading }, { key: "planned", label: "Planned extras", v: Math.max(m.out.plannedSpent, m.out.plannedTarget) }, { key: "savings", label: "You keep", v: Math.max(0, m.keep.end) }]} />
+        parts={[{ key: "fixed", label: "Fixed", v: Math.max(m.out.fixedTarget, m.out.fixedPaid) }, { key: "living", label: "Daily living", v: m.out.livingHeading }, { key: "planned", label: "Planned extras", v: Math.max(m.out.plannedSpent, m.out.plannedTarget) }, { key: "savings", label: "You keep", v: Math.max(0, m.keep.end) }]}
+        verdict={keepVerdict(Math.round(m.keep.end), m.keep.plan, k.banked.saved, false)} />
 
       <div className="grid gap-4 lg:grid-cols-2 items-stretch">
         <DatedList today={k.today} icon={<ArrowUpRight size={16} />} title={`Still to go out in ${name}`} sub={savingLeft > 0 ? `Bills and everyday spending. The ${inr(savingLeft)} for your own savings is listed last and is not in the total.` : "Bills not yet paid, and everyday spending for the days left."} rows={out} total={outLeft} totalLabel="still to be spent" empty={`Everything for ${name} has gone out.`} />
@@ -347,10 +404,10 @@ export function NextView() {
   const inn: Dated[] = n.income.streams.map((s) => ({ key: s.name, date: onDay(s.day), label: s.name, note: `expected by the ${ordinal(s.day)}`, amount: s.amount, tag: ["Expected", "p-ok"] as [string, string] })).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
   const labels = [...lastMonths(k.today, 6).slice(0, 5).map(mon3), name.slice(0, 3)];
   const groups = [
-    { title: "Fixed commitments", rows: n.fixed.map((x) => ({ id: x.id, name: x.name, note: x.dueDay ? `goes out on the ${ordinal(x.dueDay)}` : "monthly", amount: x.amount })) },
-    { title: "Planned extras, parked a twelfth at a time", rows: n.planned.map((x) => ({ id: x.id, name: x.name, note: `${inr(x.annual)} due in ${monthName(x.dueMonth)}`, amount: x.amount })) },
-    { title: `Daily living · ${basisWord}`, rows: n.everyday.map((x) => ({ id: x.id, name: x.name, note: `target ${inr(x.target)}`, amount: x.amount })) },
-    { title: "Savings you planned", rows: n.savings.map((x) => ({ id: x.id, name: x.name, note: "goes to savings", amount: x.amount })) },
+    { key: "fixed", title: "Fixed commitments", rows: n.fixed.map((x) => ({ id: x.id, name: x.name, note: x.dueDay ? `goes out on the ${ordinal(x.dueDay)}` : "monthly", amount: x.amount })) },
+    { key: "planned", title: "Planned extras, parked a twelfth at a time", rows: n.planned.map((x) => ({ id: x.id, name: x.name, note: `${inr(x.annual)} due in ${monthName(x.dueMonth)}`, amount: x.amount })) },
+    { key: "living", title: `Daily living · ${basisWord}${buffer ? ` + ${buffer}%` : ""}`, rows: n.everyday.map((x) => ({ id: x.id, name: x.name, note: `target ${inr(x.target)}`, amount: x.amount })) },
+    { key: "savings", title: "Savings you planned", rows: n.savings.map((x) => ({ id: x.id, name: x.name, note: "goes to savings", amount: x.amount })) },
   ].filter((g) => g.rows.length);
   const sub = (rows: { id: string; amount: number }[]) => rows.filter((r) => !off.has(r.id)).reduce((s, r) => s + r.amount, 0);
   void m;
@@ -378,10 +435,17 @@ export function NextView() {
       {!n.hasHistory && basis !== "budget" && <p className="text-[12px] text-muted text-center -mt-2">No spending history yet, so your targets stand in for the trend.</p>}
 
       <IncomeBar title={`Where ${name}'s income would go`} note={`A forecast on ${basisWord}`} total={n.income.expected}
-        parts={[{ key: "fixed", label: "Fixed", v: sub(n.fixed) }, { key: "living", label: "Daily living + buffer", v: n.regular }, { key: "planned", label: "Planned extras", v: sub(n.planned) }, { key: "savings", label: "You can keep", v: Math.max(0, n.canSave) }]} />
+        parts={[{ key: "fixed", label: "Fixed", v: sub(n.fixed) }, { key: "living", label: "Daily living + buffer", v: n.regular }, { key: "planned", label: "Planned extras", v: sub(n.planned) }, { key: "savings", label: "You can keep", v: Math.max(0, n.canSave) }]}
+        verdict={keepVerdict(Math.round(n.canSave), n.savePlan, k.banked.saved, true)} />
 
       <div className="grid gap-4 lg:grid-cols-2 items-stretch">
-        <DatedList icon={<ArrowUpRight size={16} />} title={`Going out in ${name}`} sub="Every commitment by its date, then everyday spending. What you plan to save is listed last and is not in the total." rows={out} total={outTotal} totalLabel="expected to be spent" empty="Nothing is set to go out." />
+        <GoingOut name={name} groups={groups} invoices={invoices.map((u) => ({ id: u.id, name: u.title, note: `invoice from your mailbox · due ${dShort(u.due_date!)}`, amount: u.amount }))} off={off} flip={flip} total={outTotal}
+          assumptions={<ul className="mt-2 space-y-1.5 list-disc pl-5">
+            <li><b className="text-ink">Fixed commitments and savings</b> come from your budget in Configure, at their monthly targets.</li>
+            <li><b className="text-ink">Planned extras</b> are parked a twelfth at a time, so a yearly bill never lands as a shock.</li>
+            <li><b className="text-ink">Daily living</b> uses {basisWord}{buffer ? `, plus a ${buffer}% buffer` : ""}, line by line.</li>
+            <li>Savings are listed last and are not in the total.</li>
+          </ul>} />
         <DatedList icon={<ArrowDownLeft size={16} />} title={`Coming in during ${name}`} sub="Each income stream on the day you expect it." rows={inn} total={n.income.expected} totalLabel="expected in" sign="+" tone="t-ok" empty="Add your income streams in Configure." />
       </div>
 
@@ -406,33 +470,6 @@ export function NextView() {
 
       <Levers levers={n.levers} title={`Before ${name} starts`} sub="Changes that would stick. The time is how much sooner your freedom day arrives if you keep each one up every month." />
 
-      <section className="card p-4 md:p-5">
-        <h2 className="text-[16px] font-extrabold">How the figure is built</h2>
-        <p className="text-[12.5px] text-muted mb-1">Untick a line to leave it out of {name}. Remembered on this device.</p>
-        <div className="lg:columns-2 gap-x-8">
-          {groups.map((g) => (
-            <div key={g.title} className="min-w-0 break-inside-avoid">
-              <div className="flex justify-between items-center px-2 py-2.5 mt-2 rounded-xl text-[14px] font-extrabold" style={{ background: "var(--soft)" }}><span>{g.title}</span><span className="num"><Money v={sub(g.rows)} /></span></div>
-              {g.rows.map((r) => (
-                <label key={r.id} className={`grid grid-cols-[22px_1fr_auto] items-center gap-3 px-2 py-2 border-b border-[color:var(--glass-edge)] cursor-pointer ${off.has(r.id) ? "opacity-45" : ""}`}>
-                  <input type="checkbox" className="w-4 h-4 accent-[#6E3A66]" checked={!off.has(r.id)} onChange={() => flip(r.id)} />
-                  <div className="min-w-0"><div className="font-semibold text-[14px] truncate">{r.name}</div><div className="text-[12px] text-muted">{r.note}</div></div>
-                  <span className="num font-bold"><Money v={r.amount} /></span>
-                </label>
-              ))}
-            </div>
-          ))}
-        </div>
-        <details className="mt-4 text-[13px] text-ink2">
-          <summary className="cursor-pointer font-bold text-ink">The assumptions behind this</summary>
-          <ul className="mt-2 space-y-1.5 list-disc pl-5">
-            <li><b className="text-ink">Fixed commitments and savings</b> come from your budget in Configure, at their standing monthly targets.</li>
-            <li><b className="text-ink">Planned extras</b> are parked a twelfth at a time, so the yearly bill never lands as a shock.</li>
-            <li><b className="text-ink">Daily living</b> uses {basisWord}{buffer ? `, plus a ${buffer}% buffer for the month that never goes to plan` : ""}.</li>
-            <li>&ldquo;Needed to run {name}&rdquo; is commitments plus everyday spending, rounded up to the next thousand. It leaves out what you plan to save.</li>
-          </ul>
-        </details>
-      </section>
     </div>
   );
 }

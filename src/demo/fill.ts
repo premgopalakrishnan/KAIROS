@@ -68,7 +68,19 @@ export async function fillSampleHistory(sb: SupabaseClient, today: string, onSte
     // cash: one or two ATM withdrawals a month (moves money to the wallet, not a spend; cash spends are added by hand and linked to it)
     for (let a = 0; a < (r() < 0.5 ? 1 : 2); a++) {
       const day = 2 + Math.floor(r() * 24);
-      if (day <= upto) add({ txn_date: dayIn(m, day), amount: pick([2000, 3000, 4000, 5000]), direction: "debit", merchant_raw: pick(["ATM WDL HDFC BANK", "ATM CASH WITHDRAWAL SBI", "ATM WDL ICICI"]), category_id: sys("Transfers"), channel: "atm", online: false });
+      if (day > upto) continue;
+      const atmId = crypto.randomUUID(), wd = pick([2000, 3000, 4000, 5000]);
+      add({ id: atmId, txn_date: dayIn(m, day), amount: wd, direction: "debit", merchant_raw: pick(["ATM WDL HDFC BANK", "ATM CASH WITHDRAWAL SBI", "ATM WDL ICICI"]), category_id: sys("Transfers"), channel: "atm", online: false });
+      // and a few cash spends paid out of it, linked to the withdrawal, the way Quick Add records them
+      const living = lines.filter((c) => c.bucket === "living");
+      const lineLike = (re: RegExp) => (living.find((c) => re.test(c.name)) ?? living[0])?.id ?? null;
+      let leftCash = wd;
+      for (const [what, re, lo, hi] of [["Cash: vegetables and fruit", /grocer|food|kirana/i, 300, 900], ["Cash: auto and parking", /transport|fuel|travel|commute/i, 150, 500], ["Cash: chai and snacks", /eat|dining|food|snack/i, 100, 400]] as const) {
+        const amt = Math.round(between(lo, hi) / 10) * 10, cday = Math.min(upto, day + 1 + Math.floor(r() * 6));
+        if (amt > leftCash || cday > upto) continue;
+        leftCash -= amt;
+        add({ txn_date: dayIn(m, cday), amount: amt, direction: "debit", merchant_raw: what, category_id: lineLike(re), channel: "cash", online: false, source: "manual", origin: "manual", cash_from: atmId, confidence: 1 });
+      }
     }
     for (const c of lines) {
       const target = Number(c.monthly_target) || 0;

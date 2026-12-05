@@ -11,7 +11,7 @@ const ROLE_LABEL = { admin: "Admin", user: "User", pending: "Waiting" } as const
 export default function Users({ toast }: { toast: (m: string) => void }) {
   const [list, setList] = useState<U[] | null>(null);
   const [adding, setAdding] = useState(false);
-  const blank = { kind: "email" as "email" | "username", name: "", username: "", email: "", password: "", role: "user" };
+  const blank = { kind: "username" as "email" | "username", name: "", username: "", email: "", password: "", role: "user" };
   const [avail, setAvail] = useState<{ u: string; ok: boolean; why: string } | null>(null);
   const [pins, setPins] = useState<Record<string, { has_pin: boolean; must_change: boolean }>>({});
   const [resetFor, setResetFor] = useState<U | null>(null);
@@ -41,9 +41,7 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
     setBusy(true);
     try {
       const r = await callFn<{ id: string; sent?: boolean }>("users", { action: "create", kind: f.kind, name: f.name, role: f.role, email: f.email, username: f.username, password: f.password, redirect: window.location.origin });
-      toast(f.kind === "email"
-        ? r.sent ? `Sign-in link sent to ${f.email}. They choose a password, then a passkey.` : `Login made for ${f.email}, but the link couldn't be mailed just now. They can tap "Email link" on the sign-in page.`
-        : `${f.username} can sign in now with the temporary password. On first sign-in they choose their own password, then their passkey.`);
+      toast(`${f.username} can sign in now with the temporary password. On first sign-in they choose their own password, then their passkey.`);
       void r; setF(blank); setAvail(null); setAdding(false); await load();
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
@@ -60,34 +58,31 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-extrabold flex items-center gap-1.5"><UsersIcon size={15} /> Logins</h2>
-          <p className="text-[12.5px] text-muted">Everyone signs into the same Kairos and sees the same money. <b>Admins</b> can also manage logins, switch modules and connect the mailbox. <b>Users</b> use the app. Add someone by email (they get a sign-in link) or by username (you give them a starting password). Each person sets their own passkey; a forgotten one is reset here.</p>
+          <p className="text-[12.5px] text-muted">Everyone signs into the same Kairos and sees the same money. <b>Admins</b> can also manage logins, switch modules and connect the mailbox. <b>Users</b> use the app. Add someone with a username and a temporary password; they choose their own password and passkey the first time they sign in. Each person sets their own passkey; a forgotten one is reset here.</p>
         </div>
         <button className="btn btn-primary h-9 px-3 shrink-0" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add login</button>
       </div>
 
       {adding && (
         <div className="card-soft p-3 mt-3 space-y-3">
-          <Pills size="sm" value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={[{ value: "email", label: "By email" }, { value: "username", label: "By username" }]} />
           <div className="grid gap-2 md:grid-cols-2">
             <input className="input input-sm" placeholder="Their name (e.g. Asha)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-            {f.kind === "email" ? (
-              <input className="input input-sm" placeholder="Their email address" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} />
-            ) : (
+            {(
               <div>
                 <input className="input input-sm" placeholder="Username (e.g. judge1)" autoComplete="off" autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value.replace(/[^a-zA-Z0-9._-]/g, "").toLowerCase() })} />
                 {f.username.length >= 3 && <div className={`text-[11.5px] mt-1 font-semibold ${free ? (free.ok ? "t-ok" : "t-bad") : "text-muted"}`}>{free ? (free.ok ? "✓ Available" : free.why) : "Checking…"}</div>}
               </div>
             )}
-            {f.kind === "username" && <>
-              <input className="input input-sm" placeholder="Starting password (8+ characters)" type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-              <input className="input input-sm" placeholder="Their email (optional, for sign-in links)" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} />
+            {<>
+              <input className="input input-sm" placeholder="Temporary password (8+ characters)" type="text" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+              <input className="input input-sm" placeholder="Their email (optional)" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value.trim() })} />
             </>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Pills size="sm" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={[{ value: "user", label: "User" }, { value: "admin", label: "Admin" }]} />
-            <button className="btn btn-primary ml-auto" disabled={busy || (f.kind === "email" ? !f.email.includes("@") : !free?.ok || f.password.length < 8)} onClick={create}>{busy ? "Adding…" : f.kind === "email" ? "Send sign-in link" : "Create login"}</button>
+            <button className="btn btn-primary ml-auto" disabled={busy || !free?.ok || f.password.length < 8} onClick={create}>{busy ? "Adding…" : "Create login"}</button>
           </div>
-          <p className="text-[12px] text-muted">{f.kind === "email" ? "They get a link by email. On first sign-in they choose a password, then a 6-digit passkey." : "Tell them the username and starting password. The first time they sign in, they choose their own 6-digit passkey. If you add their email, they can also sign in with a link."}</p>
+          <p className="text-[12px] text-muted">Tell them the username and temporary password. The first time they sign in, they choose their own password, then their 6-digit passkey.</p>
         </div>
       )}
 

@@ -71,7 +71,21 @@ export interface GoalBase { amount: number; saved: number; pace: number; income:
 
 /* The goal conversation, used at the end of setup and whenever the goal is edited:
    Kairos sizes the goal, shows the date at today's pace, offers a sooner date with what it costs, and the two of you agree a date. */
-export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to" }: { base: GoalBase; onAgree: (dateIso: string | null, amount: number) => void; busy?: boolean; agreeWord?: string }) {
+/** Where a sooner date could be paid for: the softest everyday lines first, each trimmed by a fifth, until the gap is covered */
+function trims(lines: { name: string; amount: number }[], need: number) {
+  const soft = /eat|dining|restaurant|entertain|shop|cloth|travel|holiday|subscri|ott|leisure|fun|gadget|personal|gift/i;
+  const order = [...lines].filter((l) => l.amount > 0).sort((a, b) => Number(soft.test(b.name)) - Number(soft.test(a.name)) || b.amount - a.amount);
+  const out: { name: string; from: number; to: number; save: number }[] = []; let got = 0;
+  for (const l of order) {
+    if (got >= need || out.length >= 4) break;
+    const save = Math.round((l.amount * (soft.test(l.name) ? 0.2 : 0.1)) / 100) * 100;
+    if (save < 100) continue;
+    out.push({ name: l.name, from: l.amount, to: l.amount - save, save }); got += save;
+  }
+  return { out, got };
+}
+
+export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to", lines = [] }: { base: GoalBase; onAgree: (dateIso: string | null, amount: number) => void; busy?: boolean; agreeWord?: string; lines?: { name: string; amount: number }[] }) {
   const [amount, setAmount] = useState(base.amount);
   const [stage, setStage] = useState<"verdict" | "timeline">("verdict");
   const [years, setYears] = useState<number | null>(null);
@@ -126,6 +140,15 @@ export function GoalTalk({ base, onAgree, busy = false, agreeWord = "Agree to" }
             </ul>
             {verdict === "stretch" && <div className="mt-2 t-bad font-semibold">That&apos;s a stretch. Agree only if that extra income has a name: a raise you&apos;re due, a rent that&apos;s signed.</div>}
           </Say>)}
+      {target && years && target.gap > 0 && lines.length > 0 && (() => {
+        const t = trims(lines, target.gap); if (!t.out.length) return null;
+        const newPace = Math.max(0, b.pace) + t.got;
+        const then = timeToReach(b.amount, b.saved, newPace, b.rate, now);
+        return <Say face="reassuring"><b>Before you agree, give yourself some room.</b> Rework the budget a little and the date comes closer without asking for a raise:
+          <ul className="mt-2 space-y-1">{t.out.map((x) => <li key={x.name}>• <b>{x.name}</b>: <Money v={x.from} short /> → <Money v={x.to} short />, keeps <b><Money v={x.save} short /></b> a month</li>)}</ul>
+          <div className="mt-2">Together that&apos;s <b><Money v={t.got} short /> a month</b>{t.got >= target.gap ? <>, enough to close the whole gap.</> : <>, {Math.round((t.got / target.gap) * 100)}% of the gap.</>}{then && at && then.date < at.date ? <> At that pace alone you&apos;d be free by <b>{longDate(then.date)}</b>.</> : null} You can set these in Configure any time.</div>
+        </Say>;
+      })()}
       <div className="flex flex-wrap gap-2">
         {years && soonDate && verdict === "no"
           ? <>{earliestDate && <button className="btn btn-primary flex-1 min-w-[200px]" disabled={busy} onClick={() => onAgree(isoLocal(earliestDate), amount)}>{busy ? "Saving…" : `${agreeWord} ${longDate(earliestDate)}`}</button>}<button className="btn btn-ghost" disabled={busy} onClick={() => setYears(null)}>Stay with my pace</button></>
@@ -169,7 +192,7 @@ export function GoalCoach({ open, onClose, toast }: { open: boolean; onClose: ()
             {amt > 0 && <span className="text-[12px] text-muted">{lakh(amt)}</span>}</label>
           <button className="btn btn-primary w-full" disabled={!amt} onClick={() => setStep("talk")}>Tell me straight</button>
         </>}
-        {step === "talk" && <GoalTalk key={amt} base={base} onAgree={save} busy={busy} />}
+        {step === "talk" && <GoalTalk key={amt} base={base} onAgree={save} busy={busy} lines={k.lines.filter((l) => l.bucket === "living").map((l) => ({ name: l.name, amount: Number(l.monthly_target) || 0 }))} />}
         {step === "done" && <>
           <Say face="pleased"><b>Agreed. It&apos;s on your Home screen.</b> Every rupee you save moves the bar. Every rupee you overspend pushes the date. I&apos;ll tell you which one is happening.</Say>
           <button className="btn btn-primary w-full" onClick={close}>Let&apos;s go</button>

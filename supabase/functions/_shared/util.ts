@@ -123,6 +123,17 @@ export async function claudeTool<T>(opts: { model: string; system: string; messa
   const text = (j.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("\n").trim();
   if (use) {
     const input = { ...(use.input ?? {}) } as Record<string, unknown>;
+    if (opts.textKey) {
+      // the model sometimes writes the answer as plain text and starts the tool's copy too: keep the fuller one,
+      // and if the token limit cut it short, end it at the last full sentence instead of mid-word
+      const inTool = typeof input[opts.textKey] === "string" ? (input[opts.textKey] as string).trim() : "";
+      let best = text.length > inTool.length ? text : inTool;
+      if (j.stop_reason === "max_tokens" && best && !/[.!?…)"']$/.test(best)) {
+        const cut = best.search(/[.!?…](?=[^.!?…]*$)/);
+        best = cut > 20 ? best.slice(0, cut + 1) : best;
+      }
+      if (best) input[opts.textKey] = best;
+    }
     // in auto mode the model sometimes writes its answer as plain text and calls the tool only for the mood
     if (opts.textKey && !(typeof input[opts.textKey] === "string" && (input[opts.textKey] as string).trim())) {
       if (!text) throw new Error("Claude returned no answer text");

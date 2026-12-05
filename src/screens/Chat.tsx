@@ -30,6 +30,7 @@ function byMonth(k: Kairos) {
     spend_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, spend) })),
     living_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "debit" && k.bucketOf(t) === "living") })),
     saved_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "debit" && k.bucketOf(t) === "savings") })),
+    income_by_month_last_6: months.map((m) => ({ label: monthLabelS(m + "-01"), value: tot(m, (t) => t.direction === "credit" && !["transfer", "savings"].includes(k.bucketOf(t))) })),
     income_vs_spend_by_month: months.map((m) => { const inc = tot(m, (t) => t.direction === "credit" && k.bucketOf(t) !== "transfer"), out = tot(m, spend); return { label: monthLabelS(m + "-01"), value: inc - out, note: `in ₹${inc.toLocaleString("en-IN")}, spent ₹${out.toLocaleString("en-IN")}` }; }),
   };
 }
@@ -125,8 +126,7 @@ export type Scenario = { changed: boolean; summary: Record<string, unknown> } | 
 export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Scenario; topWish?: { name: string; amount: number } | null }) {
   const k = useKairos();
   const { data, eye } = useStore();
-  const persona = (data?.profile as { kairos_persona?: { name?: string } } | undefined)?.kairos_persona;
-  const name = persona?.name?.trim() || "Kairos";
+  const name = "Kairos";
   const me = (firstName(data?.hh.name) || data?.profile.name || "?").slice(0, 1).toUpperCase();
   // the conversation lives outside the panel: a resize, a tab switch or a layout change redraws it, never resets it,
   // and a reply that is still on its way lands in the thread even if the panel was rebuilt meanwhile
@@ -146,7 +146,8 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
 
   useEffect(() => {
     if (talk.get().pastLoaded) return; // read once per visit, not on every redraw
-    sb().from("chat_messages").select("role,content,payload,created_at").order("created_at", { ascending: false }).limit(60)
+    // each person sees only their own earlier conversation, even when others in the household are chatting at the same time
+    sb().auth.getUser().then(({ data: u }) => sb().from("chat_messages").select("role,content,payload,created_at").eq("author", u.user?.id ?? "").order("created_at", { ascending: false }).limit(60))
       .then(({ data: rows }) => { setPast(((rows ?? []) as { role: "user" | "assistant"; content: string; payload: { visual?: Visual; proposal?: Msg["proposal"]; mood?: string } | null }[]).reverse().map((r) => ({ role: r.role, content: r.content, visual: r.payload?.visual ?? null, proposal: r.payload?.proposal ?? null, mood: r.payload?.mood ?? null }))); });
   }, []);
   useEffect(() => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [msgs, busy, showPast, past.length]);
@@ -207,17 +208,23 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
   };
   sendRef.current = send;
   const retry = (i: number) => { const m = msgs[i]; if (m?.q) send(m.q, msgs.slice(0, i - 1)); };
+  // suggestions built from what is actually going on this month, so they change as the money does
+  const overLine = k.status.lines.filter((l) => l.state === "over").sort((a, b) => b.spent - b.target - (a.spent - a.target))[0];
+  const lateInc = k.inc.find((x) => x.state === "late");
   const chips = [
     scenario?.changed ? "Show me what changed" : null,
-    "How did I do this month?",
+    overLine ? `Why is ${overLine.cat.name} over budget?` : "How did I do this month?",
     topWish && topWish.amount > 0 ? `Can I afford the ${topWish.name}?` : null,
+    lateInc ? `Where is my ${lateInc.stream.label ?? "income"}?` : "Show my income for the last 3 months in a chart",
+    k.goal && !k.goal.onTrack ? "How do I get back on track for freedom?" : "How do I reach freedom sooner?",
     "Where am I wasting money?",
     "What's safe to spend this week?",
-    "How do I reach freedom sooner?",
-    "What bills are coming up?",
   ].filter(Boolean) as string[];
+  // tidy the screen: this visit's conversation folds into history and the suggestions come back
+  const hideTalk = () => talk.set({ past: [...past, ...msgs.filter((m) => !m.failed)], msgs: [], showPast: false, seed: Math.random() });
   const active = msgs.length > 0 || showPast;
-  const lastMood = [...msgs].reverse().find((m) => m.role === "assistant")?.mood ?? null;
+  const lastA = [...msgs].reverse().find((m) => m.role === "assistant");
+  const lastMood = lastA?.mood ?? null, lastText = lastA?.content ?? "";
   const face: Face = busy && wait ? wait.face : lastMood ? moodFace(lastMood) : "neutral";
 
   return (
@@ -226,9 +233,12 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
         <Portrait face={face} size={active ? "sm" : "lg"} nod={nod} />
         <div className="min-w-0 flex-1 self-center">
           <h2 className={`serif leading-none ${active ? "text-[22px]" : "text-[28px] md:text-[32px]"}`}>Talk to {name}</h2>
-          <div className="text-[13px] text-muted mt-1.5 kh-sub" aria-live="polite">{busy && wait ? <span className="kh-line">{FACE_WORD[wait.face]}</span> : lastMood ? <span className="kh-line">{name} {moodSay(lastMood)}</span> : "AI money guide"}</div>
+          <div className="text-[13px] text-muted mt-1.5 kh-sub" aria-live="polite">{busy && wait ? <span className="kh-line">{FACE_WORD[wait.face]}</span> : lastMood ? <span className="kh-line">{name} {moodSay(lastMood, lastText)}</span> : "AI money guide"}</div>
         </div>
-        {past.length > 0 && <div className="self-end pb-3 pr-3 shrink-0"><button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide history" : `History (${Math.ceil(past.length / 2)})`}</button></div>}
+        <div className="self-end pb-3 pr-3 shrink-0 flex gap-1.5">
+          {msgs.length > 0 && !busy && <button className="chip h-7 text-[12px]" onClick={hideTalk}>Hide conversation</button>}
+          {past.length > 0 && <button className="chip h-7 text-[12px]" onClick={() => setShowPast((v) => !v)}>{showPast ? "Hide history" : `History (${Math.ceil(past.length / 2)})`}</button>}
+        </div>
       </div>
       <div ref={scroller} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 scroll-soft">
         <AnimatePresence initial={false}>
@@ -244,7 +254,7 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
         <Bubble role="assistant" face="neutral"><span>{opening}</span></Bubble>
         {msgs.map((mm, i) => (
           <Bubble key={i} role={mm.role} initial={me} face={mm.role === "assistant" ? (mm.failed ? "neutral" : moodFace(mm.mood ?? null)) : undefined}>
-            {mm.role === "assistant" && moodSay(mm.mood) && <div className="mood-cap">{name} {moodSay(mm.mood)}</div>}
+            {mm.role === "assistant" && moodSay(mm.mood, mm.content) && <div className="mood-cap">{name} {moodSay(mm.mood, mm.content)}</div>}
             {mm.role === "assistant" ? <Rich text={mm.content} /> : <div className="whitespace-pre-wrap">{mm.content}</div>}
             {mm.failed && <button className="chip h-7 mt-2" onClick={() => retry(i)}>Try again</button>}
             {mm.visual && <VisualView v={mm.visual} k={k} q={msgs[i - 1]?.content ?? ""} />}
@@ -255,7 +265,7 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
       </div>
       {/* suggestions: centred above the input, gone for good once the first question of this visit is asked */}
       {msgs.length === 0 && !showPast && <div className="px-3 pb-3 flex flex-wrap justify-center gap-2 shrink-0" aria-label="Suggested questions">
-        {chips.slice(0, 6).map((c) => <button key={c} type="button" className="chip h-8" disabled={busy} onClick={() => send(c)}>{c}</button>)}
+        {chips.slice(0, 6).map((c, i) => <button key={c} type="button" className="chip h-8 ask-chip" style={{ animationDelay: `${i * 0.4}s` }} disabled={busy} onClick={() => send(c)}>{c}</button>)}
       </div>}
       <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input ref={inputRef} aria-label={`Ask ${name}`} className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />

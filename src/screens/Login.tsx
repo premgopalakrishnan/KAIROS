@@ -1,25 +1,20 @@
 "use client";
 import { useState } from "react";
-import { ArrowRight, Mail } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { callFn, sb } from "@/lib/sb";
-import { Pills } from "@/ui/kit";
-
-type Mode = "signin" | "link";
 
 export default function Login() {
-  const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const redirectTo = typeof window !== "undefined" ? window.location.origin : undefined;
 
+  // one way in: username (or the email on the login) and password. No sign-in links.
   const submit = async () => {
     setBusy(true); setMsg(null);
     const typed = email.trim();
-    const isEmail = typed.includes("@");
-    if (mode === "link" && !isEmail) { setBusy(false); setMsg("Sign-in links go to an email address. Type the email on your profile, or sign in with your username and password."); return; }
-    if (mode !== "link" && !isEmail) {
+    if (!typed.includes("@")) {
       // a username: the server looks up that login and signs in for it, then hands the session back
       try {
         const t = await callFn<{ access_token: string; refresh_token: string }>("signin", { username: typed, password: pw });
@@ -28,15 +23,8 @@ export default function Login() {
       } catch (err) { setMsg((err as Error).message); }
       setBusy(false); return;
     }
-    const e = typed.toLowerCase();
-    if (mode === "link") {
-      // links only for logins an admin has created
-      const { error } = await sb().auth.signInWithOtp({ email: e, options: { emailRedirectTo: redirectTo, shouldCreateUser: false } });
-      setMsg(error ? (/signups? not allowed|not found/i.test(error.message) ? "No Kairos login for that email. Ask an admin to add you." : error.message) : "Check your inbox. The sign-in link is on its way.");
-    } else {
-      const { error } = await sb().auth.signInWithPassword({ email: e, password: pw });
-      if (error) setMsg(error.message === "Invalid login credentials" ? "That email or password doesn't match." : error.message);
-    }
+    const { error } = await sb().auth.signInWithPassword({ email: typed.toLowerCase(), password: pw });
+    if (error) setMsg(error.message === "Invalid login credentials" ? "That username or password doesn't match." : error.message);
     setBusy(false);
   };
 
@@ -69,23 +57,21 @@ export default function Login() {
         </div>
         <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
           <h2 className="text-[24px] font-extrabold tracking-tight">Welcome back</h2>
-          <p className="text-muted text-[13px] mt-1">Sign in with your username or email. An email can also get a one-tap link.</p>
-          <div className="mt-5"><Pills size="sm" stretch className="w-full" value={mode} onChange={(v) => { setMode(v); setMsg(null); }}
-            options={[{ value: "signin", label: "Password" }, { value: "link", label: "Email link" }]} /></div>
+          <p className="text-muted text-[13px] mt-1">Sign in with the username your admin gave you.</p>
           <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
-            <label className="block"><span className="auth-label">Username or email</span>
-              <input className="auth-input" type="text" autoComplete="username" autoCapitalize="none" required placeholder="e.g. judge1" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            {/* the password row folds away softly instead of jumping */}
-            <div className="fold" data-open={mode !== "link"} aria-hidden={mode === "link"}>
-              <div><label className="block pt-[1px]"><span className="auth-label">Password</span>
-                <input className="auth-input" type="password" autoComplete="current-password" required={mode !== "link"} tabIndex={mode === "link" ? -1 : 0} placeholder="••••••••" value={pw} onChange={(e) => setPw(e.target.value)} /></label></div>
-            </div>
-            <button className="auth-btn" disabled={busy || !email || (mode !== "link" && !pw)}>
-              <span key={busy ? "busy" : mode} className="btn-swap inline-flex items-center gap-2">{busy ? "One moment…" : mode === "link" ? <><Mail size={15} /> Send me a link</> : <>Sign in <ArrowRight size={15} /></>}</span>
+            <label className="block"><span className="auth-label">Username</span>
+              <input className="auth-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required placeholder="e.g. judge1" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label className="block"><span className="auth-label">Password</span>
+              <span className="relative block">
+                <input className="auth-input pr-16" type={show ? "text" : "password"} autoComplete="current-password" required placeholder="••••••••" value={pw} onChange={(e) => setPw(e.target.value)} />
+                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-bold opacity-70 hover:opacity-100" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"}>{show ? "Hide" : "Show"}</button>
+              </span></label>
+            <button className="auth-btn" disabled={busy || !email || !pw}>
+              <span key={busy ? "busy" : "in"} className="btn-swap inline-flex items-center gap-2">{busy ? "One moment…" : <>Sign in <ArrowRight size={15} /></>}</span>
             </button>
           </form>
           {msg && <p className="text-[13px] text-ink2 mt-3">{msg}</p>}
-          <p className="text-[11.5px] text-muted mt-5">Single sign-on with Google and Microsoft is coming later.</p>
+          <p className="text-[11.5px] text-muted mt-5">No login yet? Ask your household&apos;s admin to add you.</p>
         </div>
       </section>
     </main>

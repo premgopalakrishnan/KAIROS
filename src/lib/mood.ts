@@ -7,24 +7,36 @@
 export type Face = "neutral" | "thinking" | "pleased" | "skeptical" | "reassuring";
 export const FACES: Face[] = ["neutral", "thinking", "pleased", "skeptical", "reassuring"];
 
+// each mood has several captions, so the same feeling never reads the same way twice in a row
 export const MOODS = {
-  matter_of_fact: { face: "neutral", say: "is matter-of-fact" },
-  calculating: { face: "thinking", say: "is doing the maths" },
-  curious: { face: "thinking", say: "is curious" },
-  unimpressed: { face: "skeptical", say: "looks unimpressed" },
-  suspicious: { face: "skeptical", say: "raises an eyebrow" },
-  stern: { face: "skeptical", say: "is not amused" },
-  disappointed: { face: "skeptical", say: "sighs" },
-  amused: { face: "pleased", say: "is quietly amused" },
-  impressed: { face: "pleased", say: "is impressed, briefly" },
-  proud: { face: "pleased", say: "looks proud" },
-  delighted: { face: "pleased", say: "is delighted" },
-  concerned: { face: "reassuring", say: "looks concerned" },
-  gentle: { face: "reassuring", say: "softens" },
-} as const satisfies Record<string, { face: Face; say: string }>;
+  matter_of_fact: { face: "neutral", say: ["is matter-of-fact", "states the facts", "keeps it plain"] },
+  calculating: { face: "thinking", say: ["is doing the maths", "counts on his fingers", "runs the numbers twice"] },
+  curious: { face: "thinking", say: ["is curious", "leans in", "tilts his head"] },
+  unimpressed: { face: "skeptical", say: ["looks unimpressed", "is not buying it", "folds his arms"] },
+  suspicious: { face: "skeptical", say: ["raises an eyebrow", "smells a rat", "peers over his glasses"] },
+  stern: { face: "skeptical", say: ["is not amused", "taps the table", "gives you the look"] },
+  disappointed: { face: "skeptical", say: ["sighs", "shakes his head slowly", "expected better"] },
+  exasperated: { face: "skeptical", say: ["pinches the bridge of his nose", "throws up his hands", "has had enough"] },
+  horrified: { face: "skeptical", say: ["nearly drops his chai", "is horrified", "clutches his calculator"] },
+  resigned: { face: "neutral", say: ["has seen this before", "is past being surprised", "shrugs, wearily"] },
+  wry: { face: "pleased", say: ["smirks", "has a dry smile", "is enjoying this a little"] },
+  smug: { face: "pleased", say: ["told you so", "looks smug", "was right, as usual"] },
+  amused: { face: "pleased", say: ["is quietly amused", "chuckles", "hides a grin"] },
+  approving: { face: "pleased", say: ["nods, approving", "gives a small nod", "allows himself a smile"] },
+  impressed: { face: "pleased", say: ["is impressed, briefly", "is surprised, in a good way", "looks twice"] },
+  proud: { face: "pleased", say: ["looks proud", "beams", "is proud, and says so"] },
+  delighted: { face: "pleased", say: ["is delighted", "is thrilled, for once", "lights up"] },
+  concerned: { face: "reassuring", say: ["looks concerned", "puts his chai down", "is worried for you"] },
+  gentle: { face: "reassuring", say: ["softens", "speaks gently", "is on your side"] },
+} as const satisfies Record<string, { face: Face; say: readonly string[] }>;
 export type Mood = keyof typeof MOODS;
 export const moodFace = (m?: string | null): Face => (m && m in MOODS ? MOODS[m as Mood].face : "neutral");
-export const moodSay = (m?: string | null) => (m && m in MOODS ? MOODS[m as Mood].say : null);
+/** A caption for a mood; pass the reply's text (or any stable seed) so each reply keeps its own caption. */
+export const moodSay = (m?: string | null, seed = "") => {
+  if (!m || !(m in MOODS)) return null;
+  const xs = MOODS[m as Mood].say;
+  return xs[Math.abs(hash(seed || m)) % xs.length];
+};
 
 type F = {
   datasets?: Record<string, { label: string; value: number; note?: string }[]>;
@@ -85,8 +97,8 @@ export function waitingScript(q: string, f: F, name: string, hide: boolean): { f
     ] };
 
   return { face: "thinking", lines: [
-    pick([`${K} strokes his moustache…`, `${K} adjusts his glasses…`, `${K} hums, thoughtfully…`], seed),
-    `${K} is unconvinced, so far…`,
-    `${K} is choosing his words. Mostly…`,
+    pick([`${K} strokes his moustache…`, `${K} adjusts his glasses…`, `${K} hums, thoughtfully…`, `${K} flips through your ledger…`, `${K} reaches for his calculator…`], seed),
+    pick([`${K} is unconvinced, so far…`, `${K} mutters something about compounding…`, `${K} squints at a number…`, `${K} sips his chai, slowly…`], seed >> 3),
+    pick([`${K} has an answer. And an opinion…`, `${K} is trimming it to the point…`, `${K} found the number that matters…`], seed >> 5),
   ] };
 }
