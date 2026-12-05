@@ -4,9 +4,7 @@ import { motion } from "motion/react";
 import { Bell, Database, Download, FileUp, Mail, RefreshCw, RotateCcw, Share, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { useStore, type Mailbox } from "@/lib/store";
 import { callFn, sb } from "@/lib/sb";
-import { loadDemo, resetKairos } from "@/demo/load";
-import { fillSampleHistory } from "@/demo/fill";
-import { todayIST } from "@/lib/kairos";
+import { loadDummy, resetKairos } from "@/demo/load";
 import { ACCEPT, importRows, readFile } from "@/lib/statement";
 import { useInstall } from "@/lib/install";
 import { Pills, Section } from "@/ui/kit";
@@ -80,20 +78,17 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
   const update = async (patch: Record<string, unknown>) => { await sb().from("profiles").update(patch).eq("id", p.id); refresh(["profile"]); };
   const updateHh = async (patch: Record<string, unknown>) => { await sb().from("households").update(patch).eq("id", data!.hh.id); refresh(["profile"]); };
 
+  const loaded = !!(data!.hh as unknown as { demo_loaded?: boolean }).demo_loaded;
+  const setUp = data!.categories.some((c) => c.user_id && ["fixed", "savings", "planned", "living"].includes(c.bucket)) && (data!.incomes ?? []).length > 0;
   const resetDemo = async () => {
-    if (!confirm("Load dummy data? Everything in Kairos (name, budget, income, transactions, goal) is replaced with a made-up person, Arjun, with six months of history. Logins and the connected mailbox stay.")) return;
+    if (loaded) return;
+    if (!confirm(setUp ? "Load dummy data around your settings? Kairos keeps your income streams, budget and goal, and writes six months of sample payments that fit them. It can be loaded once; Start over to load it again." : "Load dummy data? Nothing is set up yet, so Kairos loads a made-up person, Arjun, with six months of history. It can be loaded once; Start over to load it again.")) return;
     setBusy("reset");
-    try { await loadDemo(sb(), (s) => toast(s)); await refresh(); toast("Dummy data loaded: Arjun, six months of history"); } catch (e) { toast((e as Error).message); }
-    setBusy(null);
-  };
-  const fill = async () => {
-    if (!confirm("Fill six months of sample transactions around this budget? Real transactions stay; earlier sample ones are replaced.")) return;
-    setBusy("fill");
-    try { const n = await fillSampleHistory(sb(), todayIST(), (s) => toast(s)); await refresh(); toast(`${n} sample transactions added. Every screen now has history.`); } catch (e) { toast((e as Error).message); }
+    try { const r = await loadDummy(sb(), (s) => toast(s)); await refresh(); toast(r.mode === "fitted" ? `${r.rows} sample payments added around your settings` : "Dummy data loaded: Arjun, six months of history"); } catch (e) { toast((e as Error).message); }
     setBusy(null);
   };
   const startOver = async () => {
-    if (!confirm("Start over? Every budget line, income stream, transaction and wish is deleted, and the next admin to open Kairos goes through setup again. Logins and the connected mailbox stay.")) return;
+    if (!confirm("Start over? Every budget line, income stream, transaction, wish, reminder and Clarify question is deleted, and the next admin to open Kairos goes through setup again. Logins and the connected mailbox stay (it is read afresh on the next scan). Load dummy data becomes available again.")) return;
     setBusy("reset");
     try { await resetKairos(sb()); await refresh(); toast("Kairos is blank again. Setup opens next."); } catch (e) { toast((e as Error).message); }
     setBusy(null);
@@ -175,12 +170,11 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
       {isAdmin && (
         <Section title="Sample data and reset">
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-ghost" disabled={busy === "reset"} onClick={resetDemo}><Database size={16} /> {busy === "reset" ? "Loading…" : "Load dummy data"}</button>
-            <button className="btn btn-ghost" disabled={busy === "fill"} onClick={fill}><RotateCcw size={16} /> {busy === "fill" ? "Filling…" : "Fill history around my own budget"}</button>
+            <button className="btn btn-ghost" disabled={busy === "reset" || loaded} onClick={resetDemo} title={loaded ? "Already loaded. Start over to load it again." : undefined}><Database size={16} /> {busy === "reset" ? "Loading…" : loaded ? "Dummy data loaded" : setUp ? "Load dummy data around my settings" : "Load dummy data"}</button>
             <button className="btn btn-ghost" onClick={removeSample}><Trash2 size={16} /> Remove sample transactions</button>
             <button className="btn btn-ghost t-bad" disabled={busy === "reset"} onClick={startOver}><RotateCcw size={16} /> Start over (run setup again)</button>
           </div>
-          <p className="text-[12px] text-muted mt-2"><b>Load dummy data</b> replaces everything with a made-up person, Arjun: salary, rent received, freelance, MF payout and interest coming in; house rent, home and car EMI, SIPs, taxes, bills, groceries, fuel, eating out and online shopping going out, six months deep. Nothing real is shown. <b>Fill history</b> keeps your setup and adds six months of made-up Indian transactions around it (salary, EMIs, SIPs, Blinkit, Swiggy, Amazon, Myntra…). <b>Start over</b> wipes the money data so you can record setup from scratch. Sample rows are tagged, so they can be removed in one go.</p>
+          <p className="text-[12px] text-muted mt-2"><b>Load dummy data</b> works once after each reset. If you&apos;ve already set up income and a budget, it keeps them and writes six months of sample payments that fit them: salary on your payday, EMIs and SIPs on their days, daily living around your targets at real Indian shops, a wish list sized to your income, a few things to Clarify and the reminders that history would raise. With nothing set up, it loads a made-up person, Arjun, instead. <b>Start over</b> wipes everything (money, wishes, reminders, Clarify) and runs setup again; after that you can load dummy data again. Sample rows are tagged, so they can also be removed in one go.</p>
         </Section>
       )}
       </>}

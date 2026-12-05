@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bell, Eye, EyeOff, Home as HomeIcon, ListChecks, MoreVertical, PieChart, Plus, ReceiptText, Settings2, SlidersHorizontal, Wallet } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useKairos } from "@/lib/kairos";
-import { loadDemo } from "@/demo/load";
+import { loadDummy } from "@/demo/load";
 import { callFn, sb } from "@/lib/sb";
 import { registerSW } from "@/lib/push";
 import { Mark, Pills, Sheet, soft, Toast, useFollow, useToast } from "@/ui/kit";
@@ -84,7 +84,7 @@ export default function Shell() {
     const sample = async () => {
       if (!confirm("Load the sample persona (Arjun, six months of history)? You can replace it later.")) return;
       setSeeding("Loading sample data");
-      try { await loadDemo(sb(), setSeeding); await refresh(); } catch (e) { toast.show((e as Error).message); }
+      try { await loadDummy(sb(), setSeeding); await refresh(); } catch (e) { toast.show((e as Error).message); }
       setSeeding(null);
     };
     return <Setup onDone={() => refresh()} onSample={sample} onSkip={() => { setSkipSetup(true); setRoute("configure"); }} />;
