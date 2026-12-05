@@ -71,7 +71,7 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
     const line = `${files.length > 1 ? `${files.length} files · ` : ""}${found} ${found === 1 ? "payment" : "rows"} read · ${added} added · ${matched} already there${cleared + settled ? ` · ${cleared + settled} settled in Clarify` : ""}${asked ? ` · ${asked} need you to pick the match` : ""}`;
     setLastRead(failed.length ? `${line}. ${failed.join(" ")}` : line);
     toast(failed.length && !found ? failed[0] : line);
-    if (found) refresh(["transactions", "mailItems"]);
+    if (found) refresh(["transactions", "wishes", "upcoming", "mailItems"]);
     setBusy(null);
   };
 
@@ -97,7 +97,9 @@ export default function Me({ toast, part = "settings" }: { toast: (m: string) =>
     if (!confirm("Remove all sample transactions? Real ones from mail and statements stay.")) return;
     await sb().from("transactions").delete().eq("is_demo", true).eq("user_id", data!.hh.id);
     await sb().from("upcoming").delete().like("source_ref", "demo:%").eq("user_id", data!.hh.id);
-    toast("Sample data removed"); refresh(["transactions"]);
+    // the three sample wishes too (a wish someone bought is kept)
+    await sb().from("wishes").delete().in("name", ["Noise-cancelling headphones", "Weekend trip", "New phone"]).is("bought_at", null).eq("user_id", data!.hh.id);
+    toast("Sample data removed"); refresh(["transactions", "wishes", "upcoming"]);
   };
 
   return (

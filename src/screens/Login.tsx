@@ -31,7 +31,7 @@ export default function Login() {
     <main className="auth-main relative min-h-svh md:min-h-dvh md:grid md:grid-cols-[1.05fr_1fr] md:p-3 md:gap-3">
       <section className="auth-hero absolute inset-0 md:relative md:inset-auto md:rounded-[26px] overflow-hidden flex flex-col p-6 md:p-12 md:h-[calc(100dvh-24px)]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/lockup-dark.png" alt="Kairos" className="relative z-10 h-[46px] w-auto self-start" />
+        <img src="/brand/lockup-dark.png" alt="Kairos" className="relative z-10 h-[46px] w-auto self-center md:self-start" />
         {/* desktop: the image fills the whole panel (as it first was), pulled back a touch so the coins sit above the words */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/hero.webp" alt="" aria-hidden className="hidden md:block absolute inset-0 w-full h-full object-cover object-[55%_22%] hero-full" />
@@ -47,15 +47,15 @@ export default function Login() {
         </div>
       </section>
 
-      <section className="relative z-10 min-h-svh md:min-h-0 flex flex-col justify-end md:items-center md:justify-center px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[min(104vw,60svh)] md:p-10">
+      <section className="relative z-10 min-h-svh md:min-h-0 flex flex-col items-center justify-end md:justify-center px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[min(104vw,60svh)] md:p-10">
         {/* phone: the promise sits on the image, the card floats over it as dark glass */}
-        <div className="md:hidden px-2 mb-4 rise">
+        <div className="md:hidden px-2 mb-4 rise w-full max-w-[420px] text-center">
           <div className="text-[10.5px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/85 mb-2">Money, shown as time</div>
           <h1 className="text-[32px] font-extrabold tracking-tight leading-[1.04] text-white">A moment closer to <span className="gold-glass">your goal.</span></h1>
         </div>
-        <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
-          <h2 className="text-[24px] font-extrabold tracking-tight">Welcome back</h2>
-          <p className="text-muted text-[13px] mt-1">Sign in with your username or email.</p>
+        <div className="auth-card w-full max-w-[380px] mx-auto p-6 md:p-7 rise">
+          <h2 className="text-[24px] font-extrabold tracking-tight text-center md:text-left">Welcome back</h2>
+          <p className="text-muted text-[13px] mt-1 text-center md:text-left">Sign in with your username or email.</p>
           <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
             <label className="block"><span className="auth-label">Username or email</span>
               <input className="auth-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required placeholder="e.g. judge1" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
@@ -66,7 +66,7 @@ export default function Login() {
             </button>
           </form>
           {msg && <p className="text-[13px] text-ink2 mt-3">{msg}</p>}
-          <p className="text-[11.5px] text-muted mt-5">Single sign-on with Google and Microsoft is coming later.</p>
+          <p className="text-[11.5px] text-muted mt-5 text-center md:text-left">Single sign-on with Google and Microsoft is coming later.</p>
         </div>
       </section>
     </main>
@@ -89,7 +89,7 @@ export function SetPassword({ email, temp }: { email: string; temp?: boolean }) 
   };
   return (
     <main className="auth-main min-h-dvh grid place-items-center p-4">
-      <div className="auth-card w-full max-w-[380px] p-6 md:p-7 rise">
+      <div className="auth-card w-full max-w-[380px] mx-auto p-6 md:p-7 rise">
         <h2 className="text-[24px] font-extrabold tracking-tight">Welcome to Kairos</h2>
         <p className="text-muted text-[13px] mt-1">You&apos;re in as <b className="text-ink2">{email}</b>. {temp ? "You signed in with a temporary password. Choose your own now; after that you'll set your 6-digit passkey." : "Choose a password for next time; after that you'll set your 6-digit passkey."}</p>
         <form className="space-y-3.5 mt-5" onSubmit={(ev) => { ev.preventDefault(); save(); }}>
