@@ -142,6 +142,20 @@ export default function Clarify({ toast }: { toast: (m: string) => void }) {
   );
 }
 
+/* when neither the payee's past nor its name settles it: the line that similar amounts usually went to, else where most day-to-day money goes */
+function likelyLine(amount: number, k: Kairos, skip?: string): { line: Category; why: string } | null {
+  const since = new Date(new Date(k.today).getTime() - 120 * 864e5).toISOString().slice(0, 10);
+  const near = new Map<string, number>(), all = new Map<string, number>();
+  for (const x of k.txns as Transaction[]) {
+    if (x.id === skip || x.direction !== "debit" || !x.category_id || x.needs_sort || x.txn_date < since) continue;
+    all.set(x.category_id, (all.get(x.category_id) ?? 0) + x.amount);
+    if (amount > 0 && Math.abs(x.amount - amount) <= amount * 0.3) near.set(x.category_id, (near.get(x.category_id) ?? 0) + 1);
+  }
+  const best = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => k.lines.find((l) => l.id === id && l.bucket !== "savings")).find(Boolean);
+  const a = best(near); if (a) return { line: a, why: "what payments of a similar size usually were" };
+  const b = best(all) ?? k.lines.find((l) => l.bucket === "living"); return b ? { line: b, why: "where most of your day-to-day money goes" } : null;
+}
+
 const prio = (a: number) => (a >= 5000 ? ["High", "p-bad"] : a >= 1000 ? ["Medium", "p-warn"] : ["Low", "p-mute"]);
 
 function AskRow({ t, k, onSpend, onTransfer }: { t: Transaction; k: Kairos; onSpend: (t: Transaction, id: string, name: string, note?: string) => void; onTransfer: (t: Transaction, note?: string) => void }) {
@@ -151,8 +165,12 @@ function AskRow({ t, k, onSpend, onTransfer }: { t: Transaction; k: Kairos; onSp
     const seen = new Map<string, number>();
     for (const x of k.txns) if (x.id !== t.id && x.direction === "debit" && x.category_id && !x.needs_sort && cleanName(x.merchant_raw).toLowerCase() === me) seen.set(x.category_id, (seen.get(x.category_id) ?? 0) + 1);
     const top = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
-    const line = (top && k.lines.find((l) => l.id === top[0])) || guessLine(cleanName(t.merchant_raw), k.lines, k.today);
-    return line ? { id: line.id, name: line.name, text: `${line.name}: ${cleanName(t.merchant_raw)}`, why: top ? "where this payee went before" : "the payee's name" } : null;
+    const byPast = top && k.lines.find((l) => l.id === top[0]);
+    const byName = byPast ? null : guessLine(cleanName(t.merchant_raw), k.lines, k.today);
+    const fall = byPast || byName ? null : likelyLine(t.amount, k, t.id);
+    const line = byPast || byName || fall?.line;
+    return line ? { id: line.id, name: line.name, text: `${line.name}: ${cleanName(t.merchant_raw)}`, why: byPast ? "where this payee went before" : byName ? "the payee's name" : fall!.why } : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t.id, t.merchant_raw, k.txns, k.lines, k.today]);
   const [pick, setPick] = useState("");
   const [words, setWords] = useState(rec?.text ?? "");
@@ -264,7 +282,13 @@ function MailAskRow({ m, k, toast }: { m: import("@/lib/store").MailItem; k: Kai
   const [amt, setAmt] = useState(m.amount ? String(m.amount) : "");
   const [dir, setDir] = useState<"debit" | "credit">(m.direction === "debit" ? "debit" : "credit");
   const [ref, setRef] = useState("");
-  const [pick, setPick] = useState("");
+  // Kairos' suggested category, already chosen in the list; change it if he's wrong
+  const sug = useMemo(() => {
+    const g = guessLine(`${m.merchant ?? ""} ${m.subject ?? ""}`, k.lines, k.today);
+    return g ? { line: g, why: "what the mail says" } : likelyLine(m.amount ?? 0, k);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m.id]);
+  const [pick, setPick] = useState(sug?.line.id ?? "");
   const amount = Number(amt.replace(/[^\d.]/g, "")) || 0;
   const flag = m.reason && FLAG[m.reason] ? m.reason : "other";
   const [label, cls] = FLAG[flag];
@@ -350,6 +374,7 @@ function MailAskRow({ m, k, toast }: { m: import("@/lib/store").MailItem; k: Kai
             <input className="input input-sm" placeholder="Bank reference number (UTR, UPI ref, txn ID)" value={ref} onChange={(e) => setRef(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 40))} aria-label="Bank reference number" />
             {dir === "debit" && <select className="input input-sm" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Category"><option value="">Category (optional)…</option>{(["living", "planned", "fixed", "savings"] as const).map((b) => <optgroup key={b} label={BUCKET_LABEL[b]}>{k.lines.filter((l) => l.bucket === b).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>)}</select>}
           </div>
+          {dir === "debit" && sug && pick === sug.line.id && <div className="text-[12px] text-ink2 sm:col-span-3 sm:order-last">Kairos suggests <b className="t-acc">{sug.line.name}</b>, going by {sug.why}. Change it if he&apos;s wrong.</div>}
           <button className="chip h-8" data-on="true" disabled={busy || ref.length < 6 || amount <= 0} onClick={() => record(false)}>Record with this reference</button>
           <button className="chip h-8" disabled={busy} onClick={ignore}>It never came, drop it</button>
         </div>
