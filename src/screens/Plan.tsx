@@ -104,7 +104,7 @@ function WhatIf({ toast, only }: { toast: (m: string) => void; only?: "wish" | "
         {show.wish && k.on("wishlist") && <WishList toast={toast} />}
       </div>}
       {/* the chat keeps one fixed height and stays in view while the left side scrolls; it never grows with the wish list. Phone: it fills the screen */}
-      {show.chat && <div className={`relative min-h-0 min-w-0 ${only === "chat" ? "h-[calc(100dvh-215px)] min-h-[420px]" : "h-[640px] lg:h-[max(600px,calc(100dvh-110px))] lg:sticky lg:top-[84px] order-first lg:order-none"}`}><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>}
+      {show.chat && <div className={`relative min-h-0 min-w-0 ${only === "chat" ? "h-[calc(100dvh-215px)] min-h-[420px]" : "h-[min(640px,calc(100dvh-190px))] min-h-[420px] lg:h-[calc(100dvh-108px)] lg:min-h-[440px] lg:sticky lg:top-[84px] order-first lg:order-none"}`}><div className="h-full"><KairosPanel scenario={scenario} topWish={top ? { name: top.name, amount: top.amount } : null} /></div></div>}
     </div>
   );
 }

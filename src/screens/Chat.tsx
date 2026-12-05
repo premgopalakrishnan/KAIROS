@@ -266,7 +266,7 @@ export function KairosPanel({ scenario = null, topWish = null }: { scenario?: Sc
       </div>
       {/* suggestions: centred above the input, gone for good once the first question of this visit is asked */}
       {msgs.length === 0 && !showPast && <div className="px-3 pb-3 flex flex-wrap justify-center gap-2 shrink-0" aria-label="Suggested questions">
-        {chips.slice(0, 6).map((c, i) => <button key={c} type="button" className="chip h-8 ask-chip" style={{ animationDelay: `${i * 0.4}s` }} disabled={busy} onClick={() => send(c)}>{c}</button>)}
+        {chips.slice(0, 3).map((c, i) => <button key={c} type="button" className="chip h-7 px-3 text-[12px] ask-chip" style={{ animationDelay: `${i * 0.5}s` }} disabled={busy} onClick={() => send(c)}>{c}</button>)}
       </div>}
       <form className="p-3 flex gap-2 shrink-0 border-t border-[color:var(--glass-edge)]" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input ref={inputRef} aria-label={`Ask ${name}`} className="input" placeholder={`Ask ${name}…`} value={text} onChange={(e) => setText(e.target.value)} />
