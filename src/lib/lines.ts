@@ -21,6 +21,9 @@ export function lineFor(parsed: string | null, lines: Category[]): Category | nu
   if (!parsed) return null;
   const exact = lines.find((l) => l.name.toLowerCase() === parsed.toLowerCase());
   if (exact) return exact;
-  for (const [sys, re] of HINTS) if (sys.test(parsed)) { const hit = lines.find((l) => re.test(l.name)); if (hit) return hit; }
+  // bills, loans and rent belong in the fixed lines; everything else in day-to-day ones, so "other" in "Car or other EMI" can't catch a shop
+  const fixedKind = /^(EMI|Insurance|Rent|Bills & Utilities|Savings & SIP)$/.test(parsed);
+  const pool = lines.filter((l) => (fixedKind ? true : l.bucket !== "fixed" && l.bucket !== "savings"));
+  for (const [sys, re] of HINTS) if (sys.test(parsed)) { const hit = pool.find((l) => re.test(l.name)); if (hit) return hit; }
   return null;
 }

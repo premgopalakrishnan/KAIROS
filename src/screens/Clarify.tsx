@@ -153,7 +153,8 @@ function likelyLine(amount: number, k: Kairos, skip?: string): { line: Category;
   }
   const best = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => k.lines.find((l) => l.id === id && l.bucket !== "savings")).find(Boolean);
   const a = best(near); if (a) return { line: a, why: "what payments of a similar size usually were" };
-  const b = best(all) ?? k.lines.find((l) => l.bucket === "living"); return b ? { line: b, why: "where most of your day-to-day money goes" } : null;
+  const day = new Map([...all].filter(([id]) => k.lines.find((l) => l.id === id)?.bucket === "living"));
+  const b = best(day) ?? k.lines.find((l) => l.bucket === "living"); return b ? { line: b, why: "where most of your day-to-day money goes" } : null;
 }
 
 const prio = (a: number) => (a >= 5000 ? ["High", "p-bad"] : a >= 1000 ? ["Medium", "p-warn"] : ["Low", "p-mute"]);
