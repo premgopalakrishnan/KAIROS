@@ -28,7 +28,7 @@ export default function Login() {
   };
 
   return (
-    <main className="auth-main relative min-h-dvh md:grid md:grid-cols-[1.05fr_1fr] md:p-3 md:gap-3">
+    <main className="auth-main relative min-h-svh md:min-h-dvh md:grid md:grid-cols-[1.05fr_1fr] md:p-3 md:gap-3">
       <section className="auth-hero absolute inset-0 md:relative md:inset-auto md:rounded-[26px] overflow-hidden flex flex-col p-6 md:p-12 md:h-[calc(100dvh-24px)]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/lockup-dark.png" alt="Kairos" className="relative z-10 h-[46px] w-auto self-start" />
@@ -36,11 +36,10 @@ export default function Login() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/hero.webp" alt="" aria-hidden className="hidden md:block absolute inset-0 w-full h-full object-cover object-[55%_22%] hero-full" />
         <div className="hidden md:block absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(180deg, rgba(30,10,30,.2) 0%, rgba(30,10,30,0) 28%, rgba(30,10,30,.25) 52%, rgba(25,8,26,.86) 80%, rgba(25,8,26,.94) 100%)" }} />
-        {/* phone: the image in its own band above the card */}
-        <div className="relative h-[44dvh] -mx-6 md:hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/hero.webp" alt="" aria-hidden className="hero-img absolute left-1/2 top-1/2 h-full w-auto max-w-none hero-drift" />
-        </div>
+        {/* phone: one still picture, full width at its own shape. No mask, no motion, no sizes tied to the browser bar */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/hero.webp" alt="" aria-hidden width={1086} height={1448} className="md:hidden absolute inset-x-0 top-0 w-full h-auto select-none pointer-events-none" />
+        <div className="md:hidden absolute inset-x-0 top-[calc(100vw*1.333*0.72)] h-[calc(100vw*1.333*0.28+2px)] pointer-events-none" style={{ background: "linear-gradient(180deg, rgba(33,9,33,0) 0%, #210921 100%)" }} />
         <div className="relative rise max-w-lg shrink-0 hidden md:block md:mt-auto">
           <div className="text-[11px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/80 mb-4">Money, shown as time</div>
           <h1 className="text-[36px] md:text-[60px] font-extrabold tracking-tight leading-[1.02] text-white">A moment closer to <span className="gold-glass">your goal.</span></h1>
@@ -48,7 +47,7 @@ export default function Login() {
         </div>
       </section>
 
-      <section className="relative z-10 min-h-dvh md:min-h-0 flex flex-col justify-end md:items-center md:justify-center px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[52dvh] md:p-10">
+      <section className="relative z-10 min-h-svh md:min-h-0 flex flex-col justify-end md:items-center md:justify-center px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-[min(104vw,60svh)] md:p-10">
         {/* phone: the promise sits on the image, the card floats over it as dark glass */}
         <div className="md:hidden px-2 mb-4 rise">
           <div className="text-[10.5px] font-extrabold tracking-[.22em] uppercase text-[#E9C98A]/85 mb-2">Money, shown as time</div>
