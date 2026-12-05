@@ -51,7 +51,7 @@ export async function fillSampleHistory(sb: SupabaseClient, today: string, onSte
   const between = (a: number, b: number) => a + r() * (b - a);
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
   const rows: Record<string, unknown>[] = [];
-  const add = (row: Record<string, unknown>) => rows.push({ user_id: h.id, source: "mail", confidence: 0.96, needs_sort: false, is_demo: true, source_ref: `sample-${rows.length}-${today}`, ...row });
+  const add = (row: Record<string, unknown>) => rows.push({ id: crypto.randomUUID(), cash_from: null, origin: null, user_id: h.id, source: "mail", confidence: 0.96, needs_sort: false, is_demo: true, source_ref: `sample-${rows.length}-${today}`, ...row });
   const dToday = Number(today.slice(8, 10));
 
   onStep?.("Writing six months of history");
