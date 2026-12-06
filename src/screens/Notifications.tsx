@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BellRing, CalendarClock, ChevronRight, IndianRupee, Moon, Wallet, X } from "lucide-react";
+import { BellRing, CalendarClock, ChevronRight, IndianRupee, Megaphone, Moon, Wallet, X } from "lucide-react";
 import { useKairos, type Alert } from "@/lib/kairos";
 import { useStore } from "@/lib/store";
 import { sb } from "@/lib/sb";
@@ -75,9 +75,9 @@ export default function Notifications({ open, onClose, onGo }: { open: boolean; 
               {k.nudges.length === 0 && <p className="text-[13px] text-muted px-2 pb-2">Payday snapshots and your 10 PM summary land here.</p>}
               {k.nudges.slice(0, 30).map((n) => (
                 <div key={n.id} className="flex gap-3 px-2 py-2.5">
-                  <span className="w-8 h-8 shrink-0 rounded-full grid place-items-center card-soft t-acc">{ICON[n.kind] ?? <BellRing size={15} />}</span>
+                  <span className="w-8 h-8 shrink-0 rounded-full grid place-items-center card-soft t-acc">{n.kind === "team_note" ? <Megaphone size={15} /> : ICON[n.kind] ?? <BellRing size={15} />}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted"><span className="font-bold uppercase tracking-wide">{LABEL[n.kind] ?? "Kairos"}</span><span>{when(n.created_at)}</span></div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted"><span className="font-bold uppercase tracking-wide">{n.kind === "team_note" && typeof (n.data as { from?: unknown } | null)?.from === "string" ? `From ${(n.data as { from: string }).from}` : LABEL[n.kind] ?? "Kairos"}</span><span>{when(n.created_at)}</span></div>
                     <div className={`text-[13px] ${n.read_at ? "text-ink2" : "text-ink font-semibold"}`}>{n.body}</div>
                   </div>
                 </div>
