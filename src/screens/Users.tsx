@@ -89,22 +89,26 @@ export default function Users({ toast }: { toast: (m: string) => void }) {
       <div className="mt-3 space-y-2">
         {!list && <p className="text-[13px] text-muted">Loading…</p>}
         {list?.map((u) => (
-          <div key={u.id} className="card-soft p-2.5 flex flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1">
+          <div key={u.id} className="card-soft p-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2.5 sm:flex sm:items-center">
+            <div className="min-w-0 sm:flex-1">
               <div className="font-semibold text-[14px] truncate">{u.name || u.email.split("@")[0]}{u.me && <span className="text-muted font-normal"> · you</span>}</div>
               <div className="text-[12px] text-muted truncate">{u.username ? `@${u.username}${u.email.endsWith("@kairos.app") ? "" : ` · ${u.email}`}` : u.email}{u.contact_email && u.contact_email !== u.email ? ` · ${u.contact_email}` : ""}{u.last_sign_in_at ? ` · last in ${new Date(u.last_sign_in_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : " · never signed in"}</div>
             </div>
+            <div className="flex flex-col items-end gap-1 pt-0.5 sm:contents">
             {u.role === "pending" && <span className="pill p-warn">Waiting</span>}
             {pins[u.id] && <span className={`pill ${!pins[u.id].has_pin ? "p-warn" : pins[u.id].must_change ? "p-mute" : "p-ok"}`}>{!pins[u.id].has_pin ? "No passkey" : pins[u.id].must_change ? "Starting passkey" : "Passkey set"}</span>}
-            <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Reset passkey" title="Reset passkey" onClick={() => setResetFor(u)}><LockKeyhole size={14} /></button>
-            <Pills size="sm" value={u.role === "pending" ? "" : u.role} onChange={(v) => v !== u.role && run({ action: "update", id: u.id, role: v }, `${u.email} is now ${ROLE_LABEL[v as "admin" | "user"]}`)}
-              options={[{ value: "user", label: "User" }, { value: "admin", label: "Admin" }]} />
+            </div>
+            <div className="col-span-2 flex items-center gap-1.5 sm:contents">
+            <button className="btn btn-ghost h-9 w-9 p-0 order-2 ml-auto sm:order-none sm:ml-0" aria-label="Reset passkey" title="Reset passkey" onClick={() => setResetFor(u)}><LockKeyhole size={14} /></button>
+            <span className="order-1 sm:order-none"><Pills size="sm" value={u.role === "pending" ? "" : u.role} onChange={(v) => v !== u.role && run({ action: "update", id: u.id, role: v }, `${u.email} is now ${ROLE_LABEL[v as "admin" | "user"]}`)}
+              options={[{ value: "user", label: "User" }, { value: "admin", label: "Admin" }]} /></span>
             {u.me
-              ? <span className="w-[80px] text-[11px] text-muted text-center leading-tight">your password:<br />see above</span>
+              ? <span className="order-3 sm:order-none w-[78px] text-[11px] text-muted text-center leading-tight">your password:<br />see above</span>
               : <>
-                <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Reset password" title="Reset password" onClick={() => resetPw(u)}><KeyRound size={14} /></button>
-                <button className="btn btn-ghost h-9 w-9 p-0" aria-label="Remove login" title="Remove login" onClick={() => remove(u)}><Trash2 size={14} /></button>
+                <button className="btn btn-ghost h-9 w-9 p-0 order-3 sm:order-none" aria-label="Reset password" title="Reset password" onClick={() => resetPw(u)}><KeyRound size={14} /></button>
+                <button className="btn btn-ghost h-9 w-9 p-0 order-3 sm:order-none" aria-label="Remove login" title="Remove login" onClick={() => remove(u)}><Trash2 size={14} /></button>
               </>}
+            </div>
           </div>
         ))}
       </div>
