@@ -52,8 +52,8 @@ export default function Shell() {
   const toast = useToast();
   const phone = useIsPhone();
   const lock = useLockGate(data?.profile.idle_lock_minutes ?? 2, data?.profile.id);
-  // screen time for the admin report: counts only while unlocked, visible and in use
-  useScreenTime(!phone && (route === "wish" || route === "chat") ? "whatif" : route, lock.mode === "open" && !!data && !seeding, phone ? "phone" : "desktop");
+  // a heartbeat a minute for the admin Screen time report: only while signed in, unlocked and visible
+  useScreenTime(!phone && (route === "wish" || route === "chat") ? "whatif" : route, lock.mode === "open" && !!data && !seeding);
 
   // his name is fixed: an older saved name (set before it was locked) is put back to Kairos once, by an admin's session
   useEffect(() => {

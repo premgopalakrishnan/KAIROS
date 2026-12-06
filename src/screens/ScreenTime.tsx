@@ -1,11 +1,12 @@
 "use client";
-/* Settings › Screen time (admins only): who spent how long on which screen.
-   Counted only while the app was unlocked, visible and in use (no tap or scroll for 2 minutes stops the clock). */
+/* Settings › Screen time (admins only): who spent how long on which screen, from the app_activity heartbeats
+   (one a minute while signed in, unlocked and visible; heartbeats under 3 minutes apart are one visit). */
 import { useEffect, useMemo, useState } from "react";
 import { Timer } from "lucide-react";
 import { sb } from "@/lib/sb";
 import { Pills } from "@/ui/kit";
 
+type Eng = { user_id: string; name: string | null; username: string | null; minutes: number; visits: number; visits_today: number; active_days: number; questions: number; first_seen: string | null; last_seen: string | null };
 type Row = { user_id: string; name: string | null; username: string | null; screen: string; device: string | null; seconds: number; visits: number; last_seen: string };
 const LABEL: Record<string, string> = {
   home: "Home", budget: "Budget", spend: "Expenses", trends: "Trends", online: "Online shopping", plan: "Plan · This month", next: "Plan · Next month",
@@ -23,13 +24,23 @@ export default function ScreenTime() {
   const [view, setView] = useState("person");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [eng, setEng] = useState<Map<string, Eng>>(new Map());
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
     let live = true;
-    sb().rpc("kairos_screen_time", { p_days: Number(days) }).then(({ data, error }) => {
+    const d = Number(days);
+    Promise.all([sb().rpc("kairos_activity_screens", { p_days: d }), sb().rpc("kairos_activity_people", { p_days: d })]).then(([a, b]) => {
       if (!live) return;
-      if (error) setErr(error.message); else { setErr(null); setRows(((data ?? []) as Row[]).map((r) => ({ ...r, seconds: Number(r.seconds), visits: Number(r.visits) }))); }
-    });
+      const error = a.error ?? b.error;
+      if (error) { setErr(error.message); return; }
+      const ppl = new Map(((b.data ?? []) as Eng[]).map((e) => [e.user_id, { ...e, minutes: Number(e.minutes), visits: Number(e.visits), visits_today: Number(e.visits_today), active_days: Number(e.active_days), questions: Number(e.questions) }]));
+      setErr(null); setNow(Date.now()); setEng(ppl);
+      setRows(((a.data ?? []) as { user_id: string; screen: string; minutes: number; last_seen: string }[]).map((r) => {
+        const p = ppl.get(r.user_id);
+        return { user_id: r.user_id, name: p?.name ?? null, username: p?.username ?? null, screen: r.screen, device: null, seconds: Number(r.minutes) * 60, visits: 0, last_seen: r.last_seen };
+      }));
+    }, (e) => live && setErr(String(e)));
     return () => { live = false; };
   }, [days]);
 
@@ -52,8 +63,27 @@ export default function ScreenTime() {
       k, sec, who: ppl.filter((p) => p.screens.has(k)).map((p) => ({ name: p.name, sec: p.screens.get(k)! })).sort((a, b) => b.sec - a.sec),
     }));
     const total = ppl.reduce((t, p) => t + p.total, 0);
-    return { ppl, scr, total, color };
-  }, [rows]);
+    const chat = scrTot.get("chat") ?? 0;
+    const asked = [...eng.values()].reduce((t, e) => t + e.questions, 0);
+    const today = [...eng.values()].reduce((t, e) => t + e.visits_today, 0);
+    return { ppl, scr, total, color, chat, asked, today };
+  }, [rows, eng]);
+  // a plain verdict per person: is Kairos part of their routine, or only opened now and then?
+  const verdict = (id: string, total: number) => {
+    const e = eng.get(id), D = Number(days);
+    const since = e?.first_seen ? Math.max(1, Math.ceil((now - new Date(e.first_seen).getTime()) / 86400000)) : D;
+    const eff = Math.min(D, since), act = e?.active_days ?? 0;
+    if (total < 180) return { t: "Barely used", c: "p-warn", why: "under 3 minutes in this period" };
+    if (since <= D && act < 3 && D > 1) return { t: "Getting started", c: "p-mute", why: `first seen ${ago(e!.first_seen!)}` };
+    if (act / eff >= 0.5 && total >= (D === 1 ? 300 : 600)) return { t: "Regular", c: "p-ok", why: `active ${act} of ${eff} day${eff === 1 ? "" : "s"}` };
+    return { t: "Occasional", c: "p-warn", why: `active ${act} of ${eff} day${eff === 1 ? "" : "s"}` };
+  };
+  const chatLine = (id: string, sec: number) => {
+    const q = eng.get(id)?.questions ?? 0;
+    if (!sec && !q) return "Has not opened Talk to Kairos";
+    if (!q) return `Opened Talk to Kairos (${dur(sec)}) but asked nothing`;
+    return `Asked Kairos ${q} question${q === 1 ? "" : "s"}${sec ? ` · ${dur(sec)} in the chat` : ""}`;
+  };
   const label = (k: string) => LABEL[k] ?? k;
 
   return (
@@ -62,27 +92,31 @@ export default function ScreenTime() {
         <h2 className="text-[15px] font-extrabold flex items-center gap-1.5"><Timer size={15} /> Screen time</h2>
         <Pills size="sm" value={days} onChange={(v) => { if (v !== days) { setRows(null); setDays(v); } }} options={[{ value: "1", label: "Today" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} />
       </div>
-      <p className="text-[12.5px] text-muted mt-1">How long each person spends on each screen. Time counts only while Kairos is unlocked, on screen and in use; two minutes without a tap or scroll stops the clock. Recording started on 6 Dec 2026.</p>
+      <p className="text-[12.5px] text-muted mt-1">How long each person spends on each screen. Kairos notes the screen once a minute while someone is signed in, past the passkey and looking at the app; the lock screen or a hidden tab stops it. Gaps under 3 minutes count as one visit. Recording started on 6 Dec 2026.</p>
 
       {err ? <p className="text-[13px] t-bad mt-3">{err}</p> : rows === null ? <p className="text-[13px] text-muted mt-3">Loading…</p> : s.total === 0 ? <p className="text-[13px] text-muted mt-4 text-center">No screen time recorded in this period yet.</p> : <>
         <div className="grid grid-cols-3 gap-2.5 mt-3">
-          {([["Total time", dur(s.total)], ["People", String(s.ppl.length)], ["Top screen", label(s.scr[0].k)]] as const).map(([l, v]) => (
+          {([["Visits today", String(s.today)], ["Total time", dur(s.total)], ["Asked Kairos", `${s.asked} Qs`]] as const).map(([l, v]) => (
             <div key={l} className="card-soft p-3 min-w-0"><div className="kicker">{l}</div><div className="text-[17px] md:text-[20px] font-extrabold num mt-0.5 truncate">{v}</div></div>
           ))}
         </div>
 
-        <div className="mt-4"><Pills size="sm" value={view} onChange={setView} options={[{ value: "person", label: "By person" }, { value: "screen", label: "By screen" }]} /></div>
+        <p className="text-[12.5px] text-ink2 mt-3">{s.ppl.length} {s.ppl.length === 1 ? "person" : "people"} used Kairos. {label(s.scr[0].k)} takes {Math.round((s.scr[0].sec / s.total) * 100)}% of all time; Talk to Kairos takes {Math.round((s.chat / s.total) * 100)}%{s.asked ? `, with ${s.asked} question${s.asked === 1 ? "" : "s"} asked` : ""}.</p>
+
+        <div className="mt-3"><Pills size="sm" value={view} onChange={setView} options={[{ value: "person", label: "By person" }, { value: "screen", label: "By screen" }]} /></div>
 
         {view === "person" ? (
           <div className="mt-3 space-y-2">{s.ppl.map((p) => {
             const list = [...p.screens.entries()].sort((a, b) => b[1] - a[1]);
+            const v = verdict(p.id, p.total);
             return (
               <div key={p.id} className="card-soft p-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <div className="font-semibold text-[14px] truncate">{p.name}</div>
                   <div className="text-[15px] font-extrabold num shrink-0">{dur(p.total)}</div>
                 </div>
-                <div className="text-[12px] text-muted">{p.visits} visit{p.visits === 1 ? "" : "s"} · last active {ago(p.last)}{p.phone > 0 ? ` · ${Math.round((p.phone / p.total) * 100)}% on phone` : ""}</div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 mb-0.5"><span className={`pill ${v.c}`}>{v.t}</span><span className="text-[12px] text-muted">{v.why}</span></div>
+                <div className="text-[12px] text-muted">{(() => { const e = eng.get(p.id); const vt = e?.visits_today ?? 0, v = e?.visits ?? 0; return `${vt} visit${vt === 1 ? "" : "s"} today${days !== "1" ? ` · ${v} in ${days} days` : ""} · last active ${ago(e?.last_seen ?? p.last)}`; })()}</div>
                 <div className="flex h-2 rounded-full overflow-hidden mt-2" style={{ background: "color-mix(in oklab, var(--ink) 7%, transparent)" }}>
                   {list.map(([k, sec]) => <div key={k} title={`${label(k)} · ${dur(sec)}`} style={{ width: `${(sec / p.total) * 100}%`, background: s.color.get(k) }} />)}
                 </div>
@@ -95,6 +129,7 @@ export default function ScreenTime() {
                     </div>
                   ))}
                 </div>
+                <div className="text-[12.5px] mt-2 pt-2 border-t border-[color:var(--glass-edge)] text-ink2">{chatLine(p.id, p.screens.get("chat") ?? 0)}</div>
               </div>
             );
           })}</div>
