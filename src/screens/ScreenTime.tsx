@@ -2,13 +2,13 @@
 /* Settings › Screen time (admins only): who spent how long on which screen, from the app_activity heartbeats
    (one a minute while signed in, unlocked and visible; heartbeats under 3 minutes apart are one visit). */
 import { useEffect, useMemo, useState } from "react";
-import { Timer } from "lucide-react";
+import { Sparkles, Timer } from "lucide-react";
 import { sb } from "@/lib/sb";
 import { Pills } from "@/ui/kit";
 
 type Eng = { user_id: string; name: string | null; username: string | null; minutes: number; visits: number; visits_today: number; active_days: number; questions: number; first_seen: string | null; last_seen: string | null };
 type Row = { user_id: string; name: string | null; username: string | null; screen: string; device: string | null; seconds: number; visits: number; last_seen: string };
-const LABEL: Record<string, string> = {
+export const LABEL: Record<string, string> = {
   home: "Home", budget: "Budget", spend: "Expenses", trends: "Trends", online: "Online shopping", plan: "Plan · This month", next: "Plan · Next month",
   whatif: "What if", wish: "Wish list", chat: "Talk to Kairos", clarify: "Clarify", ledger: "Ledger", configure: "Configure", settings: "Settings",
 };
@@ -148,6 +148,36 @@ export default function ScreenTime() {
           ))}</div>
         )}
       </>}
+    </section>
+  );
+}
+
+/* Settings, for everyone: says plainly what is recorded and why, and shows the person their own week */
+export function HowKairosLearns() {
+  const [me, setMe] = useState<{ minutes: number; top_screen: string | null; active_days: number } | null>(null);
+  useEffect(() => {
+    let live = true;
+    sb().rpc("kairos_my_activity", { p_days: 7 }).then(({ data }) => {
+      const r = (data as { minutes: number; top_screen: string | null; active_days: number }[] | null)?.[0];
+      if (live && r) setMe({ minutes: Number(r.minutes), top_screen: r.top_screen, active_days: Number(r.active_days) });
+    });
+    return () => { live = false; };
+  }, []);
+  return (
+    <section className="card p-4 md:p-5">
+      <h2 className="text-[15px] font-extrabold flex items-center gap-1.5"><Sparkles size={15} /> How Kairos gets smarter</h2>
+      <p className="text-[13.5px] text-ink2 mt-2 leading-relaxed">
+        Kairos keeps a quiet note of <b>which screens you open and for how long</b>: one tick a minute while the app is unlocked and on your screen. It notes the screen, never what is on it, and it stops the moment the lock comes up or you switch away.
+      </p>
+      <p className="text-[13.5px] text-ink2 mt-2 leading-relaxed">
+        Why? So Kairos can learn <b>which reports this family actually leans on</b>, <b>which suggestions you act on and which you skip</b>, and where a question to Kairos saved you a trip through the screens. That is how its advice gets sharper and more yours over time. Your household admins can see this summary; it never leaves Kairos.
+      </p>
+      {me && me.minutes > 0 && (
+        <div className="card-soft p-3 mt-3 flex items-center gap-2.5">
+          <Timer size={16} className="shrink-0 text-muted" />
+          <p className="text-[13px]">Your last 7 days: <b className="num">{dur(me.minutes * 60)}</b> with Kairos over {me.active_days} day{me.active_days === 1 ? "" : "s"}{me.top_screen ? <>, mostly on <b>{LABEL[me.top_screen] ?? me.top_screen}</b></> : null}.</p>
+        </div>
+      )}
     </section>
   );
 }
