@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { callFn, sb } from "@/lib/sb";
+import { CoKindleCredit } from "@/ui/kit";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -67,6 +68,7 @@ export default function Login() {
           </form>
           {msg && <p className="text-[13px] text-ink2 mt-3">{msg}</p>}
           <p className="text-[11.5px] text-muted mt-5 text-center md:text-left">Single sign-on with Google and Microsoft is coming later.</p>
+          <CoKindleCredit className="mt-5 pt-4 border-t border-[var(--line)] md:justify-start" />
         </div>
       </section>
     </main>
@@ -101,6 +103,7 @@ export function SetPassword({ email, temp }: { email: string; temp?: boolean }) 
         </form>
         {msg && <p className="text-[13px] text-ink2 mt-3">{msg}</p>}
         <button className="text-[12px] text-muted underline mt-4" onClick={() => sb().auth.signOut()}>Sign out</button>
+        <CoKindleCredit className="mt-5 pt-4 border-t border-[var(--line)]" />
       </div>
     </main>
   );

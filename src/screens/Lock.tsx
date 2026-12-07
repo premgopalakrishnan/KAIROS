@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Delete } from "lucide-react";
 import { sb } from "@/lib/sb";
-import { Mark } from "@/ui/kit";
+import { CoKindleCredit, Mark } from "@/ui/kit";
 
 /*
   The passkey: a 6-digit code every login must have. It is checked on the server (bcrypt, 5 tries then a 5-minute wait),
@@ -139,6 +139,7 @@ export default function Lock({ mode, onOpen, onReveal, onChange }: { mode: Mode;
         <div className="min-h-6 mt-3 text-[13px] text-ink2 text-center">{msg}</div>
         {mode === "locked" && <div className="text-[12px] text-ink2 mt-1 text-center opacity-80">Forgot it? Ask your admin to reset your passkey.</div>}
         <button className="text-[12px] text-ink2 underline mt-3" onClick={() => sb().auth.signOut()}>Sign out instead</button>
+        <CoKindleCredit className="mt-6 opacity-80" />
       </div>
     </div>
   );

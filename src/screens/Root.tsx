@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { sb } from "@/lib/sb";
 import { StoreProvider } from "@/lib/store";
-import { Mark } from "@/ui/kit";
+import { CoKindleCredit, Mark } from "@/ui/kit";
 import Login, { SetPassword } from "./Login";
 import Shell from "./Shell";
 
@@ -36,6 +36,7 @@ export function Splash({ line }: { line?: string }) {
         <div className="text-[28px] font-extrabold tracking-tight leading-none">Kairos</div>
         {line && <div className="text-ink2 text-[14px]">{line}</div>}
       </div>
+      <CoKindleCredit className="fixed inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom))] rise" />
     </div>
   );
 }

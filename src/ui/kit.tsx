@@ -118,6 +118,17 @@ export function useFollow<T extends HTMLElement>(activeKey: string, axis: "x" | 
   return { ref, hl, hov, enter, leave };
 }
 
+/* ---------- the CoKindle Labs credit, as on DealBoard and NoshDesk: the CoKindle mark beside "A CoKindle Labs product" ---------- */
+export function CoKindleCredit({ className = "" }: { className?: string }) {
+  return (
+    <div className={"flex items-center justify-center gap-2 text-[12px] text-muted " + className}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/cokindle-mark.png" alt="CoKindle" width={22} height={22} style={{ width: 22, height: 22, objectFit: "contain" }} />
+      <span>A CoKindle Labs product</span>
+    </div>
+  );
+}
+
 /* ---------- the Kairos mark: a glass hourglass with a gold drop, the moment ---------- */
 export function Mark({ size = 40, pulse = false }: { size?: number; progress?: number; k?: boolean; pulse?: boolean }) {
   // the glass app tile from the brand kit
